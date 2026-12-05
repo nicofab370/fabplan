@@ -200,4 +200,28 @@ test("géométrie tuiles OSM : m/px cohérent", () => {
   assert.ok(Math.abs(mpp(0, 0) - 156543.03) < 0.01, "mpp équateur z0");
 });
 
+test("sources de fond belges présentes et URLs correctes", () => {
+  require(path.join(ROOT, "js/fond.js"));
+  const fond = FP.fond;
+  ["be-ngi", "be-vl-ortho", "be-vl-grb", "be-wa-ortho", "osm", "ign"].forEach(s =>
+    assert.ok(fond.sources[s], "source manquante: " + s));
+  const uVl = fond.tileUrl("be-vl-ortho", 17, 17000, 11000);
+  assert.ok(uVl.includes("geo.api.vlaanderen.be") && uVl.includes("LAYER=omwrgbmrvl") && uVl.includes("GoogleMapsVL"), uVl);
+  const uGrb = fond.tileUrl("be-vl-grb", 17, 17000, 11000);
+  assert.ok(uGrb.includes("LAYER=grb_bsk") && uGrb.includes("GRB/wmts"), uGrb);
+  const uNgi = fond.tileUrl("be-ngi", 17, 17000, 11000);
+  assert.ok(uNgi.includes("ngi.be") && uNgi.includes("3857"), uNgi);
+  const uWa = fond.tileUrl("be-wa-ortho", 17, 17000, 11000);
+  assert.ok(uWa.includes("geoservices.wallonie.be") && uWa.includes("WMSServer") && uWa.includes("SRS=EPSG:3857") && uWa.includes("BBOX=") && uWa.includes("REQUEST=GetMap"), uWa);
+  const uOsm = fond.tileUrl("osm", 17, 17000, 11000);
+  assert.strictEqual(uOsm, "https://tile.openstreetmap.org/17/17000/11000.png");
+});
+
+test("tuile de Bruxelles (50.85°N, 4.35°E) cohérente en z17", () => {
+  const [fx, fy] = FP.fond.lonLatToTile(4.35, 50.85, 17);
+  const n = Math.pow(2, 17);
+  assert.ok(fx > 0 && fx < n && fy > 0 && fy < n, "tuile hors limites");
+  assert.ok(Math.abs(FP.fond.mppAt(50.85, 17) - 0.754) < 0.005, "mpp z17 Bruxelles: " + FP.fond.mppAt(50.85, 17));
+});
+
 console.log(`\n${passed} tests OK${process.exitCode ? " (avec erreurs)" : ""}`);

@@ -1,14 +1,16 @@
-/* FabPlan — Fond de carte : importe un plan précis depuis Internet (OpenStreetMap,
-   orthophoto IGN Géoportail) ou une image perso, géoréférencé à l'échelle réelle.
-   Les tuiles sont assemblées en une image placée sur le calque "Fond de carte". */
+/* FabPlan — Fond de carte : importe un plan précis depuis Internet, géoréférencé
+   à l'échelle réelle, et l'assemble en une image sur le calque "Fond de carte".
+   Sources : OpenStreetMap, IGN Géoportail (FR), NGI geo.be (BE, topo fédérale),
+   Digitaal Vlaanderen (orthophoto 15 cm + plan GRB), SPW Wallonie (orthophoto 25 cm),
+   URL tuilée perso, image URL ou fichier local. */
 "use strict";
 (function () {
   const FP = (window.FABPLAN = window.FABPLAN || {});
-  const esc = window.FABPLAN_ESC;
   const $ = id => document.getElementById(id);
 
   const TILE = 256;
-  const EARTH = 156543.03392804097; // m/px à l'équateur, zoom 0
+  const EARTH = 156543.03392804097;   // m/px à l'équateur, zoom 0 (EPSG:3857)
+  const WORLD = 20037508.342789244;   // demi-étendue du monde en mètres (EPSG:3857)
 
   function lonLatToTile(lon, lat, z) {
     const n = Math.pow(2, z);
@@ -19,6 +21,53 @@
   }
   function mppAt(lat, z) {
     return (EARTH * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, z);
+  }
+
+  /* Registre des sources tuilées (testable hors navigateur via FP.fond.tileUrl) */
+  const SOURCES = {
+    osm: {
+      name: "OpenStreetMap — plan vectoriel (monde)",
+      kind: "xyz", attr: "© OpenStreetMap contributors",
+      url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+    },
+    ign: {
+      name: "Orthophoto IGN — Géoportail (France)",
+      kind: "xyz", attr: "© IGN — Géoportail",
+      url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/jpeg`,
+    },
+    "be-ngi": {
+      name: "NGI / geo.be — carte topo fédérale belge (toute la Belgique)",
+      kind: "xyz", attr: "© NGI-IGN Belgium — cartoweb topo",
+      url: (z, x, y) => `https://www.ngi.be/cartoweb/1.0.0/topo/default/3857/${z}/${y}/${x}.png`,
+    },
+    "be-vl-ortho": {
+      name: "Flandre — orthophoto la plus récente (Digitaal Vlaanderen, 15 cm)",
+      kind: "xyz", attr: "© Digitaal Vlaanderen — orthofoto la plus récente",
+      url: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
+    },
+    "be-vl-grb": {
+      name: "Flandre — plan de base GRB (topographie / cadastral vectoriel)",
+      kind: "xyz", attr: "© Digitaal Vlaanderen — GRB",
+      url: (z, x, y) => `https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=grb_bsk&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
+    },
+    "be-wa-ortho": {
+      name: "Wallonie — orthophotos les plus récentes (SPW, 25 cm, WMS EPSG:3857)",
+      kind: "wms", attr: "© SPW Wallonie — orthophotos",
+      wms: "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer",
+      layers: "0", format: "image/jpeg",
+    },
+  };
+
+  function tileUrl(sourceId, z, x, y) {
+    const s = SOURCES[sourceId];
+    if (!s) throw new Error("source inconnue: " + sourceId);
+    if (s.kind === "wms") {
+      const tileW = (2 * WORLD) / Math.pow(2, z);
+      const minx = -WORLD + x * tileW, maxx = minx + tileW;
+      const maxy = WORLD - y * tileW, miny = maxy - tileW;
+      return `${s.wms}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${s.layers}&STYLES=&SRS=EPSG:3857&BBOX=${minx.toFixed(2)},${miny.toFixed(2)},${maxx.toFixed(2)},${maxy.toFixed(2)}&WIDTH=${TILE}&HEIGHT=${TILE}&FORMAT=${s.format}`;
+    }
+    return s.url(z, x, y);
   }
 
   function loadImg(src) {
@@ -47,10 +96,10 @@
           const im = await loadImg(urlFn(z, x0 + dx, y0 + dy));
           ctx.drawImage(im, dx * TILE, dy * TILE, TILE, TILE);
           ok++;
-        } catch (e) { /* tuile manquante : on laisse le fond gris */ }
+        } catch (e) { /* tuile hors couverture : fond gris conservé */ }
       }
     }
-    if (!ok) throw new Error("aucune tuile récupérée (vérifiez la connexion Internet)");
+    if (!ok) throw new Error("aucune tuile récupérée (connexion Internet ? adresse hors couverture ?)");
     return { dataUrl: canvas.toDataURL("image/png"), px: n * TILE };
   }
 
@@ -63,6 +112,11 @@
   }
 
   FP.fond = {
+    sources: SOURCES,
+    tileUrl,
+    mppAt,
+    lonLatToTile,
+
     open() { $("fond-modal").classList.remove("hidden"); },
     close() { $("fond-modal").classList.add("hidden"); },
 
@@ -89,19 +143,22 @@
         const [cx, cy] = FP.render.screenToWorld(vp.w / 2, vp.h / 2);
         const st = FP.store;
 
-        if (source === "osm" || source === "ign") {
+        const isTileSource = SOURCES[source];
+        if (isTileSource || source === "custom") {
           const lat = parseFloat($("fond-lat").value), lon = parseFloat($("fond-lon").value);
           if (isNaN(lat) || isNaN(lon)) throw new Error("renseignez une adresse (bouton Chercher) ou lat/lon");
           const z = parseInt($("fond-zoom").value, 10);
           const sizePx = parseInt($("fond-taille").value, 10) || 1024;
-          msg.textContent = "Téléchargement des tuiles " + (source === "osm" ? "OpenStreetMap" : "IGN") + " (zoom " + z + ")…";
-          const urlFn = source === "osm"
-            ? (zz, xx, yy) => `https://tile.openstreetmap.org/${zz}/${xx}/${yy}.png`
-            : (zz, xx, yy) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX=${zz}&TILEROW=${yy}&TILECOL=${xx}&STYLE=normal&FORMAT=image/jpeg`;
+          const s = SOURCES[source];
+          const label = s ? s.name : "URL tuilée personnalisée";
+          msg.textContent = "Téléchargement des tuiles (" + label + ", zoom " + z + ")…";
+          const urlFn = source === "custom"
+            ? (zz, xx, yy) => $("fond-template").value.trim().replaceAll("{z}", zz).replaceAll("{x}", xx).replaceAll("{y}", yy)
+            : (zz, xx, yy) => tileUrl(source, zz, xx, yy);
           const r = await stitchTiles(urlFn, lon, lat, z, sizePx);
           src = r.dataUrl; pxW = r.px;
           mpp = mppAt(lat, z);
-          attribution = source === "osm" ? "© OpenStreetMap contributors" : "© IGN — Géoportail";
+          attribution = s ? s.attr : "Tuiles personnalisées";
         } else if (source === "url") {
           src = $("fond-url").value.trim();
           if (!src) throw new Error("URL d'image requise");
@@ -129,7 +186,7 @@
         st.emit("items");
         this.close();
         FP.render.fit();
-        FP.main.msg("Fond de carte ajouté (" + Math.round(it.w) + " × " + Math.round(it.h) + " m, 1 px = " + mpp.toFixed(3) + " m)");
+        FP.main.msg("Fond de carte ajouté (" + Math.round(it.w) + " × " + Math.round(it.h) + " m, 1 px = " + mpp.toFixed(3) + " m) — " + attribution);
       } catch (e) {
         msg.textContent = "✗ " + e.message;
       }

@@ -42,7 +42,13 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
 ## Fonctions
 
 - Glisser-déposer depuis la bibliothèque : **l'objet est placé au centre de l'écran**, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre, **flèches du clavier** = déplacement fin), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées ; tous les objets ont une zone de clic élargie
-- **Fond de carte géoréférencé** (bouton 🗺) : **OpenStreetMap** (plan vectoriel précis) ou **orthophoto IGN Géoportail** (très haute précision) autour d'une adresse géocodée, ou image perso (URL / fichier : cadastre, plan…), placé à **l'échelle réelle** (1 px = x m calculé automatiquement pour OSM/IGN) sur le calque « Fond de carte » avec attribution ©
+- **Fond de carte géoréférencé** (bouton 🗺) autour d'une adresse géocodée, placé à **l'échelle réelle** (1 px = x m calculé automatiquement depuis lat/zoom) sur le calque « Fond de carte » avec attribution © :
+  - **OpenStreetMap** (plan vectoriel, monde entier — couvre la Belgique)
+  - 🇧🇪 **NGI / geo.be** — carte topo fédérale belge (toute la Belgique)
+  - 🇧🇪 **Flandre — orthophoto la plus récente** (Digitaal Vlaanderen, 15 cm) et **plan de base GRB** (topographie / cadastral)
+  - 🇧🇪 **Wallonie — orthophotos les plus récentes** (SPW, 25 cm, WMS EPSG:3857)
+  - 🇫🇷 **Orthophoto IGN Géoportail** (France)
+  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local (cadastre, plan scanné…) avec réglage manuel du m/pixel
 - **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)
 - Zoom molette, panoramique (outil main / clic droit / espace), règles graduées en mètres, ajuster à la vue
 - Outil **cotation** (distances en mètres), sélection multiple (Shift / rectangle)
