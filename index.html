@@ -32,6 +32,7 @@
     <button id="tool-hand" class="tool" title="Main / panoramique (Espace)">✋</button>
     <button id="tool-measure" class="tool" title="Cotation / mesure (M)">📏</button>
     <button id="tool-text" class="tool" title="Ajouter un texte (T)">T</button>
+    <button id="tool-scale" class="tool" title="Mettre le fond à l'échelle : 2 clics + distance réelle (G)">📐</button>
   </div>
   <div class="tb-group">
     <span class="tb-label">Affichage</span>
@@ -143,7 +144,11 @@
     </div>
     <div class="form-row"><label>Modèle tuiles</label><input id="fond-template" type="text" placeholder="https://…/{z}/{x}/{y}.png (source « perso »)"></div>
     <div class="form-row"><label>URL image</label><input id="fond-url" type="text" placeholder="https://… (source « URL »)"></div>
-    <div class="form-row"><label>Fichier</label><input id="fond-file" type="file" accept="image/*"></div>
+    <div class="form-row"><label>Fichier</label><input id="fond-file" type="file" accept="image/*,.dxf,.kml,.geojson,.json,.csv,.txt" style="font-size:11px"></div>
+    <div class="form-row"><label>Unités DXF</label>
+      <select id="fond-units" style="width:140px"><option value="1" selected>mètres (m)</option><option value="0.01">centimètres (cm)</option><option value="0.001">millimètres (mm)</option></select>
+      <span class="hint">unité du dessin AutoCAD importé</span>
+    </div>
     <div class="form-row"><label>Échelle image</label>
       <input id="fond-mpp" type="number" step="0.001" value="1" style="width:110px"> m/pixel (auto pour OSM/IGN, à régler pour une image perso)
     </div>
@@ -153,7 +158,7 @@
       <button id="fond-go" class="primary">Ajouter le fond de carte</button>
       <button id="fond-close">Annuler</button>
     </div>
-    <p class="hint" style="margin-top:8px">Le fond est placé au centre de l'écran sur le calque « Fond de carte », à l'échelle réelle (1 unité = 1 m, m/px auto). Sources officielles et précises : © OpenStreetMap · © NGI-IGN Belgium (geo.be) · © Digitaal Vlaanderen · © SPW Wallonie · © IGN Géoportail.</p>
+    <p class="hint" style="margin-top:8px">Formats acceptés : images (png/jpg/svg…), <b>DXF AutoCAD</b>, <b>KML / GeoJSON</b>, <b>CSV de points levés GPS</b> (lat;lon ou x;y), ou glisser-déposer directement sur le plan. Le fond est placé au centre de l'écran sur le calque « Fond de carte » — réglez l'échelle avec l'outil <b>📐 (2 clics + distance réelle)</b> ou le champ m/pixel. Sources tuilées officielles : © OpenStreetMap · © NGI-IGN Belgium · © Digitaal Vlaanderen · © SPW Wallonie · © IGN.</p>
   </div>
 </div>
 
@@ -167,6 +172,7 @@
 <script src="js/panel.js"></script>
 <script src="js/export.js"></script>
 <script src="js/fond.js"></script>
+<script src="js/import.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/main.js"></script>
 </body>

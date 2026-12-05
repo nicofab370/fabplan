@@ -48,7 +48,9 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
   - 🇧🇪 **Flandre — orthophoto la plus récente** (Digitaal Vlaanderen, 15 cm) et **plan de base GRB** (topographie / cadastral)
   - 🇧🇪 **Wallonie — orthophotos les plus récentes** (SPW, 25 cm, WMS EPSG:3857)
   - 🇫🇷 **Orthophoto IGN Géoportail** (France)
-  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local (cadastre, plan scanné…) avec réglage manuel du m/pixel
+  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local
+- **Import de fond en (presque) tout format** (bouton 🗺 → « Fichier », ou **glisser-déposer directement sur le plan**) : images (png/jpg/svg…), **DXF AutoCAD** (avec choix de l'unité : m/cm/mm), **KML / GeoJSON**, **CSV de points levés GPS** (lat;lon ou x;y → points nommés PT-xx)
+- **Mise à l'échelle d'un fond importé** : outil **📐 (touche G)** → 2 clics sur le fond + distance réelle entre les 2 points → le fond passe automatiquement à l'échelle réelle (1 px = x m), ou champ « m/pixel » dans les propriétés
 - **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)
 - Zoom molette, panoramique (outil main / clic droit / espace), règles graduées en mètres, ajuster à la vue
 - Outil **cotation** (distances en mètres), sélection multiple (Shift / rectangle)

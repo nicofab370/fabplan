@@ -168,10 +168,17 @@
         } else if (source === "file") {
           const f = $("fond-file").files[0];
           if (!f) throw new Error("fichier requis");
+          const ext = (f.name || "").toLowerCase().split(".").pop();
+          if (["dxf", "kml", "geojson", "csv", "txt"].includes(ext) || (ext === "json")) {
+            this.close();
+            await FP.import.handleFile(f, Math.round(cx * 2) / 2, Math.round(cy * 2) / 2);
+            FP.render.fit();
+            return;
+          }
           src = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
           const im = await loadImg(src);
           pxW = im.naturalWidth;
-          attribution = f.name;
+          attribution = f.name + " — réglez l'échelle avec l'outil 📐";
         }
 
         const def = FABPLAN_LIB_BY_TYPE["image"];

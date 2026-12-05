@@ -59,12 +59,53 @@
       store().select([it.id]);
     },
 
+    /* coordonnées d'un clic en pixels de l'image (objet image/vector) */
+    imgPx(it, wx, wy) {
+      const a = (-it.rot * Math.PI) / 180;
+      const dx = wx - it.x, dy = wy - it.y;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a);
+      const ly = dx * Math.sin(a) + dy * Math.cos(a);
+      return [(lx + it.w / 2) / it.w * (it.pxW || it.w), (ly + it.h / 2) / it.h * (it.pxH || it.h)];
+    },
+
+    applyScale(it, p1, p2) {
+      const dpx = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      if (dpx < 2) { FP.main.msg("Points trop proches"); return; }
+      const dm = parseFloat(window.prompt("Distance RÉELLE entre les 2 points (en mètres) :", "100"));
+      if (!(dm > 0)) return;
+      const mpp = dm / dpx;
+      it.props.mpp = mpp;
+      it.w = (it.pxW || it.w) * mpp;
+      it.h = (it.pxH || it.h) * mpp;
+      store().pushHistory();
+      store().emit("items");
+      FP.main.msg(`Échelle réglée : 1 px = ${mpp.toFixed(3)} m → fond de ${it.w.toFixed(1)} × ${it.h.toFixed(1)} m`);
+    },
+
     onDown(e) {
       const svg = document.getElementById("canvas");
       svg.setPointerCapture(e.pointerId);
       const [sx, sy] = this.svgPos(e);
       const [wx, wy] = FP.render.screenToWorld(sx, sy);
       const st = store();
+
+      if (this.tool === "scale") {
+        const target = [...st.selected].map(id => st.items.find(i => i.id === id)).find(i => i && (i.type === "image" || i.type === "vector"))
+          || st.items.find(i => (i.type === "image" || i.type === "vector"));
+        if (!target) { FP.main.msg("Sélectionnez d'abord un fond de carte (image ou vecteur)"); return; }
+        const px = this.imgPx(target, wx, wy);
+        this.scalePts = this.scalePts || [];
+        this.scalePts.push({ px, w: [wx, wy] });
+        FP.render.drawMeasure(this.scalePts[0] && this.scalePts.length > 1 ? this.scalePts[0].w : null, this.scalePts.length > 1 ? this.scalePts[1].w : [wx, wy]);
+        if (this.scalePts.length === 2) {
+          this.applyScale(target, this.scalePts[0].px, this.scalePts[1].px);
+          this.scalePts = [];
+          FP.render.drawMeasure(null, null);
+        } else {
+          FP.main.msg("1er point posé — cliquez le 2ᵉ point du fond");
+        }
+        return;
+      }
 
       const handle = e.target.closest("[data-handle]");
       if (handle && this.tool === "select") {
@@ -268,6 +309,7 @@
       else if (k === "v") this.setTool("select");
       else if (k === "m") this.setTool("measure");
       else if (k === "t") this.setTool("text");
+      else if (k === "g") this.setTool("scale");
       else if (k === "escape") { st.select([]); this.setTool("select"); }
       else if (k.startsWith("arrow")) {
         const sel = [...st.selected];

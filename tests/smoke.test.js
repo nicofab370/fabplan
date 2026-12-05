@@ -146,7 +146,7 @@ test("cohérence statique : index.html référence des fichiers existants", () =
   const srcs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => !u.startsWith("http"));
   srcs.forEach(s => assert.ok(fs.existsSync(path.join(ROOT, s)), "asset introuvable: " + s));
   FABPLAN_LIB; // chargé
-  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/demo.js", "js/main.js"]
+  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/import.js", "js/demo.js", "js/main.js"]
     .forEach(s => assert.ok(html.includes(s), "script non chargé dans index.html: " + s));
 });
 
@@ -222,6 +222,54 @@ test("tuile de Bruxelles (50.85°N, 4.35°E) cohérente en z17", () => {
   const n = Math.pow(2, 17);
   assert.ok(fx > 0 && fx < n && fy > 0 && fy < n, "tuile hors limites");
   assert.ok(Math.abs(FP.fond.mppAt(50.85, 17) - 0.754) < 0.005, "mpp z17 Bruxelles: " + FP.fond.mppAt(50.85, 17));
+});
+
+test("import DXF : entités reconnues, échelle d'unités, bbox en mètres", () => {
+  require(path.join(ROOT, "js/import.js"));
+  const dxf = [
+    "0", "SECTION", "2", "ENTITIES",
+    "0", "LINE", "10", "0", "20", "0", "11", "100", "21", "50",
+    "0", "CIRCLE", "10", "50", "20", "25", "40", "10",
+    "0", "LWPOLYLINE", "90", "3", "70", "1", "10", "0", "20", "0", "10", "10", "20", "0", "10", "10", "20", "10",
+    "0", "TEXT", "10", "5", "20", "5", "40", "2", "1", "BORNE A",
+    "0", "ENDSEC", "0", "EOF",
+  ].join("\n");
+  const p = FP.import.parseDxf(dxf, 1);
+  assert.ok(p.svg.includes("<line") && p.svg.includes("<circle") && p.svg.includes("<path") && p.svg.includes("BORNE A"), "entités manquantes");
+  assert.ok(p.bw > 99 && p.bh > 49, "bbox: " + p.bw + "x" + p.bh);
+  const pcm = FP.import.parseDxf(dxf, 0.01); // dessin en cm -> 100 cm = 1 m
+  assert.ok(Math.abs(pcm.bw - (p.bw * 0.01)) < 1e-6, "facteur cm KO");
+});
+
+test("import KML / GeoJSON : projection lon/lat -> mètres locale", () => {
+  const kml = `<kml><Document><name>Site</name><Placemark><LineString><coordinates>4.35,50.85,0 4.36,50.85,0</coordinates></LineString></Placemark></Document></kml>`;
+  const k = FP.import.parseKml(kml);
+  assert.ok(k.svg.includes("<path"), "path KML");
+  assert.ok(Math.abs(k.bw - 0.01 * 111320 * Math.cos(50.85 * Math.PI / 180)) < 1, "bw KML ~783 m: " + k.bw);
+  assert.strictEqual(k.attr, "Site");
+  const gj = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [4.35, 50.85] } }, { type: "Feature", geometry: { type: "LineString", coordinates: [[4.35, 50.85], [4.351, 50.851]] } }] };
+  const g = FP.import.parseGeoJson(gj);
+  assert.ok(g.svg.includes("<circle") && g.svg.includes("<path"));
+});
+
+test("import CSV de points levés (lat;lon et x;y)", () => {
+  const csvGeo = "nom;lat;lon;alt\nBorne A;50.8500;4.3500;120\nBorne B;50.8510;4.3510;121\n";
+  const r1 = FP.import.parseCsv(csvGeo);
+  assert.strictEqual(r1.points.length, 2);
+  assert.ok(r1.geo && Math.abs(r1.points[1].x - r1.points[0].x) > 50, "écart ~78 m attendu en x");
+  assert.strictEqual(r1.points[0].name, "Borne A");
+  assert.strictEqual(r1.points[0].alt, 120);
+  const csvXY = "x,y,nom\n10,20,P1\n30,40,P2\n";
+  const r2 = FP.import.parseCsv(csvXY);
+  assert.ok(!r2.geo && r2.points[1].x === 30 && r2.points[1].y === 40);
+});
+
+test("blocs vector et point levé présents", () => {
+  const v = FABPLAN_LIB_BY_TYPE["vector"], pt = FABPLAN_LIB_BY_TYPE["point"];
+  assert.ok(v && v.hidden && v.layer === "fond");
+  assert.ok(pt && pt.refPrefix === "PT" && pt.layer === "annotations");
+  const out = v.draw(100, 50, { props: { svg: '<line x1="0" y1="0" x2="10" y2="10"/>', bw: 10, bh: 5, attribution: "test.dxf" } });
+  assert.ok(out.includes("scale(") && out.includes("test.dxf"));
 });
 
 console.log(`\n${passed} tests OK${process.exitCode ? " (avec erreurs)" : ""}`);

@@ -635,6 +635,43 @@ window.FABPLAN_LIB.push({
   defaults: { src: "", mpp: 1, opacity: 0.6, attribution: "" },
 });
 
+/* Bloc vectoriel (DXF/KML/GeoJSON importé) — calque fond, non listé */
+window.FABPLAN_LIB.push({
+  type: "vector", name: "Fond vectoriel (DXF/KML/GeoJSON)", cat: "Accès & signalétique", layer: "fond",
+  w: 50, h: 50, color: "#334155", refPrefix: "", noRef: true, hidden: true, point: false,
+  pic: pic('<path d="M-12 8 L-4 -8 L4 2 L12 -6" fill="none" stroke="#334155" stroke-width="2"/>'),
+  draw(w, h, it) {
+    const p = it.props || {};
+    const bw = Math.max(p.bw || w, 0.001), bh = Math.max(p.bh || h, 0.001);
+    const sw = bw / 400;
+    let s = `<g transform="translate(${-w/2},${-h/2}) scale(${w / bw},${h / bh})" fill="none" stroke="#1f2937" stroke-width="${sw}">${p.svg || ""}</g>`;
+    if (p.attribution) s += `<text x="${-w/2 + 0.6}" y="${h/2 - 0.6}" font-size="0.9" fill="#333" font-family="Arial" style="pointer-events:none">${esc(p.attribution)}</text>`;
+    return s;
+  },
+  props: [
+    { key: "attribution", label: "Source", type: "text" },
+    { key: "mpp", label: "Échelle (m/unité)", type: "number", step: 0.001 },
+  ],
+  defaults: { attribution: "", mpp: 1 },
+});
+
+/* Point levé (import CSV GPS) */
+window.FABPLAN_LIB.push({
+  type: "point", name: "Point levé GPS", cat: "Accès & signalétique", layer: "annotations",
+  w: 0.6, h: 0.6, color: "#dc2626", refPrefix: "PT", point: true,
+  pic: pic('<circle cx="0" cy="0" r="3" fill="none" stroke="#dc2626" stroke-width="2"/><path d="M-7 0 L7 0 M0 -7 L0 7" stroke="#dc2626" stroke-width="1.6"/>'),
+  draw(w, h, it) {
+    const s = Math.max(w, h);
+    return `<circle cx="0" cy="0" r="${s*0.25}" fill="${it.color}"/>
+      <path d="M${-s*0.8} 0 L${s*0.8} 0 M0 ${-s*0.8} L0 ${s*0.8}" stroke="${it.color}" stroke-width="${s*0.12}"/>`;
+  },
+  props: [
+    { key: "nom", label: "Nom du point", type: "text" },
+    { key: "alt", label: "Altitude (m)", type: "number", step: 0.1 },
+  ],
+  defaults: { nom: "", alt: "" },
+});
+
 /* Fabriques pour la gamme électricité */
 function elecCabinet(type, name, size, color, defaults) {
   return {
