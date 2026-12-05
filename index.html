@@ -118,17 +118,7 @@
   <div class="modal-box" style="width:480px">
     <h2>🗺 Fond de carte géoréférencé</h2>
     <div class="form-row"><label>Source</label>
-      <select id="fond-source">
-        <option value="osm" selected>OpenStreetMap — plan vectoriel (monde, dont Belgique)</option>
-        <option value="be-ngi">🇧🇪 NGI / geo.be — carte topo fédérale belge (toute la Belgique)</option>
-        <option value="be-vl-ortho">🇧🇪 Flandre — orthophoto la plus récente (15 cm, Digitaal Vlaanderen)</option>
-        <option value="be-vl-grb">🇧🇪 Flandre — plan de base GRB (topographie / cadastral)</option>
-        <option value="be-wa-ortho">🇧🇪 Wallonie — orthophotos les plus récentes (25 cm, SPW)</option>
-        <option value="ign">🇫🇷 Orthophoto IGN — Géoportail (France)</option>
-        <option value="custom">Modèle d'URL tuilée perso ({z}/{x}/{y})</option>
-        <option value="url">Image depuis une URL</option>
-        <option value="file">Fichier image local (plan, cadastre, orthophoto…)</option>
-      </select>
+      <select id="fond-source"></select>
     </div>
     <div class="form-row"><label>Adresse du site</label>
       <input id="fond-adresse" type="text" placeholder="ex : Parc de la Villette, Paris" style="flex:1">
@@ -142,6 +132,9 @@
       <label style="width:auto">Taille</label>
       <select id="fond-taille" style="width:90px"><option value="768">768 px</option><option value="1024" selected>1024 px</option><option value="1536">1536 px</option><option value="2048">2048 px</option></select>
     </div>
+    <div class="form-row"><label></label><button id="fond-test" type="button">🔍 Tester &amp; prévisualiser les cartes à cet endroit</button></div>
+    <div id="fond-tests"></div>
+    <p class="hint">Cliquez une vignette pour choisir la carte. ✓ = répond vraiment à cet endroit (sinon repli automatique). Les imports DXF/KML/GeoJSON restent <b>vectoriels</b> dans le plan.</p>
     <div class="form-row"><label>Modèle tuiles</label><input id="fond-template" type="text" placeholder="https://…/{z}/{x}/{y}.png (source « perso »)"></div>
     <div class="form-row"><label>URL image</label><input id="fond-url" type="text" placeholder="https://… (source « URL »)"></div>
     <div class="form-row"><label>Fichier</label><input id="fond-file" type="file" accept="image/*,.dxf,.kml,.geojson,.json,.csv,.txt" style="font-size:11px"></div>
