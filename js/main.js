@@ -15,6 +15,8 @@
       FP.render.init();
       FP.interact.init();
       FP.panel.init();
+      FP.fond.init();
+      FP.import.init();
 
       const st = FP.store;
       const $ = id => document.getElementById(id);
@@ -33,6 +35,7 @@
       $("tool-hand").onclick = () => FP.interact.setTool("hand");
       $("tool-measure").onclick = () => FP.interact.setTool("measure");
       $("tool-text").onclick = () => FP.interact.setTool("text");
+      $("tool-scale").onclick = () => FP.interact.setTool("scale");
 
       const zoom = f => { const v = st.view; const r = $("canvas").getBoundingClientRect(); const cx = r.width / 2, cy = r.height / 2; const [wx, wy] = FP.render.screenToWorld(cx, cy); v.scale = Math.min(200, Math.max(0.5, v.scale * f)); v.x = cx - wx * v.scale; v.y = cy - wy * v.scale; FP.render.render(); };
       $("btn-zoom-in").onclick = () => zoom(1.25);

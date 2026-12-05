@@ -4,6 +4,7 @@
    refPrefix pour l'étiquetage automatique. */
 "use strict";
 window.FABPLAN_LAYERS = [
+  { id: "fond",         name: "Fond de carte",             color: "#d4d4d8" },
   { id: "scenes",       name: "Scènes & backstage",        color: "#a78bfa" },
   { id: "electricite",  name: "Électricité",               color: "#facc15" },
   { id: "barrieres",    name: "Barrières & clôtures",      color: "#fb923c" },
@@ -605,6 +606,148 @@ window.FABPLAN_LIB = [
     defaults: { texte: "Zone fumeurs", taille: 1.5 },
   },
 ];
+
+/* ---------- Extensions : fond de carte image + gamme électricité élargie ---------- */
+
+/* Bloc image de fond (calque "fond", non listé dans la bibliothèque : ajouté via le bouton Fond de carte) */
+window.FABPLAN_LIB.push({
+  type: "image", name: "Fond de carte (image)", cat: "Accès & signalétique", layer: "fond",
+  w: 100, h: 60, color: "#d4d4d8", refPrefix: "", noRef: true, hidden: true, point: false,
+  pic: pic('<rect x="-12" y="-9" width="24" height="18" fill="none" stroke="#d4d4d8" stroke-width="2"/><circle cx="-5" cy="-2" r="2.4" fill="#d4d4d8"/><path d="M-12 9 L-4 1 L2 6 L7 2 L12 9 Z" fill="#d4d4d8"/>'),
+  draw(w, h, it) {
+    const p = it.props || {};
+    const op = p.opacity != null ? p.opacity : 0.6;
+    let s = "";
+    if (p.src) {
+      s += `<image href="${esc(p.src)}" x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" opacity="${op}" preserveAspectRatio="none" style="pointer-events:none"/>`;
+    } else {
+      s += `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" fill="#fafafa" stroke="${it.color}" stroke-width="0.2" stroke-dasharray="2 1"/>`;
+    }
+    if (p.attribution) s += `<text x="${-w/2 + 0.6}" y="${h/2 - 0.6}" font-size="0.9" fill="#333" font-family="Arial" style="pointer-events:none">${esc(p.attribution)}</text>`;
+    return s;
+  },
+  props: [
+    { key: "src", label: "Source image", type: "text" },
+    { key: "mpp", label: "Échelle (m/pixel)", type: "number", step: 0.001 },
+    { key: "opacity", label: "Opacité", type: "number", step: 0.1 },
+    { key: "attribution", label: "Attribution", type: "text" },
+  ],
+  defaults: { src: "", mpp: 1, opacity: 0.6, attribution: "" },
+});
+
+/* Bloc vectoriel (DXF/KML/GeoJSON importé) — calque fond, non listé */
+window.FABPLAN_LIB.push({
+  type: "vector", name: "Fond vectoriel (DXF/KML/GeoJSON)", cat: "Accès & signalétique", layer: "fond",
+  w: 50, h: 50, color: "#334155", refPrefix: "", noRef: true, hidden: true, point: false,
+  pic: pic('<path d="M-12 8 L-4 -8 L4 2 L12 -6" fill="none" stroke="#334155" stroke-width="2"/>'),
+  draw(w, h, it) {
+    const p = it.props || {};
+    const bw = Math.max(p.bw || w, 0.001), bh = Math.max(p.bh || h, 0.001);
+    const sw = bw / 400;
+    let s = `<g transform="translate(${-w/2},${-h/2}) scale(${w / bw},${h / bh})" fill="none" stroke="#1f2937" stroke-width="${sw}">${p.svg || ""}</g>`;
+    if (p.attribution) s += `<text x="${-w/2 + 0.6}" y="${h/2 - 0.6}" font-size="0.9" fill="#333" font-family="Arial" style="pointer-events:none">${esc(p.attribution)}</text>`;
+    return s;
+  },
+  props: [
+    { key: "attribution", label: "Source", type: "text" },
+    { key: "mpp", label: "Échelle (m/unité)", type: "number", step: 0.001 },
+  ],
+  defaults: { attribution: "", mpp: 1 },
+});
+
+/* Point levé (import CSV GPS) */
+window.FABPLAN_LIB.push({
+  type: "point", name: "Point levé GPS", cat: "Accès & signalétique", layer: "annotations",
+  w: 0.6, h: 0.6, color: "#dc2626", refPrefix: "PT", point: true,
+  pic: pic('<circle cx="0" cy="0" r="3" fill="none" stroke="#dc2626" stroke-width="2"/><path d="M-7 0 L7 0 M0 -7 L0 7" stroke="#dc2626" stroke-width="1.6"/>'),
+  draw(w, h, it) {
+    const s = Math.max(w, h);
+    return `<circle cx="0" cy="0" r="${s*0.25}" fill="${it.color}"/>
+      <path d="M${-s*0.8} 0 L${s*0.8} 0 M0 ${-s*0.8} L0 ${s*0.8}" stroke="${it.color}" stroke-width="${s*0.12}"/>`;
+  },
+  props: [
+    { key: "nom", label: "Nom du point", type: "text" },
+    { key: "alt", label: "Altitude (m)", type: "number", step: 0.1 },
+  ],
+  defaults: { nom: "", alt: "" },
+});
+
+/* Fabriques pour la gamme électricité */
+function elecCabinet(type, name, size, color, defaults) {
+  return {
+    type, name, cat: "Électricité", layer: "electricite",
+    w: size, h: size, color, refPrefix: "ELEC", point: true,
+    pic: pic(`<rect x="${-size * 7}" y="${-size * 7}" width="${size * 14}" height="${size * 14}" rx="1" fill="${color}" stroke="#111" stroke-width="1.4"/><path d="M1 -8 L-5 1 L0 1 L-1 8 L5 -1 L0 -1 Z" fill="#111"/>`),
+    draw(w, h, it) {
+      const s = Math.max(w, h);
+      return `<rect x="${-s/2}" y="${-s/2}" width="${s}" height="${s}" fill="${it.color}" stroke="#111" stroke-width="0.12"/>
+        <path d="M${s*0.08} ${-s*0.42} L${-s*0.22} ${s*0.08} L${-s*0.02} ${s*0.08} L${-s*0.08} ${s*0.42} L${s*0.22} ${-s*0.08} L${s*0.02} ${-s*0.08} Z" fill="#111"/>
+        <rect x="${-s/2}" y="${s/2 - s*0.14}" width="${s}" height="${s*0.14}" fill="#111" opacity="0.85"/>`;
+    },
+    props: [
+      { key: "tension", label: "Tension (V)", type: "select", options: ["230", "230/400", "400"] },
+      { key: "intensite", label: "Intensité (A)", type: "number", step: 1 },
+      { key: "puissance", label: "Puissance (kVA)", type: "number", step: 1 },
+      { key: "diff", label: "Différentiel 30 mA", type: "checkbox" },
+      { key: "section", label: "Section câble (mm²)", type: "number", step: 1 },
+      { key: "zone", label: "Zone desservie", type: "text" },
+      { key: "nfc", label: "Conformité NFC 15-100", type: "checkbox" },
+    ],
+    defaults,
+  };
+}
+
+function ceeSocket(type, name, amperes, color) {
+  return {
+    type, name, cat: "Électricité", layer: "electricite",
+    w: 0.8, h: 0.8, color, refPrefix: "PRC", point: true,
+    pic: pic(`<circle cx="0" cy="0" r="8" fill="${color}"/><circle cx="0" cy="0" r="4.5" fill="#111"/><circle cx="-2" cy="-1.5" r="1.2" fill="${color}"/><circle cx="2" cy="-1.5" r="1.2" fill="${color}"/><circle cx="0" cy="2.5" r="1.2" fill="${color}"/>`),
+    draw(w, h, it) {
+      const s = Math.max(w, h);
+      return `<circle cx="0" cy="0" r="${s*0.5}" fill="${it.color}" stroke="#111" stroke-width="0.1"/>
+        <circle cx="0" cy="0" r="${s*0.28}" fill="#111"/>
+        <circle cx="${-s*0.14}" cy="${-s*0.08}" r="${s*0.07}" fill="${it.color}"/><circle cx="${s*0.14}" cy="${-s*0.08}" r="${s*0.07}" fill="${it.color}"/><circle cx="0" cy="${s*0.15}" r="${s*0.07}" fill="${it.color}"/>`;
+    },
+    props: [
+      { key: "intensite", label: "Intensité (A)", type: "number", step: 1 },
+      { key: "tension", label: "Tension (V)", type: "select", options: ["230", "400"] },
+      { key: "nb", label: "Nb de prises", type: "number", step: 1 },
+      { key: "diff", label: "Différentiel 30 mA", type: "checkbox" },
+      { key: "zone", label: "Zone desservie", type: "text" },
+      { key: "nfc", label: "Conformité NFC 15-100", type: "checkbox" },
+    ],
+    defaults: { intensite: amperes, tension: amperes > 16 ? "400" : "230", nb: amperes >= 32 ? 1 : 2, diff: true, zone: "", nfc: true },
+  };
+}
+
+window.FABPLAN_LIB.push(
+  elecCabinet("elec16", "Coffret chantier 16A", 0.8, "#fde047", { tension: "230", intensite: 16, puissance: 3.7, diff: true, section: 2.5, zone: "Chantier", nfc: true }),
+  elecCabinet("elec250", "Armoire 250A", 1.8, "#fb923c", { tension: "400", intensite: 250, puissance: 173, diff: true, section: 95, zone: "Site complet", nfc: true }),
+  elecCabinet("elec400", "Armoire 400A", 2, "#f97316", { tension: "400", intensite: 400, puissance: 277, diff: true, section: 150, zone: "Site complet", nfc: true }),
+  elecCabinet("tableau", "Tableau divisionnaire", 1.2, "#eab308", { tension: "230/400", intensite: 63, puissance: 43, diff: true, section: 16, zone: "Local technique", nfc: true }),
+  ceeSocket("cee16", "Borne CEE 16A", 16, "#facc15"),
+  ceeSocket("cee32", "Borne CEE 32A", 32, "#fbbf24"),
+  ceeSocket("cee63", "Borne CEE 63A", 63, "#f59e0b"),
+  {
+    type: "transfo", name: "Raccordement réseau / transfo", cat: "Électricité", layer: "electricite",
+    w: 4, h: 3, color: "#a16207", refPrefix: "TR", point: false,
+    pic: pic('<rect x="-13" y="-8" width="26" height="16" rx="2" fill="#a16207"/><circle cx="-5" cy="0" r="4" fill="none" stroke="#fff" stroke-width="1.6"/><circle cx="5" cy="0" r="4" fill="none" stroke="#fff" stroke-width="1.6"/>'),
+    draw(w, h, it) {
+      return `<rect x="${-w/2}" y="${-h/2}" width="${w}" height="${h}" rx="0.3" fill="${it.color}" fill-opacity="0.25" stroke="${it.color}" stroke-width="0.28"/>
+        <circle cx="${-w*0.18}" cy="0" r="${Math.min(w,h)*0.16}" fill="none" stroke="#fff" stroke-width="0.25"/>
+        <circle cx="${w*0.18}" cy="0" r="${Math.min(w,h)*0.16}" fill="none" stroke="#fff" stroke-width="0.25"/>
+        <text x="0" y="${h*0.42}" text-anchor="middle" font-size="${Math.min(w,h)*0.24}" font-weight="700" fill="${it.color}" font-family="Arial">HT/BT</text>`;
+    },
+    props: [
+      { key: "puissance", label: "Puissance souscrite (kVA)", type: "number", step: 10 },
+      { key: "tension", label: "Tension de livraison", type: "select", options: ["230/400 V", "20 kV (HTA)"] },
+      { key: "puissanceInstallee", label: "Puissance installée (kVA)", type: "number", step: 10 },
+      { key: "zone", label: "Zone desservie", type: "text" },
+      { key: "acces", label: "Accès 24/7 (ENEDIS)", type: "checkbox" },
+    ],
+    defaults: { puissance: 250, tension: "230/400 V", puissanceInstallee: 250, zone: "Site complet", acces: true },
+  }
+);
 
 window.FABPLAN_LIB_BY_TYPE = {};
 window.FABPLAN_LIB.forEach(d => { window.FABPLAN_LIB_BY_TYPE[d.type] = d; });

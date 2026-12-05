@@ -146,7 +146,7 @@ test("cohérence statique : index.html référence des fichiers existants", () =
   const srcs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => !u.startsWith("http"));
   srcs.forEach(s => assert.ok(fs.existsSync(path.join(ROOT, s)), "asset introuvable: " + s));
   FABPLAN_LIB; // chargé
-  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/demo.js", "js/main.js"]
+  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/import.js", "js/demo.js", "js/main.js"]
     .forEach(s => assert.ok(html.includes(s), "script non chargé dans index.html: " + s));
 });
 
@@ -164,6 +164,112 @@ test("cohérence statique : chaque getElementById a un id dans index.html ou cr�
       assert.ok(ids.has(m[1]), `${f}: id "${m[1]}" absent de index.html`);
     });
   });
+});
+
+test("calque fond de carte présent en première position", () => {
+  assert.strictEqual(FABPLAN_LAYERS[0].id, "fond");
+  const img = FABPLAN_LIB_BY_TYPE["image"];
+  assert.ok(img && img.hidden && img.layer === "fond", "bloc image fond mal configuré");
+});
+
+test("gamme électricité élargie (coffrets, bornes CEE, armoires 250/400A, transfo)", () => {
+  ["elec16", "elec250", "elec400", "tableau", "cee16", "cee32", "cee63", "transfo"].forEach(t => {
+    const d = FABPLAN_LIB_BY_TYPE[t];
+    assert.ok(d, "type manquant: " + t);
+    assert.strictEqual(d.layer, "electricite");
+    assert.ok(d.draw(d.w, d.h, { color: d.color, props: d.defaults }).includes("<"), "draw KO: " + t);
+  });
+  const cee = FABPLAN_LIB_BY_TYPE["cee63"];
+  assert.strictEqual(cee.defaults.intensite, 63);
+  assert.ok(cee.refPrefix === "PRC");
+});
+
+test("bloc image : placeholder sans source, <image> avec source", () => {
+  const d = FABPLAN_LIB_BY_TYPE["image"];
+  const sansSrc = d.draw(100, 60, { color: "#d4d4d8", props: { src: "", opacity: 0.6, attribution: "" } });
+  assert.ok(sansSrc.includes("<rect"), "placeholder attendu sans src");
+  const avecSrc = d.draw(100, 60, { color: "#d4d4d8", props: { src: "data:image/png;base64,xxx", opacity: 0.5, attribution: "© OpenStreetMap contributors" } });
+  assert.ok(avecSrc.includes("<image") && avecSrc.includes("OpenStreetMap"), "image/attribution attendues");
+});
+
+test("géométrie tuiles OSM : m/px cohérent", () => {
+  // zoom 17, Paris (~48.85°N) => ~0.786 m/px ; zoom 19 => ~0.196 m/px
+  const mpp = (lat, z) => (156543.03392804097 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, z);
+  assert.ok(Math.abs(mpp(48.85, 17) - 0.786) < 0.005, "mpp z17 Paris: " + mpp(48.85, 17));
+  assert.ok(Math.abs(mpp(48.85, 19) - 0.196) < 0.005, "mpp z19 Paris: " + mpp(48.85, 19));
+  assert.ok(Math.abs(mpp(0, 0) - 156543.03) < 0.01, "mpp équateur z0");
+});
+
+test("sources de fond belges présentes et URLs correctes", () => {
+  require(path.join(ROOT, "js/fond.js"));
+  const fond = FP.fond;
+  ["be-ngi", "be-vl-ortho", "be-vl-grb", "be-wa-ortho", "osm", "ign"].forEach(s =>
+    assert.ok(fond.sources[s], "source manquante: " + s));
+  const uVl = fond.tileUrl("be-vl-ortho", 17, 17000, 11000);
+  assert.ok(uVl.includes("geo.api.vlaanderen.be") && uVl.includes("LAYER=omwrgbmrvl") && uVl.includes("GoogleMapsVL"), uVl);
+  const uGrb = fond.tileUrl("be-vl-grb", 17, 17000, 11000);
+  assert.ok(uGrb.includes("LAYER=grb_bsk") && uGrb.includes("GRB/wmts"), uGrb);
+  const uNgi = fond.tileUrl("be-ngi", 17, 17000, 11000);
+  assert.ok(uNgi.includes("ngi.be") && uNgi.includes("3857"), uNgi);
+  const uWa = fond.tileUrl("be-wa-ortho", 17, 17000, 11000);
+  assert.ok(uWa.includes("geoservices.wallonie.be") && uWa.includes("WMSServer") && uWa.includes("SRS=EPSG:3857") && uWa.includes("BBOX=") && uWa.includes("REQUEST=GetMap"), uWa);
+  const uOsm = fond.tileUrl("osm", 17, 17000, 11000);
+  assert.strictEqual(uOsm, "https://tile.openstreetmap.org/17/17000/11000.png");
+});
+
+test("tuile de Bruxelles (50.85°N, 4.35°E) cohérente en z17", () => {
+  const [fx, fy] = FP.fond.lonLatToTile(4.35, 50.85, 17);
+  const n = Math.pow(2, 17);
+  assert.ok(fx > 0 && fx < n && fy > 0 && fy < n, "tuile hors limites");
+  assert.ok(Math.abs(FP.fond.mppAt(50.85, 17) - 0.754) < 0.005, "mpp z17 Bruxelles: " + FP.fond.mppAt(50.85, 17));
+});
+
+test("import DXF : entités reconnues, échelle d'unités, bbox en mètres", () => {
+  require(path.join(ROOT, "js/import.js"));
+  const dxf = [
+    "0", "SECTION", "2", "ENTITIES",
+    "0", "LINE", "10", "0", "20", "0", "11", "100", "21", "50",
+    "0", "CIRCLE", "10", "50", "20", "25", "40", "10",
+    "0", "LWPOLYLINE", "90", "3", "70", "1", "10", "0", "20", "0", "10", "10", "20", "0", "10", "10", "20", "10",
+    "0", "TEXT", "10", "5", "20", "5", "40", "2", "1", "BORNE A",
+    "0", "ENDSEC", "0", "EOF",
+  ].join("\n");
+  const p = FP.import.parseDxf(dxf, 1);
+  assert.ok(p.svg.includes("<line") && p.svg.includes("<circle") && p.svg.includes("<path") && p.svg.includes("BORNE A"), "entités manquantes");
+  assert.ok(p.bw > 99 && p.bh > 49, "bbox: " + p.bw + "x" + p.bh);
+  const pcm = FP.import.parseDxf(dxf, 0.01); // dessin en cm -> 100 cm = 1 m
+  assert.ok(Math.abs(pcm.bw - (p.bw * 0.01)) < 1e-6, "facteur cm KO");
+});
+
+test("import KML / GeoJSON : projection lon/lat -> mètres locale", () => {
+  const kml = `<kml><Document><name>Site</name><Placemark><LineString><coordinates>4.35,50.85,0 4.36,50.85,0</coordinates></LineString></Placemark></Document></kml>`;
+  const k = FP.import.parseKml(kml);
+  assert.ok(k.svg.includes("<path"), "path KML");
+  assert.ok(Math.abs(k.bw - 0.01 * 111320 * Math.cos(50.85 * Math.PI / 180)) < 1, "bw KML ~783 m: " + k.bw);
+  assert.strictEqual(k.attr, "Site");
+  const gj = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [4.35, 50.85] } }, { type: "Feature", geometry: { type: "LineString", coordinates: [[4.35, 50.85], [4.351, 50.851]] } }] };
+  const g = FP.import.parseGeoJson(gj);
+  assert.ok(g.svg.includes("<circle") && g.svg.includes("<path"));
+});
+
+test("import CSV de points levés (lat;lon et x;y)", () => {
+  const csvGeo = "nom;lat;lon;alt\nBorne A;50.8500;4.3500;120\nBorne B;50.8510;4.3510;121\n";
+  const r1 = FP.import.parseCsv(csvGeo);
+  assert.strictEqual(r1.points.length, 2);
+  assert.ok(r1.geo && Math.abs(r1.points[1].x - r1.points[0].x) > 50, "écart ~78 m attendu en x");
+  assert.strictEqual(r1.points[0].name, "Borne A");
+  assert.strictEqual(r1.points[0].alt, 120);
+  const csvXY = "x,y,nom\n10,20,P1\n30,40,P2\n";
+  const r2 = FP.import.parseCsv(csvXY);
+  assert.ok(!r2.geo && r2.points[1].x === 30 && r2.points[1].y === 40);
+});
+
+test("blocs vector et point levé présents", () => {
+  const v = FABPLAN_LIB_BY_TYPE["vector"], pt = FABPLAN_LIB_BY_TYPE["point"];
+  assert.ok(v && v.hidden && v.layer === "fond");
+  assert.ok(pt && pt.refPrefix === "PT" && pt.layer === "annotations");
+  const out = v.draw(100, 50, { props: { svg: '<line x1="0" y1="0" x2="10" y2="10"/>', bw: 10, bh: 5, attribution: "test.dxf" } });
+  assert.ok(out.includes("scale(") && out.includes("test.dxf"));
 });
 
 console.log(`\n${passed} tests OK${process.exitCode ? " (avec erreurs)" : ""}`);

@@ -19,7 +19,7 @@ Cliquez sur **Exemple** pour charger un plan de festival complet de démonstrati
 Tous les blocs sont dessinés à **l'échelle réelle (1 unité = 1 mètre)** et redimensionnables :
 
 - **Scènes & backstage** : scène (dimensions, hauteur de podium, charge kg/m², issues), régie FOH, loges
-- **Électricité** : armoires 32A / 63A / 125A, groupe électrogène, tracé de câble
+- **Électricité** : coffret 16A, armoires 32A / 63A / 125A / 250A / 400A, tableau divisionnaire, bornes CEE 16A / 32A / 63A, raccordement réseau / transfo HT-BT, groupe électrogène, tracé de câble
 - **Barrières & clôtures** : barrière **Heras**, barrière **Nadar**, **crash barrière**, clôture de site, portail
 - **Chapiteaux & tentes** : 3×3, 5×5, chapiteau 10×10 (effectif, issues, ERP)
 - **Restauration** : bars, food trucks
@@ -41,7 +41,16 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
 
 ## Fonctions
 
-- Glisser-déposer depuis la bibliothèque, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées
+- Glisser-déposer depuis la bibliothèque : **l'objet est placé au centre de l'écran**, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre, **flèches du clavier** = déplacement fin), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées ; tous les objets ont une zone de clic élargie
+- **Fond de carte géoréférencé** (bouton 🗺) autour d'une adresse géocodée, placé à **l'échelle réelle** (1 px = x m calculé automatiquement depuis lat/zoom) sur le calque « Fond de carte » avec attribution © :
+  - **OpenStreetMap** (plan vectoriel, monde entier — couvre la Belgique)
+  - 🇧🇪 **NGI / geo.be** — carte topo fédérale belge (toute la Belgique)
+  - 🇧🇪 **Flandre — orthophoto la plus récente** (Digitaal Vlaanderen, 15 cm) et **plan de base GRB** (topographie / cadastral)
+  - 🇧🇪 **Wallonie — orthophotos les plus récentes** (SPW, 25 cm, WMS EPSG:3857)
+  - 🇫🇷 **Orthophoto IGN Géoportail** (France)
+  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local
+- **Import de fond en (presque) tout format** (bouton 🗺 → « Fichier », ou **glisser-déposer directement sur le plan**) : images (png/jpg/svg…), **DXF AutoCAD** (avec choix de l'unité : m/cm/mm), **KML / GeoJSON**, **CSV de points levés GPS** (lat;lon ou x;y → points nommés PT-xx)
+- **Mise à l'échelle d'un fond importé** : outil **📐 (touche G)** → 2 clics sur le fond + distance réelle entre les 2 points → le fond passe automatiquement à l'échelle réelle (1 px = x m), ou champ « m/pixel » dans les propriétés
 - **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)
 - Zoom molette, panoramique (outil main / clic droit / espace), règles graduées en mètres, ajuster à la vue
 - Outil **cotation** (distances en mètres), sélection multiple (Shift / rectangle)
@@ -66,6 +75,7 @@ js/render.js        moteur de rendu SVG (grille, règles, sélection)
 js/interact.js      outils et interactions souris/clavier
 js/panel.js         bibliothèque, calques, propriétés
 js/export.js        SVG / PNG / JSON / feuille d'impression
+js/fond.js          fond de carte Internet (OSM / IGN / image perso) géoréférencé
 js/demo.js          plan de démonstration
 js/main.js          amorçage
 ```

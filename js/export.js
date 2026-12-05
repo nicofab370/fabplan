@@ -133,7 +133,7 @@
       let legend = "";
       let northBar = "";
       const usedTypes = [...new Set(st.items.map(i => i.type))];
-      const usedDefs = usedTypes.map(t => FABPLAN_LIB_BY_TYPE[t]).filter(Boolean);
+      const usedDefs = usedTypes.map(t => FABPLAN_LIB_BY_TYPE[t]).filter(d => d && !d.hidden);
       if (opts.cartouche) {
         const rows = Math.ceil(usedDefs.length / 3);
         const legH = Math.max(40, rows * 16 + 14);

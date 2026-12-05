@@ -50,12 +50,36 @@
       e.preventDefault();
       const type = el.dataset.type;
       const def = FABPLAN_LIB_BY_TYPE[type];
-      const [sx, sy] = this.svgPos(e);
-      const [wx, wy] = FP.render.screenToWorld(sx, sy);
-      const it = store().addItem(def, this.snap(wx), this.snap(wy));
-      // démarre aussitôt un drag de placement
-      this.drag = { mode: "move", ids: [it.id], dx: 0, dy: 0, moved: false };
+      // placement au centre de la vue (toujours visible à l'écran)
+      const vp = FP.render.viewport();
+      const [cx, cy] = FP.render.screenToWorld(vp.w / 2, vp.h / 2);
+      const it = store().addItem(def, this.snap(cx), this.snap(cy));
+      // démarre aussitôt un drag de placement (offset calculé au 1er mouvement)
+      this.drag = { mode: "move", ids: [it.id], moved: false, off: [{ id: it.id }] };
       store().select([it.id]);
+    },
+
+    /* coordonnées d'un clic en pixels de l'image (objet image/vector) */
+    imgPx(it, wx, wy) {
+      const a = (-it.rot * Math.PI) / 180;
+      const dx = wx - it.x, dy = wy - it.y;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a);
+      const ly = dx * Math.sin(a) + dy * Math.cos(a);
+      return [(lx + it.w / 2) / it.w * (it.pxW || it.w), (ly + it.h / 2) / it.h * (it.pxH || it.h)];
+    },
+
+    applyScale(it, p1, p2) {
+      const dpx = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+      if (dpx < 2) { FP.main.msg("Points trop proches"); return; }
+      const dm = parseFloat(window.prompt("Distance RÉELLE entre les 2 points (en mètres) :", "100"));
+      if (!(dm > 0)) return;
+      const mpp = dm / dpx;
+      it.props.mpp = mpp;
+      it.w = (it.pxW || it.w) * mpp;
+      it.h = (it.pxH || it.h) * mpp;
+      store().pushHistory();
+      store().emit("items");
+      FP.main.msg(`Échelle réglée : 1 px = ${mpp.toFixed(3)} m → fond de ${it.w.toFixed(1)} × ${it.h.toFixed(1)} m`);
     },
 
     onDown(e) {
@@ -64,6 +88,24 @@
       const [sx, sy] = this.svgPos(e);
       const [wx, wy] = FP.render.screenToWorld(sx, sy);
       const st = store();
+
+      if (this.tool === "scale") {
+        const target = [...st.selected].map(id => st.items.find(i => i.id === id)).find(i => i && (i.type === "image" || i.type === "vector"))
+          || st.items.find(i => (i.type === "image" || i.type === "vector"));
+        if (!target) { FP.main.msg("Sélectionnez d'abord un fond de carte (image ou vecteur)"); return; }
+        const px = this.imgPx(target, wx, wy);
+        this.scalePts = this.scalePts || [];
+        this.scalePts.push({ px, w: [wx, wy] });
+        FP.render.drawMeasure(this.scalePts[0] && this.scalePts.length > 1 ? this.scalePts[0].w : null, this.scalePts.length > 1 ? this.scalePts[1].w : [wx, wy]);
+        if (this.scalePts.length === 2) {
+          this.applyScale(target, this.scalePts[0].px, this.scalePts[1].px);
+          this.scalePts = [];
+          FP.render.drawMeasure(null, null);
+        } else {
+          FP.main.msg("1er point posé — cliquez le 2ᵉ point du fond");
+        }
+        return;
+      }
 
       const handle = e.target.closest("[data-handle]");
       if (handle && this.tool === "select") {
@@ -161,6 +203,7 @@
         this.drag.ids.forEach(o => {
           const it = st.items.find(x => x.id === o.id);
           if (!it) return;
+          if (o.ox === undefined) { o.ox = it.x - wx; o.oy = it.y - wy; }
           const nx = e.altKey ? wx + o.ox : this.snap(wx + o.ox);
           const ny = e.altKey ? wy + o.oy : this.snap(wy + o.oy);
           it.x = nx; it.y = ny;
@@ -266,7 +309,20 @@
       else if (k === "v") this.setTool("select");
       else if (k === "m") this.setTool("measure");
       else if (k === "t") this.setTool("text");
+      else if (k === "g") this.setTool("scale");
       else if (k === "escape") { st.select([]); this.setTool("select"); }
+      else if (k.startsWith("arrow")) {
+        const sel = [...st.selected];
+        if (!sel.length) return;
+        e.preventDefault();
+        const d = e.shiftKey ? 0.1 : (st.settings.snapStep || 0.5);
+        const dx = k === "arrowleft" ? -d : k === "arrowright" ? d : 0;
+        const dy = k === "arrowup" ? -d : k === "arrowdown" ? d : 0;
+        sel.forEach(id => { const it = st.items.find(i => i.id === id); if (it) { it.x += dx; it.y += dy; } });
+        st.emit("items", { soft: true });
+        FP.render.render();
+        st.pushHistory();
+      }
     },
   };
 })();

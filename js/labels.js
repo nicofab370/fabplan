@@ -11,6 +11,7 @@
   const esc = window.FABPLAN_ESC;
 
   const CAT_STYLE = {
+    fond:         { color: "#52525b", title: "FOND DE CARTE" },
     scenes:       { color: "#7c3aed", title: "SCÈNE" },
     electricite:  { color: "#eab308", title: "POINT ÉLECTRIQUE" },
     barrieres:    { color: "#ea580c", title: "BARRIÈRE" },

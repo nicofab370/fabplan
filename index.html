@@ -17,6 +17,7 @@
     <button id="btn-open" title="Ouvrir un projet .json">Ouvrir…</button>
     <button id="btn-save" title="Enregistrer le projet (.json)">Enregistrer</button>
     <button id="btn-demo" title="Charger un plan de démonstration">Exemple</button>
+    <button id="btn-fond" title="Importer un fond de carte (OpenStreetMap, orthophoto IGN, image perso)">🗺 Fond de carte…</button>
   </div>
   <div class="tb-group">
     <span class="tb-label">Édition</span>
@@ -31,6 +32,7 @@
     <button id="tool-hand" class="tool" title="Main / panoramique (Espace)">✋</button>
     <button id="tool-measure" class="tool" title="Cotation / mesure (M)">📏</button>
     <button id="tool-text" class="tool" title="Ajouter un texte (T)">T</button>
+    <button id="tool-scale" class="tool" title="Mettre le fond à l'échelle : 2 clics + distance réelle (G)">📐</button>
   </div>
   <div class="tb-group">
     <span class="tb-label">Affichage</span>
@@ -112,6 +114,54 @@
   </div>
 </div>
 
+<div id="fond-modal" class="modal hidden">
+  <div class="modal-box" style="width:480px">
+    <h2>🗺 Fond de carte géoréférencé</h2>
+    <div class="form-row"><label>Source</label>
+      <select id="fond-source">
+        <option value="osm" selected>OpenStreetMap — plan vectoriel (monde, dont Belgique)</option>
+        <option value="be-ngi">🇧🇪 NGI / geo.be — carte topo fédérale belge (toute la Belgique)</option>
+        <option value="be-vl-ortho">🇧🇪 Flandre — orthophoto la plus récente (15 cm, Digitaal Vlaanderen)</option>
+        <option value="be-vl-grb">🇧🇪 Flandre — plan de base GRB (topographie / cadastral)</option>
+        <option value="be-wa-ortho">🇧🇪 Wallonie — orthophotos les plus récentes (25 cm, SPW)</option>
+        <option value="ign">🇫🇷 Orthophoto IGN — Géoportail (France)</option>
+        <option value="custom">Modèle d'URL tuilée perso ({z}/{x}/{y})</option>
+        <option value="url">Image depuis une URL</option>
+        <option value="file">Fichier image local (plan, cadastre, orthophoto…)</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Adresse du site</label>
+      <input id="fond-adresse" type="text" placeholder="ex : Parc de la Villette, Paris" style="flex:1">
+      <button id="fond-chercher" type="button">Chercher</button>
+    </div>
+    <div class="form-row"><label>Lat / Lon</label>
+      <input id="fond-lat" type="text" placeholder="48.8566" style="width:90px">
+      <input id="fond-lon" type="text" placeholder="2.3522" style="width:90px">
+      <label style="width:auto">Zoom</label>
+      <select id="fond-zoom" style="width:70px"><option>15</option><option>16</option><option selected>17</option><option>18</option><option>19</option></select>
+      <label style="width:auto">Taille</label>
+      <select id="fond-taille" style="width:90px"><option value="768">768 px</option><option value="1024" selected>1024 px</option><option value="1536">1536 px</option><option value="2048">2048 px</option></select>
+    </div>
+    <div class="form-row"><label>Modèle tuiles</label><input id="fond-template" type="text" placeholder="https://…/{z}/{x}/{y}.png (source « perso »)"></div>
+    <div class="form-row"><label>URL image</label><input id="fond-url" type="text" placeholder="https://… (source « URL »)"></div>
+    <div class="form-row"><label>Fichier</label><input id="fond-file" type="file" accept="image/*,.dxf,.kml,.geojson,.json,.csv,.txt" style="font-size:11px"></div>
+    <div class="form-row"><label>Unités DXF</label>
+      <select id="fond-units" style="width:140px"><option value="1" selected>mètres (m)</option><option value="0.01">centimètres (cm)</option><option value="0.001">millimètres (mm)</option></select>
+      <span class="hint">unité du dessin AutoCAD importé</span>
+    </div>
+    <div class="form-row"><label>Échelle image</label>
+      <input id="fond-mpp" type="number" step="0.001" value="1" style="width:110px"> m/pixel (auto pour OSM/IGN, à régler pour une image perso)
+    </div>
+    <div class="form-row"><label>Opacité</label><input id="fond-opacity" type="number" step="0.1" min="0.1" max="1" value="0.6"></div>
+    <p id="fond-msg" style="color:var(--muted);font-size:12px;min-height:16px"></p>
+    <div class="modal-actions">
+      <button id="fond-go" class="primary">Ajouter le fond de carte</button>
+      <button id="fond-close">Annuler</button>
+    </div>
+    <p class="hint" style="margin-top:8px">Formats acceptés : images (png/jpg/svg…), <b>DXF AutoCAD</b>, <b>KML / GeoJSON</b>, <b>CSV de points levés GPS</b> (lat;lon ou x;y), ou glisser-déposer directement sur le plan. Le fond est placé au centre de l'écran sur le calque « Fond de carte » — réglez l'échelle avec l'outil <b>📐 (2 clics + distance réelle)</b> ou le champ m/pixel. Sources tuilées officielles : © OpenStreetMap · © NGI-IGN Belgium · © Digitaal Vlaanderen · © SPW Wallonie · © IGN.</p>
+  </div>
+</div>
+
 <div id="print-sheet" class="hidden"></div>
 
 <script src="js/library.js"></script>
@@ -121,6 +171,8 @@
 <script src="js/interact.js"></script>
 <script src="js/panel.js"></script>
 <script src="js/export.js"></script>
+<script src="js/fond.js"></script>
+<script src="js/import.js"></script>
 <script src="js/demo.js"></script>
 <script src="js/main.js"></script>
 </body>
