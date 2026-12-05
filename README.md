@@ -48,7 +48,9 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
   - 🇧🇪 **Flandre — orthophoto la plus récente** (Digitaal Vlaanderen, 15 cm) et **plan de base GRB** (topographie / cadastral)
   - 🇧🇪 **Wallonie — orthophotos les plus récentes** (SPW, 25 cm, WMS EPSG:3857)
   - 🇫🇷 **Orthophoto IGN Géoportail** (France)
-  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local
+  - **13 bases de cartes** organisées par région : 🇧🇪 Belgique (NGI geo.be, Flandre ortho 15 cm + GRB, Wallonie SPW 25 cm), 🇫🇷 France (IGN orthophoto + Plan IGN v2), 🌍 monde (OpenStreetMap, ESRI satellite & plan, CARTO Voyager/Positron, OpenTopoMap, OSM Humanitaire)
+  - **Galerie de prévisualisation** : à l'ouverture du formulaire (ou bouton 🔍), chaque carte est **testée à l'endroit choisi** (vraie tuile) et affichée en **vignette cliquable** avec ✓/✗ ; si la source choisie ne répond pas, **repli automatique** vers une carte qui marche
+  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local — **DXF / KML / GeoJSON importés restent vectoriels dans le plan** (SVG natif, net à tous les zooms, export SVG/PDF vectoriel)
 - **Import de fond en (presque) tout format** (bouton 🗺 → « Fichier », ou **glisser-déposer directement sur le plan**) : images (png/jpg/svg…), **DXF AutoCAD** (avec choix de l'unité : m/cm/mm), **KML / GeoJSON**, **CSV de points levés GPS** (lat;lon ou x;y → points nommés PT-xx)
 - **Mise à l'échelle d'un fond importé** : outil **📐 (touche G)** → 2 clics sur le fond + distance réelle entre les 2 points → le fond passe automatiquement à l'échelle réelle (1 px = x m), ou champ « m/pixel » dans les propriétés
 - **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)

@@ -224,6 +224,24 @@ test("tuile de Bruxelles (50.85°N, 4.35°E) cohérente en z17", () => {
   assert.ok(Math.abs(FP.fond.mppAt(50.85, 17) - 0.754) < 0.005, "mpp z17 Bruxelles: " + FP.fond.mppAt(50.85, 17));
 });
 
+test("registre élargi : >=12 bases de cartes, URLs valides, ordre z/y/x ESRI, repli auto", () => {
+  const ids = Object.keys(FP.fond.sources);
+  assert.ok(ids.length >= 12, "seulement " + ids.length + " sources");
+  ids.forEach(id => {
+    const s = FP.fond.sources[id];
+    assert.ok(s.name && s.attr, "métadonnées manquantes: " + id);
+    const u = FP.fond.tileUrl(id, 17, 17000, 11000);
+    assert.ok(u.startsWith("https://") && u.length > 25, id + ": " + u);
+  });
+  // ESRI : pattern tile/{z}/{y}/{x} (y avant x)
+  assert.ok(/tile\/17\/11000\/17000$/.test(FP.fond.tileUrl("esri-sat", 17, 17000, 11000)), FP.fond.tileUrl("esri-sat", 17, 17000, 11000));
+  assert.ok(/\/17\/17000\/11000/.test(FP.fond.tileUrl("osm", 17, 17000, 11000)), "OSM z/x/y");
+  const fo = FP.fond.fallbackOrder("osm");
+  assert.ok(!fo.includes("osm") && fo.length === ids.length - 1, "repli auto");
+  assert.strictEqual(typeof FP.fond.checkAll, "function");
+  assert.strictEqual(typeof FP.fond.probeSource, "function");
+});
+
 test("import DXF : entités reconnues, échelle d'unités, bbox en mètres", () => {
   require(path.join(ROOT, "js/import.js"));
   const dxf = [

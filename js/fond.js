@@ -6,6 +6,7 @@
 "use strict";
 (function () {
   const FP = (window.FABPLAN = window.FABPLAN || {});
+  const esc = window.FABPLAN_ESC;
   const $ = id => document.getElementById(id);
 
   const TILE = 256;
@@ -56,6 +57,42 @@
       wms: "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer",
       layers: "0", format: "image/jpeg",
     },
+    /* ---- Monde : sources ouvertes fiables, testables à l'endroit choisi ---- */
+    "ign-plan": {
+      name: "France — Plan IGN v2 (vectoriel)",
+      kind: "xyz", attr: "© IGN — Plan IGN v2",
+      url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/png`,
+    },
+    "esri-sat": {
+      name: "🌍 ESRI World Imagery — satellite (monde, ~1 m)",
+      kind: "xyz", attr: "© Esri, Maxar, Earthstar Geographics",
+      url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+    },
+    "esri-street": {
+      name: "🌍 ESRI World Street Map — plan vectoriel (monde)",
+      kind: "xyz", attr: "© Esri, HERE, Garmin, OpenStreetMap",
+      url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
+    },
+    "carto-voyager": {
+      name: "🌍 CARTO Voyager — plan (monde)",
+      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO",
+      url: (z, x, y) => `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
+    },
+    "carto-light": {
+      name: "🌍 CARTO Positron — plan clair (monde)",
+      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO",
+      url: (z, x, y) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
+    },
+    "opentopomap": {
+      name: "🌍 OpenTopoMap — carte topographique relief (monde)",
+      kind: "xyz", attr: "© OpenStreetMap contributors, © OpenTopoMap (CC-BY-SA)",
+      url: (z, x, y) => `https://tile.opentopomap.org/${z}/${x}/${y}.png`,
+    },
+    "hot": {
+      name: "🌍 OpenStreetMap Humanitarian (HOT) — plan humanitaire",
+      kind: "xyz", attr: "© OpenStreetMap contributors, © Humanitarian OpenStreetMap Team",
+      url: (z, x, y) => `https://tile-a.openstreetmap.fr/hot/${z}/${x}/${y}.png`,
+    },
   };
 
   function tileUrl(sourceId, z, x, y) {
@@ -99,8 +136,29 @@
         } catch (e) { /* tuile hors couverture : fond gris conservé */ }
       }
     }
-    if (!ok) throw new Error("aucune tuile récupérée (connexion Internet ? adresse hors couverture ?)");
-    return { dataUrl: canvas.toDataURL("image/png"), px: n * TILE };
+    return { dataUrl: canvas.toDataURL("image/png"), px: n * TILE, ok };
+  }
+
+  function loadImgTimeout(src, ms) {
+    return new Promise((res, rej) => {
+      const im = new Image();
+      im.crossOrigin = "anonymous";
+      const t = setTimeout(() => { im.src = ""; rej(new Error("timeout")); }, ms);
+      im.onload = () => { clearTimeout(t); res(im); };
+      im.onerror = () => { clearTimeout(t); rej(new Error("inaccessible")); };
+      im.src = src;
+    });
+  }
+
+  /* Sonde une source à un endroit/zoom donné (vraie tuile) */
+  async function probeSource(id, lon, lat, z) {
+    const [fx, fy] = lonLatToTile(lon, lat, z);
+    try { await loadImgTimeout(tileUrl(id, z, Math.floor(fx), Math.floor(fy)), 7000); return true; }
+    catch (e) { return false; }
+  }
+  async function checkAll(lon, lat, z) {
+    const ids = Object.keys(SOURCES);
+    return Promise.all(ids.map(async id => ({ id, ok: await probeSource(id, lon, lat, z) })));
   }
 
   async function geocode(q) {
@@ -116,9 +174,55 @@
     tileUrl,
     mppAt,
     lonLatToTile,
+    probeSource,
+    checkAll,
+    fallbackOrder(chosen) { return Object.keys(SOURCES).filter(id => id !== chosen); },
 
-    open() { $("fond-modal").classList.remove("hidden"); },
+    open() {
+      $("fond-modal").classList.remove("hidden");
+      if (!$("fond-lat").value) { $("fond-lat").value = "50.8503"; $("fond-lon").value = "4.3517"; }
+      this.testHere();
+    },
     close() { $("fond-modal").classList.add("hidden"); },
+
+    /* galerie visuelle : vignette réelle + statut ✓/✗ de chaque carte à l'endroit choisi */
+    async testHere() {
+      const msg = $("fond-msg");
+      let lat = parseFloat($("fond-lat").value), lon = parseFloat($("fond-lon").value);
+      if (isNaN(lat) || isNaN(lon)) { lat = 50.8503; lon = 4.3517; $("fond-lat").value = lat; $("fond-lon").value = lon; }
+      const z = parseInt($("fond-zoom").value, 10);
+      msg.textContent = "Test de " + Object.keys(SOURCES).length + " cartes à cet endroit…";
+      const res = await checkAll(lon, lat, z);
+      this.renderGallery(res, lon, lat, z);
+      const okCount = res.filter(r => r.ok).length;
+      const cur = $("fond-source").value;
+      const curRes = res.find(r => r.id === cur);
+      if (curRes && !curRes.ok) {
+        const firstOk = res.find(r => r.ok);
+        if (firstOk) $("fond-source").value = firstOk.id;
+      }
+      msg.textContent = "✓ " + okCount + "/" + res.length + " cartes répondent ici" + (curRes && !curRes.ok ? " — source basculée automatiquement sur une carte qui marche" : "");
+    },
+
+    renderGallery(res, lon, lat, z) {
+      const [fx, fy] = lonLatToTile(lon, lat, z);
+      const cx = Math.floor(fx), cy = Math.floor(fy);
+      const box = $("fond-tests");
+      const cur = $("fond-source").value;
+      box.innerHTML = res.map(r => {
+        const u = tileUrl(r.id, z, cx, cy);
+        const s = SOURCES[r.id];
+        return `<div class="map-card ${cur === r.id ? "sel" : ""}" data-src="${r.id}" title="${esc(s.name)}">
+          <img src="${u}" alt="" loading="lazy">
+          <div class="map-name"><span class="${r.ok ? "ok" : "ko"}">${r.ok ? "✓" : "✗"}</span> ${esc(s.name)}</div>
+        </div>`;
+      }).join("");
+      box.querySelectorAll(".map-card").forEach(c => c.onclick = () => {
+        $("fond-source").value = c.dataset.src;
+        box.querySelectorAll(".map-card").forEach(x => x.classList.toggle("sel", x === c));
+        $("fond-msg").textContent = "Sélection : " + SOURCES[c.dataset.src].name;
+      });
+    },
 
     async searchAddress() {
       const q = $("fond-adresse").value.trim();
@@ -155,10 +259,20 @@
           const urlFn = source === "custom"
             ? (zz, xx, yy) => $("fond-template").value.trim().replaceAll("{z}", zz).replaceAll("{x}", xx).replaceAll("{y}", yy)
             : (zz, xx, yy) => tileUrl(source, zz, xx, yy);
-          const r = await stitchTiles(urlFn, lon, lat, z, sizePx);
+          let r = await stitchTiles(urlFn, lon, lat, z, sizePx);
+          let usedSource = source;
+          if (!r.ok && SOURCES[source]) {
+            // repli automatique vers les autres bases de cartes qui répondent ici
+            for (const alt of this.fallbackOrder(source)) {
+              msg.textContent = "« " + SOURCES[source].name + " » indisponible ici — essai : « " + SOURCES[alt].name + " »…";
+              r = await stitchTiles((zz, xx, yy) => tileUrl(alt, zz, xx, yy), lon, lat, z, sizePx);
+              if (r.ok) { usedSource = alt; break; }
+            }
+          }
+          if (!r.ok) throw new Error("aucune carte ne répond à cet endroit — testez avec 🔍 ou changez de zoom");
           src = r.dataUrl; pxW = r.px;
           mpp = mppAt(lat, z);
-          attribution = s ? s.attr : "Tuiles personnalisées";
+          attribution = (SOURCES[usedSource] ? SOURCES[usedSource].attr : "Tuiles personnalisées") + (usedSource !== source ? " (repli auto)" : "");
         } else if (source === "url") {
           src = $("fond-url").value.trim();
           if (!src) throw new Error("URL d'image requise");
@@ -187,6 +301,8 @@
         it.props.mpp = mpp;
         it.props.opacity = opacity;
         it.props.attribution = attribution;
+        it.props.srcId = usedSource || source;
+        if (!isNaN(parseFloat($("fond-lat").value))) { it.props.lat = parseFloat($("fond-lat").value); it.props.lon = parseFloat($("fond-lon").value); it.props.zoom = parseInt($("fond-zoom").value, 10); }
         it.pxW = pxW || 1024; it.pxH = pxW || 1024;
         it.w = it.pxW * mpp; it.h = it.pxH * mpp;
         st.pushHistory();
@@ -200,10 +316,23 @@
     },
 
     init() {
+      const groups = [
+        ["🇧🇪 Belgique", ["be-ngi", "be-vl-ortho", "be-vl-grb", "be-wa-ortho"]],
+        ["🇫🇷 France", ["ign", "ign-plan"]],
+        ["🌍 Monde", ["osm", "esri-sat", "esri-street", "carto-voyager", "carto-light", "opentopomap", "hot"]],
+      ];
+      let html = "";
+      groups.forEach(([g, ids]) => {
+        html += `<optgroup label="${g}">` + ids.filter(id => SOURCES[id]).map(id => `<option value="${id}">${esc(SOURCES[id].name)}</option>`).join("") + `</optgroup>`;
+      });
+      html += `<optgroup label="Fichiers &amp; perso"><option value="custom">Modèle d'URL tuilée perso ({z}/{x}/{y})</option><option value="url">Image depuis une URL</option><option value="file">Fichier local — image, DXF / KML / GeoJSON (VECTORIEL : reste vectoriel dans le plan), CSV…</option></optgroup>`;
+      $("fond-source").innerHTML = html;
+      $("fond-source").value = "osm";
       $("btn-fond").onclick = () => this.open();
       $("fond-close").onclick = () => this.close();
       $("fond-chercher").onclick = () => this.searchAddress();
       $("fond-go").onclick = () => this.apply();
+      $("fond-test").onclick = () => this.testHere();
     },
   };
 })();
