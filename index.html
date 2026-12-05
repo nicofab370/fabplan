@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FabPlan — Plan de site festival &amp; scène</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header id="toolbar">
+  <div class="tb-group tb-brand">
+    <span class="logo">⬡</span><span class="brand">FabPlan</span>
+  </div>
+  <div class="tb-group">
+    <span class="tb-label">Fichier</span>
+    <button id="btn-new" title="Nouveau plan">Nouveau</button>
+    <button id="btn-open" title="Ouvrir un projet .json">Ouvrir…</button>
+    <button id="btn-save" title="Enregistrer le projet (.json)">Enregistrer</button>
+    <button id="btn-demo" title="Charger un plan de démonstration">Exemple</button>
+  </div>
+  <div class="tb-group">
+    <span class="tb-label">Édition</span>
+    <button id="btn-undo" title="Annuler (Ctrl+Z)">↶</button>
+    <button id="btn-redo" title="Rétablir (Ctrl+Y)">↷</button>
+    <button id="btn-duplicate" title="Dupliquer (Ctrl+D)">⧉</button>
+    <button id="btn-delete" title="Supprimer (Suppr)">🗑</button>
+  </div>
+  <div class="tb-group">
+    <span class="tb-label">Outils</span>
+    <button id="tool-select" class="tool active" title="Sélection / déplacement (V)">➤</button>
+    <button id="tool-hand" class="tool" title="Main / panoramique (Espace)">✋</button>
+    <button id="tool-measure" class="tool" title="Cotation / mesure (M)">📏</button>
+    <button id="tool-text" class="tool" title="Ajouter un texte (T)">T</button>
+  </div>
+  <div class="tb-group">
+    <span class="tb-label">Affichage</span>
+    <button id="btn-zoom-out" title="Zoom arrière">−</button>
+    <span id="zoom-level" class="tb-value">100%</span>
+    <button id="btn-zoom-in" title="Zoom avant">+</button>
+    <button id="btn-zoom-fit" title="Ajuster à la vue">⤢</button>
+    <label class="tb-check"><input type="checkbox" id="chk-grid" checked> Grille</label>
+    <label class="tb-check"><input type="checkbox" id="chk-snap" checked> Aimant</label>
+    <label class="tb-check"><input type="checkbox" id="chk-labels" checked> Étiquettes</label>
+  </div>
+  <div class="tb-group tb-right">
+    <button id="btn-export-svg" title="Exporter en SVG">SVG</button>
+    <button id="btn-export-png" title="Exporter en PNG (haute résolution)">PNG</button>
+    <button id="btn-print" class="primary" title="Mise en page + impression PDF (cartouche, légende, échelle)">🖨 PDF / Impression</button>
+  </div>
+</header>
+
+<div id="workspace">
+  <aside id="sidebar-left">
+    <div class="panel-title">Bibliothèque</div>
+    <div id="library"></div>
+    <div class="panel-title" style="margin-top:10px">Calques</div>
+    <div id="layers"></div>
+  </aside>
+
+  <main id="canvas-wrap">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg" tabindex="0"></svg>
+    <div id="measure-hud" class="hidden"></div>
+  </main>
+
+  <aside id="sidebar-right">
+    <div class="panel-title">Propriétés</div>
+    <div id="properties"><p class="hint">Sélectionnez un objet sur le plan…</p></div>
+    <div class="panel-title" style="margin-top:10px">Étiquette normée</div>
+    <div id="label-preview"><p class="hint">Aucun objet sélectionné.</p></div>
+  </aside>
+</div>
+
+<footer id="statusbar">
+  <span id="st-coords">x: — m · y: — m</span>
+  <span id="st-scale">Échelle écran : 1 m = — px</span>
+  <span id="st-count">0 objet</span>
+  <span id="st-msg" class="right"></span>
+</footer>
+
+<input type="file" id="file-input" accept="application/json,.json" class="hidden">
+
+<div id="print-modal" class="modal hidden">
+  <div class="modal-box">
+    <h2>Mise en page — Plan de sécurité</h2>
+    <div class="form-row"><label>Échelle d'impression</label>
+      <select id="print-scale">
+        <option value="100">1:100</option>
+        <option value="200" selected>1:200</option>
+        <option value="250">1:250</option>
+        <option value="500">1:500</option>
+        <option value="1000">1:1000</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Format papier</label>
+      <select id="print-format">
+        <option value="A3L">A3 paysage</option>
+        <option value="A2L">A2 paysage</option>
+        <option value="A1L">A1 paysage</option>
+        <option value="A0L" selected>A0 paysage</option>
+      </select>
+    </div>
+    <div class="form-row"><label>Événement</label><input id="print-event" type="text" placeholder="Nom du festival / événement"></div>
+    <div class="form-row"><label>Titre du plan</label><input id="print-title" type="text" value="Plan de masse — Site festival"></div>
+    <div class="form-row"><label>Dessiné par</label><input id="print-author" type="text" placeholder="Bureau d'études / technique"></div>
+    <div class="form-row"><label>Visa SDIS / Pompiers</label><input id="print-visa" type="text" placeholder="À compléter par le service prévention"></div>
+    <label class="form-check"><input type="checkbox" id="print-cartouche" checked> Cartouche &amp; légende</label>
+    <label class="form-check"><input type="checkbox" id="print-north" checked> Flèche nord &amp; échelle graphique</label>
+    <div class="modal-actions">
+      <button id="btn-print-go" class="primary">Générer l'aperçu &amp; imprimer (PDF)</button>
+      <button id="btn-print-close">Fermer</button>
+    </div>
+  </div>
+</div>
+
+<div id="print-sheet" class="hidden"></div>
+
+<script src="js/library.js"></script>
+<script src="js/store.js"></script>
+<script src="js/labels.js"></script>
+<script src="js/render.js"></script>
+<script src="js/interact.js"></script>
+<script src="js/panel.js"></script>
+<script src="js/export.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

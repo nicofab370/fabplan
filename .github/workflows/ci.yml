@@ -1,0 +1,27 @@
+name: CI — tests FabPlan
+
+on:
+  push:
+    branches: [main, "vibe/**"]
+  pull_request:
+
+jobs:
+  test:
+    name: Tests automatiques
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Vérification syntaxique (node --check)
+        run: |
+          for f in js/*.js tests/*.js; do
+            node --check "$f" || exit 1
+          done
+          echo "Syntaxe OK"
+
+      - name: Smoke tests (bibliothèque, étiquetage, exports, page)
+        run: node tests/smoke.test.js
