@@ -50,11 +50,12 @@
       e.preventDefault();
       const type = el.dataset.type;
       const def = FABPLAN_LIB_BY_TYPE[type];
-      const [sx, sy] = this.svgPos(e);
-      const [wx, wy] = FP.render.screenToWorld(sx, sy);
-      const it = store().addItem(def, this.snap(wx), this.snap(wy));
-      // démarre aussitôt un drag de placement
-      this.drag = { mode: "move", ids: [it.id], dx: 0, dy: 0, moved: false };
+      // placement au centre de la vue (toujours visible à l'écran)
+      const vp = FP.render.viewport();
+      const [cx, cy] = FP.render.screenToWorld(vp.w / 2, vp.h / 2);
+      const it = store().addItem(def, this.snap(cx), this.snap(cy));
+      // démarre aussitôt un drag de placement (offset calculé au 1er mouvement)
+      this.drag = { mode: "move", ids: [it.id], moved: false, off: [{ id: it.id }] };
       store().select([it.id]);
     },
 
@@ -161,6 +162,7 @@
         this.drag.ids.forEach(o => {
           const it = st.items.find(x => x.id === o.id);
           if (!it) return;
+          if (o.ox === undefined) { o.ox = it.x - wx; o.oy = it.y - wy; }
           const nx = e.altKey ? wx + o.ox : this.snap(wx + o.ox);
           const ny = e.altKey ? wy + o.oy : this.snap(wy + o.oy);
           it.x = nx; it.y = ny;
@@ -267,6 +269,18 @@
       else if (k === "m") this.setTool("measure");
       else if (k === "t") this.setTool("text");
       else if (k === "escape") { st.select([]); this.setTool("select"); }
+      else if (k.startsWith("arrow")) {
+        const sel = [...st.selected];
+        if (!sel.length) return;
+        e.preventDefault();
+        const d = e.shiftKey ? 0.1 : (st.settings.snapStep || 0.5);
+        const dx = k === "arrowleft" ? -d : k === "arrowright" ? d : 0;
+        const dy = k === "arrowup" ? -d : k === "arrowdown" ? d : 0;
+        sel.forEach(id => { const it = st.items.find(i => i.id === id); if (it) { it.x += dx; it.y += dy; } });
+        st.emit("items", { soft: true });
+        FP.render.render();
+        st.pushHistory();
+      }
     },
   };
 })();

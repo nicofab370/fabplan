@@ -15,6 +15,7 @@
       FP.render.init();
       FP.interact.init();
       FP.panel.init();
+      FP.fond.init();
 
       const st = FP.store;
       const $ = id => document.getElementById(id);

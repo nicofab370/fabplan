@@ -109,8 +109,13 @@
 
     renderItems() {
       const st = store();
+      const order = st.layers.map(l => l.id);
+      const sorted = st.items.slice().sort((a, b) => {
+        const oa = order.indexOf(a.layer), ob = order.indexOf(b.layer);
+        return (oa < 0 ? 99 : oa) - (ob < 0 ? 99 : ob);
+      });
       let out = "";
-      st.items.forEach(it => {
+      sorted.forEach(it => {
         if (!this.layerVisible(it.layer)) return;
         const def = FABPLAN_LIB_BY_TYPE[it.type];
         if (!def) return;
@@ -120,7 +125,10 @@
           const lx = -label.w / 2, ly = -it.h / 2 - label.h - 0.6;
           labelG = `<g transform="translate(${lx},${ly})" class="obj-label">${label.svg}</g>`;
         }
-        out += `<g class="obj" data-id="${it.id}" transform="translate(${it.x},${it.y}) rotate(${it.rot})">${def.draw(it.w, it.h, it)}${labelG}</g>`;
+        // hitbox invisible mais cliquable (évite les objets "fil de fer" impossibles à saisir)
+        const hw = Math.max(it.w / 2, 0.7), hh = Math.max(it.h / 2, 0.7);
+        const hit = `<rect class="hit" x="${-hw}" y="${-hh}" width="${hw * 2}" height="${hh * 2}" fill="rgba(0,0,0,0)" pointer-events="all"/>`;
+        out += `<g class="obj" data-id="${it.id}" transform="translate(${it.x},${it.y}) rotate(${it.rot})">${hit}${def.draw(it.w, it.h, it)}${labelG}</g>`;
       });
       gItems.innerHTML = out;
     },

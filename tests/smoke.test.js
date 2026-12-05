@@ -146,7 +146,7 @@ test("cohérence statique : index.html référence des fichiers existants", () =
   const srcs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => !u.startsWith("http"));
   srcs.forEach(s => assert.ok(fs.existsSync(path.join(ROOT, s)), "asset introuvable: " + s));
   FABPLAN_LIB; // chargé
-  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/demo.js", "js/main.js"]
+  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/demo.js", "js/main.js"]
     .forEach(s => assert.ok(html.includes(s), "script non chargé dans index.html: " + s));
 });
 
@@ -164,6 +164,40 @@ test("cohérence statique : chaque getElementById a un id dans index.html ou cr�
       assert.ok(ids.has(m[1]), `${f}: id "${m[1]}" absent de index.html`);
     });
   });
+});
+
+test("calque fond de carte présent en première position", () => {
+  assert.strictEqual(FABPLAN_LAYERS[0].id, "fond");
+  const img = FABPLAN_LIB_BY_TYPE["image"];
+  assert.ok(img && img.hidden && img.layer === "fond", "bloc image fond mal configuré");
+});
+
+test("gamme électricité élargie (coffrets, bornes CEE, armoires 250/400A, transfo)", () => {
+  ["elec16", "elec250", "elec400", "tableau", "cee16", "cee32", "cee63", "transfo"].forEach(t => {
+    const d = FABPLAN_LIB_BY_TYPE[t];
+    assert.ok(d, "type manquant: " + t);
+    assert.strictEqual(d.layer, "electricite");
+    assert.ok(d.draw(d.w, d.h, { color: d.color, props: d.defaults }).includes("<"), "draw KO: " + t);
+  });
+  const cee = FABPLAN_LIB_BY_TYPE["cee63"];
+  assert.strictEqual(cee.defaults.intensite, 63);
+  assert.ok(cee.refPrefix === "PRC");
+});
+
+test("bloc image : placeholder sans source, <image> avec source", () => {
+  const d = FABPLAN_LIB_BY_TYPE["image"];
+  const sansSrc = d.draw(100, 60, { color: "#d4d4d8", props: { src: "", opacity: 0.6, attribution: "" } });
+  assert.ok(sansSrc.includes("<rect"), "placeholder attendu sans src");
+  const avecSrc = d.draw(100, 60, { color: "#d4d4d8", props: { src: "data:image/png;base64,xxx", opacity: 0.5, attribution: "© OpenStreetMap contributors" } });
+  assert.ok(avecSrc.includes("<image") && avecSrc.includes("OpenStreetMap"), "image/attribution attendues");
+});
+
+test("géométrie tuiles OSM : m/px cohérent", () => {
+  // zoom 17, Paris (~48.85°N) => ~0.786 m/px ; zoom 19 => ~0.196 m/px
+  const mpp = (lat, z) => (156543.03392804097 * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, z);
+  assert.ok(Math.abs(mpp(48.85, 17) - 0.786) < 0.005, "mpp z17 Paris: " + mpp(48.85, 17));
+  assert.ok(Math.abs(mpp(48.85, 19) - 0.196) < 0.005, "mpp z19 Paris: " + mpp(48.85, 19));
+  assert.ok(Math.abs(mpp(0, 0) - 156543.03) < 0.01, "mpp équateur z0");
 });
 
 console.log(`\n${passed} tests OK${process.exitCode ? " (avec erreurs)" : ""}`);

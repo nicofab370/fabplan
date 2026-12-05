@@ -16,7 +16,7 @@
 
     renderLibrary() {
       const cats = {};
-      FABPLAN_LIB.forEach(d => { (cats[d.cat] = cats[d.cat] || []).push(d); });
+      FABPLAN_LIB.filter(d => !d.hidden).forEach(d => { (cats[d.cat] = cats[d.cat] || []).push(d); });
       const el = document.getElementById("library");
       el.innerHTML = Object.entries(cats).map(([cat, items]) => `
         <div class="lib-cat">
@@ -103,6 +103,11 @@
         inp.addEventListener("change", () => {
           const val = inp.type === "checkbox" ? inp.checked : (inp.tagName === "SELECT" ? inp.value : (inp.type === "number" ? parseFloat(inp.value) : inp.value));
           store().setProp(it.id, inp.dataset.p, val);
+          // image de fond : m/pixel -> dimensions réelles en mètres
+          if (it.type === "image" && inp.dataset.p === "mpp" && it.pxW) {
+            it.w = it.pxW * val; it.h = (it.pxH || it.pxW) * val;
+            store().emit("items");
+          }
           store().pushHistory();
         });
       });

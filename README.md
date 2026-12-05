@@ -19,7 +19,7 @@ Cliquez sur **Exemple** pour charger un plan de festival complet de démonstrati
 Tous les blocs sont dessinés à **l'échelle réelle (1 unité = 1 mètre)** et redimensionnables :
 
 - **Scènes & backstage** : scène (dimensions, hauteur de podium, charge kg/m², issues), régie FOH, loges
-- **Électricité** : armoires 32A / 63A / 125A, groupe électrogène, tracé de câble
+- **Électricité** : coffret 16A, armoires 32A / 63A / 125A / 250A / 400A, tableau divisionnaire, bornes CEE 16A / 32A / 63A, raccordement réseau / transfo HT-BT, groupe électrogène, tracé de câble
 - **Barrières & clôtures** : barrière **Heras**, barrière **Nadar**, **crash barrière**, clôture de site, portail
 - **Chapiteaux & tentes** : 3×3, 5×5, chapiteau 10×10 (effectif, issues, ERP)
 - **Restauration** : bars, food trucks
@@ -41,7 +41,8 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
 
 ## Fonctions
 
-- Glisser-déposer depuis la bibliothèque, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées
+- Glisser-déposer depuis la bibliothèque : **l'objet est placé au centre de l'écran**, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre, **flèches du clavier** = déplacement fin), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées ; tous les objets ont une zone de clic élargie
+- **Fond de carte géoréférencé** (bouton 🗺) : **OpenStreetMap** (plan vectoriel précis) ou **orthophoto IGN Géoportail** (très haute précision) autour d'une adresse géocodée, ou image perso (URL / fichier : cadastre, plan…), placé à **l'échelle réelle** (1 px = x m calculé automatiquement pour OSM/IGN) sur le calque « Fond de carte » avec attribution ©
 - **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)
 - Zoom molette, panoramique (outil main / clic droit / espace), règles graduées en mètres, ajuster à la vue
 - Outil **cotation** (distances en mètres), sélection multiple (Shift / rectangle)
@@ -66,6 +67,7 @@ js/render.js        moteur de rendu SVG (grille, règles, sélection)
 js/interact.js      outils et interactions souris/clavier
 js/panel.js         bibliothèque, calques, propriétés
 js/export.js        SVG / PNG / JSON / feuille d'impression
+js/fond.js          fond de carte Internet (OSM / IGN / image perso) géoréférencé
 js/demo.js          plan de démonstration
 js/main.js          amorçage
 ```
