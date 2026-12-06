@@ -289,7 +289,8 @@ test("bloc tiles (fond multi-résolution live) + tileUrlFor avec template perso"
   assert.ok(t && t.hidden && t.layer === "fond" && t.draw() === "", "bloc tiles mal configuré");
   assert.strictEqual(FP.fond.tileUrlFor({ props: { srcId: "custom", template: "https://x/{z}/{x}/{y}.png" } }, 17, 1, 2), "https://x/17/1/2.png");
   assert.strictEqual(FP.fond.tileUrlFor({ props: { srcId: "osm" } }, 17, 1, 2), "https://tile.openstreetmap.org/17/1/2.png");
-  assert.ok(FP.fond.sources["osm"].zmax === 20 && FP.fond.sources["opentopomap"].zmax === 17, "zmax par source");
+  assert.ok(FP.fond.sources["osm"].zmax === 19 && FP.fond.sources["opentopomap"].zmax === 17, "zmax conservateurs par source");
+  Object.values(FP.fond.sources).forEach(s => assert.ok(s.zmax <= 22, "zmax trop haut: " + s.name));
 });
 
 test("DXF avancé : BLOCKS + INSERT (échelle), 3DFACE, MTEXT nettoyé", () => {

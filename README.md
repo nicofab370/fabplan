@@ -55,10 +55,12 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
 - **Import de fond en (presque) tout format** (bouton 🗺 → « Fichier », ou **glisser-déposer directement sur le plan**) : images (png/jpg/svg…), **DXF AutoCAD** (avec choix de l'unité : m/cm/mm), **KML / GeoJSON**, **CSV de points levés GPS** (lat;lon ou x;y → points nommés PT-xx)
 - **Mise à l'échelle d'un fond importé** : outil **📐 (touche G)** → 2 clics sur le fond + distance réelle entre les 2 points → le fond passe automatiquement à l'échelle réelle (1 px = x m), ou champ « m/pixel » dans les propriétés
 - **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)
+- **Zoom au mètre près** : molette autour du curseur + menu déroulant **1:20 → 1:2000** (zoom à l'échelle exacte, 96 dpi) + échelle courante affichée en permanence (1:N et 1 m = X px)
 - Zoom molette, panoramique (outil main / clic droit / espace), règles graduées en mètres, ajuster à la vue
 - Outil **cotation** (distances en mètres), sélection multiple (Shift / rectangle)
 - Annuler / rétablir, dupliquer, supprimer (raccourcis clavier)
 - Panneau de propriétés complet par objet + aperçu de l'étiquette normée
+- **Tests automatisés** : `tests/smoke.test.js` (27 tests unitaires) + `tests/app.test.js` (12 tests d'intégration qui bottent l'app avec un DOM simulé et simulent souris/clavier : placement, déplacement, rotation, redimensionnement, marquee, zoom, démos, exports) — exécutés par la CI à chaque push
 - **Enregistrement / ouverture** du projet en `.json`
 
 ## Export pour le dossier sécurité (pompiers) et les prestataires

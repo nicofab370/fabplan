@@ -23,5 +23,9 @@ jobs:
           done
           echo "Syntaxe OK"
 
-      - name: Smoke tests (bibliothèque, étiquetage, exports, page)
-        run: node tests/smoke.test.js
+      - name: Tests (unitaires + intégration DOM simulé)
+        run: |
+          for t in tests/*.test.js; do
+            echo "== $t =="
+            node "$t" || exit 1
+          done

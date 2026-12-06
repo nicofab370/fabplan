@@ -28,12 +28,12 @@
   const SOURCES = {
     osm: {
       name: "OpenStreetMap — plan vectoriel (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors", zmax: 20,
+      kind: "xyz", attr: "© OpenStreetMap contributors", zmax: 19,
       url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
     },
     ign: {
       name: "Orthophoto IGN — Géoportail (France)",
-      kind: "xyz", attr: "© IGN — Géoportail", zmax: 19,
+      kind: "xyz", attr: "© IGN — Géoportail", zmax: 18,
       url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/jpeg`,
     },
     "be-ngi": {
@@ -43,17 +43,17 @@
     },
     "be-vl-ortho": {
       name: "Flandre — orthophoto la plus récente (Digitaal Vlaanderen, 15 cm)",
-      kind: "xyz", attr: "© Digitaal Vlaanderen — orthofoto la plus récente", zmax: 21,
+      kind: "xyz", attr: "© Digitaal Vlaanderen — orthofoto la plus récente", zmax: 20,
       url: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
     },
     "be-vl-grb": {
       name: "Flandre — plan de base GRB (topographie / cadastral vectoriel)",
-      kind: "xyz", attr: "© Digitaal Vlaanderen — GRB", zmax: 21,
+      kind: "xyz", attr: "© Digitaal Vlaanderen — GRB", zmax: 20,
       url: (z, x, y) => `https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=grb_bsk&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
     },
     "be-wa-ortho": {
       name: "Wallonie — orthophotos les plus récentes (SPW, 25 cm, WMS EPSG:3857)",
-      kind: "wms", attr: "© SPW Wallonie — orthophotos", zmax: 19,
+      kind: "wms", attr: "© SPW Wallonie — orthophotos", zmax: 18,
       wms: "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer",
       layers: "0", format: "image/jpeg",
     },
@@ -70,17 +70,17 @@
     },
     "esri-street": {
       name: "🌍 ESRI World Street Map — plan vectoriel (monde)",
-      kind: "xyz", attr: "© Esri, HERE, Garmin, OpenStreetMap", zmax: 19,
+      kind: "xyz", attr: "© Esri, HERE, Garmin, OpenStreetMap", zmax: 18,
       url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
     },
     "carto-voyager": {
       name: "🌍 CARTO Voyager — plan (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO", zmax: 20,
+      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO", zmax: 19,
       url: (z, x, y) => `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
     },
     "carto-light": {
       name: "🌍 CARTO Positron — plan clair (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO", zmax: 20,
+      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO", zmax: 19,
       url: (z, x, y) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
     },
     "opentopomap": {
@@ -95,7 +95,7 @@
     },
     "hot": {
       name: "🌍 OpenStreetMap Humanitarian (HOT) — plan humanitaire",
-      kind: "xyz", attr: "© OpenStreetMap contributors, © Humanitarian OpenStreetMap Team", zmax: 20,
+      kind: "xyz", attr: "© OpenStreetMap contributors, © Humanitarian OpenStreetMap Team", zmax: 19,
       url: (z, x, y) => `https://tile-a.openstreetmap.fr/hot/${z}/${x}/${y}.png`,
     },
   };
