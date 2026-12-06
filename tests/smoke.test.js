@@ -339,6 +339,16 @@ test("OSM vectoriel (Overpass) : conversion JSON -> SVG vectoriel (bâtiments fe
   assert.ok(!FP.fond.fallbackOrder("osm").includes("osm-vector"));
 });
 
+test("étiquettes : taille réglable (fs) et échelle", () => {
+  const st = FP.store;
+  st.newDoc();
+  const it = st.addItem(FABPLAN_LIB_BY_TYPE["elec63"], 0, 0);
+  const small = FP.labelSvg(it, { fs: 0.5 });
+  const big = FP.labelSvg(it, { fs: 1.4 });
+  assert.ok(big.h > small.h * 2 && big.w > small.w * 2, "l'étiquette doit suivre l'échelle fs");
+  assert.strictEqual(st.settings.labelScale, 1, "taille par défaut M");
+});
+
 test("blocs vector et point levé présents", () => {
   const v = FABPLAN_LIB_BY_TYPE["vector"], pt = FABPLAN_LIB_BY_TYPE["point"];
   assert.ok(v && v.hidden && v.layer === "fond");

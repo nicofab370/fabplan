@@ -59,6 +59,7 @@
       $("chk-grid").onchange = e => { st.settings.grid = e.target.checked; st.emit("settings"); };
       $("chk-snap").onchange = e => { st.settings.snap = e.target.checked; st.emit("settings"); };
       $("chk-labels").onchange = e => { st.settings.labels = e.target.checked; st.emit("settings"); };
+      $("labels-size").onchange = e => { st.settings.labelScale = parseFloat(e.target.value); st.emit("settings"); };
 
       $("btn-export-svg").onclick = () => FP.export.exportSvg();
       $("btn-export-png").onclick = () => FP.export.exportPng();

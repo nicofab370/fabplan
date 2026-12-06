@@ -158,18 +158,18 @@ body {
 
 /* ---------- Galerie de prévisualisation des cartes ---------- */
 #fond-tests {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px; max-height: 230px; overflow-y: auto; margin: 4px 0 8px;
-  border: 1px solid var(--border); border-radius: 6px; padding: 6px; background: var(--bg);
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 5px; max-height: 150px; overflow-y: auto; margin: 4px 0 6px;
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px; background: var(--bg);
 }
 .map-card {
   background: var(--bg3); border: 1px solid var(--border); border-radius: 6px;
-  padding: 4px; cursor: pointer;
+  padding: 3px; cursor: pointer;
 }
 .map-card:hover { border-color: var(--accent); }
 .map-card.sel { border-color: var(--accent2); box-shadow: 0 0 0 1px var(--accent2); }
-.map-card img { width: 100%; height: 84px; object-fit: cover; border-radius: 4px; display: block; background: #222; }
-.map-name { font-size: 10px; color: var(--muted); margin-top: 3px; line-height: 1.2; }
+.map-card img { width: 100%; height: 56px; object-fit: cover; border-radius: 4px; display: block; background: #222; }
+.map-name { font-size: 9px; color: var(--muted); margin-top: 2px; line-height: 1.15; }
 .map-name .ok { color: #22c55e; font-weight: 700; }
 .map-name .ko { color: #ef4444; font-weight: 700; }
 

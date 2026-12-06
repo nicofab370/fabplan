@@ -134,7 +134,9 @@
         if (it.type === "tiles") return; // rendu "live" séparé (renderTiles)
         const def = FABPLAN_LIB_BY_TYPE[it.type];
         if (!def) return;
-        const label = st.settings.labels && !def.noRef ? FP.labelSvg(it) : null;
+        // étiquettes : taille réglable (S/M/L) + réduction auto quand on dézoome (lisibles sans masquer le plan)
+        const labScale = (st.settings.labelScale || 1) * Math.min(1.25, Math.max(0.4, v.scale / 6));
+        const label = st.settings.labels && !def.noRef ? FP.labelSvg(it, { fs: 0.85 * labScale }) : null;
         let labelG = "";
         if (label) {
           const lx = -label.w / 2, ly = -it.h / 2 - label.h - 0.6;
