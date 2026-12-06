@@ -158,7 +158,10 @@
       const st = store();
       const v = st.view;
       const vp = this.viewport();
-      let out = "";
+      const [bx0, by0] = this.screenToWorld(0, 0);
+      const [bx1, by1] = this.screenToWorld(vp.w, vp.h);
+      // fond neutre sous les tuiles (les tuiles hors couverture/erreur ne laissent pas de "?" bleus)
+      let out = `<rect x="${Math.min(bx0, bx1)}" y="${Math.min(by0, by1)}" width="${Math.abs(bx1 - bx0)}" height="${Math.abs(by1 - by0)}" fill="#eceff1"/>`;
       st.items.filter(it => it.type === "tiles" && this.layerVisible(it.layer)).forEach(it => {
         const p = it.props || {};
         const fond = window.FABPLAN && FABPLAN.fond;
@@ -198,6 +201,10 @@
         }
       });
       gTiles.innerHTML = out;
+      // supprime les tuiles cassées (404, placeholder d'erreur) dès qu'elles échouent
+      gTiles.querySelectorAll("image").forEach(im => {
+        im.addEventListener("error", () => im.remove(), { once: true });
+      });
     },
 
     /* Contour de sélection + poignées (espace écran, taille constante). */
