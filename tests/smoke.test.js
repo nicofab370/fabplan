@@ -309,6 +309,16 @@ test("DXF avancé : BLOCKS + INSERT (échelle), 3DFACE, MTEXT nettoyé", () => {
   assert.ok(p.svg.includes(" Z"), "3DFACE fermé");
 });
 
+test("exemple Grand'Place LLN disponible + coordonnées valides", () => {
+  require(path.join(ROOT, "js/demo.js"));
+  assert.strictEqual(typeof FP.demoLLN, "function");
+  // Grand'Place LLN (~50.6687, 4.6117) : tuile z18 valide, mpp ~0.189 m/px
+  const [fx, fy] = FP.fond.lonLatToTile(4.6117, 50.6687, 18);
+  const n = Math.pow(2, 18);
+  assert.ok(fx > 0 && fx < n && fy > 0 && fy < n);
+  assert.ok(Math.abs(FP.fond.mppAt(50.6687, 18) - 0.378) < 0.003, "mpp z18 LLN: " + FP.fond.mppAt(50.6687, 18));
+});
+
 test("blocs vector et point levé présents", () => {
   const v = FABPLAN_LIB_BY_TYPE["vector"], pt = FABPLAN_LIB_BY_TYPE["point"];
   assert.ok(v && v.hidden && v.layer === "fond");
