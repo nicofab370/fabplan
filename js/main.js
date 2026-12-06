@@ -42,6 +42,7 @@
       $("btn-zoom-in").onclick = () => zoom(1.25);
       $("btn-zoom-out").onclick = () => zoom(1 / 1.25);
       $("btn-zoom-fit").onclick = () => FP.render.fit();
+      $("btn-3d").onclick = () => FP.view3d.toggle();
       // zoom à une échelle exacte (1:N à 96 dpi -> pxParM = 3779.5/N), centré sur la vue
       $("zoom-scale").onchange = e => {
         const N = parseInt((e.target.value || "").replace("1:", ""), 10);

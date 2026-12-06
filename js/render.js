@@ -56,7 +56,11 @@
       if (!svg) return;
       const st = store();
       const v = st.view;
-      gView.setAttribute("transform", `translate(${v.x},${v.y}) scale(${v.scale})`);
+      const is3D = FP.view3d && FP.view3d.active;
+      // en 3D : gView en coordonnées écran, grille/tuiles projetées à plat via la matrice iso
+      gView.setAttribute("transform", is3D ? "" : `translate(${v.x},${v.y}) scale(${v.scale})`);
+      gGrid.setAttribute("transform", is3D ? FP.view3d.matrix(v) : "");
+      gTiles.setAttribute("transform", is3D ? FP.view3d.matrix(v) : "");
       this.renderGrid();
       this.renderItems();
       this.scheduleTiles();
@@ -123,6 +127,7 @@
 
     renderItems() {
       const st = store();
+      if (FP.view3d && FP.view3d.active) { gItems.innerHTML = FP.view3d.scene(); return; }
       const order = st.layers.map(l => l.id);
       const sorted = st.items.slice().sort((a, b) => {
         const oa = order.indexOf(a.layer), ob = order.indexOf(b.layer);
@@ -135,7 +140,7 @@
         const def = FABPLAN_LIB_BY_TYPE[it.type];
         if (!def) return;
         // étiquettes : taille réglable (S/M/L) + réduction auto quand on dézoome (lisibles sans masquer le plan)
-        const labScale = (st.settings.labelScale || 1) * Math.min(1.25, Math.max(0.4, v.scale / 6));
+        const labScale = (st.settings.labelScale || 1) * Math.min(1.25, Math.max(0.4, st.view.scale / 6));
         const label = st.settings.labels && !def.noRef ? FP.labelSvg(it, { fs: 0.85 * labScale }) : null;
         let labelG = "";
         if (label) {
@@ -213,6 +218,7 @@
     /* Contour de sélection + poignées (espace écran, taille constante). */
     renderOverlay() {
       const st = store();
+      if (FP.view3d && FP.view3d.active) { gOverlay.innerHTML = ""; return; }
       let out = "";
       st.selected.forEach(id => {
         const it = st.items.find(i => i.id === id);

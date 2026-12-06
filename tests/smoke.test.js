@@ -146,7 +146,7 @@ test("cohérence statique : index.html référence des fichiers existants", () =
   const srcs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => !u.startsWith("http"));
   srcs.forEach(s => assert.ok(fs.existsSync(path.join(ROOT, s)), "asset introuvable: " + s));
   FABPLAN_LIB; // chargé
-  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/import.js", "js/demo.js", "js/main.js"]
+  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/import.js", "js/view3d.js", "js/demo.js", "js/main.js"]
     .forEach(s => assert.ok(html.includes(s), "script non chargé dans index.html: " + s));
 });
 

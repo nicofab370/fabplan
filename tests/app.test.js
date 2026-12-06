@@ -50,7 +50,7 @@ global.Image = class { set src(v) { this._src = v; if (this.onload) setTimeout((
 global.confirm = () => true; global.alert = () => {}; global.prompt = () => "100";
 if (!URL.createObjectURL) { URL.createObjectURL = () => "blob:test"; URL.revokeObjectURL = () => {}; }
 
-["library", "store", "labels", "render", "interact", "panel", "export", "fond", "import", "demo", "main"]
+["library", "store", "labels", "render", "interact", "panel", "export", "fond", "import", "view3d", "demo", "main"]
   .forEach(f => require(path.join(ROOT, "js", f + ".js")));
 const FP = global.FABPLAN;
 
@@ -180,6 +180,31 @@ test("exports : SVG, feuille PDF (cartouche), JSON", () => {
   assert.ok(sheet.includes("VISA SDIS") && sheet.includes("1:200"));
   const json = JSON.parse(FP.store.serialize());
   assert.ok(json.items.length > 0 && json.app === "fabplan");
+});
+
+test("vue 3D (SketchUp) : projection aller-retour, volumes extrudés, refs, déplacement au sol", () => {
+  FP.demo();
+  const st = FP.store;
+  const v = st.view;
+  const [sx, sy] = FP.view3d.w2s(50, 30, 0, v);
+  const [wx, wy] = FP.view3d.s2w(sx, sy, v);
+  assert.ok(Math.abs(wx - 50) < 1e-6 && Math.abs(wy - 30) < 1e-6, "roundtrip projection 3D");
+  FP.view3d.active = true;
+  FP.render.render();
+  const scene = FP.view3d.scene();
+  assert.ok(scene.includes("<polygon"), "volumes dessinés");
+  assert.ok(/SC-\d+|ELEC-\d+|HER-\d+/.test(scene), "refs visibles en 3D");
+  // déplacement dans la vue 3D : clic exactement sur la position écran du volume, puis drag
+  const it = st.items.find(i => i.type === "stage");
+  const [px, py] = FP.view3d.w2s(it.x, it.y, 0, st.view);
+  const x0 = it.x, y0 = it.y;
+  FP.interact.onDown(ev(px, py, { target: { closest: () => null, matches: () => false } }));
+  assert.deepStrictEqual([...st.selected], [it.id], "picking 3D n'a pas sélectionné la scène");
+  FP.interact.onMove(ev(px + 40, py + 20));
+  FP.interact.onUp(ev(px + 40, py + 20));
+  assert.ok(isFinite(it.x) && isFinite(it.y) && (it.x !== x0 || it.y !== y0), "déplacement 3D KO");
+  FP.view3d.active = false;
+  FP.render.render();
 });
 
 test("suppression clavier + dupliquer + historique", () => {
