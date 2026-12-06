@@ -26,6 +26,7 @@
       $("file-input").addEventListener("change", e => { if (e.target.files[0]) FP.export.openJson(e.target.files[0]); e.target.value = ""; });
       $("btn-save").onclick = () => FP.export.saveJson();
       $("btn-demo").onclick = () => FP.demo();
+      $("btn-demo-lln").onclick = () => FP.demoLLN();
       $("btn-undo").onclick = () => st.undo();
       $("btn-redo").onclick = () => st.redo();
       $("btn-duplicate").onclick = () => st.duplicate([...st.selected]);

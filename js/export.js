@@ -33,6 +33,44 @@
     return out;
   }
 
+  /* Fond tuilé : rendu en tuiles natives à la résolution d'export (netteté max). */
+  function tilesMarkup(st, b, pxPerM) {
+    const fond = window.FABPLAN && FABPLAN.fond;
+    if (!fond) return "";
+    const EARTH = 156543.03392804097, WORLD = 20037508.342789244;
+    let out = "";
+    st.items.filter(it => it.type === "tiles" && FP.render.layerVisible(it.layer)).forEach(it => {
+      const p = it.props || {};
+      const src = fond.sources[p.srcId];
+      if (!src) return;
+      const lat0 = +p.lat || 0, lon0 = +p.lon || 0;
+      const zmax = src.zmax || 19;
+      let z = zmax;
+      const mpp0 = (EARTH * Math.cos((lat0 * Math.PI) / 180));
+      while (z > 0 && ((b.x1 - b.x0) / (mpp0 / Math.pow(2, z))) * pxPerM > 4096) z--;
+      const n = Math.pow(2, z), mpp = mpp0 / n;
+      const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+      const toPlan = (lon, lat) => [it.x + (lon - lon0) * kx, it.y - (lat - lat0) * 110540];
+      const lonA = lon0 + (b.x0 - it.x) / kx, lonB = lon0 + (b.x1 - it.x) / kx;
+      const latB = lat0 - (b.y0 - it.y) / 110540, latA = lat0 - (b.y1 - it.y) / 110540;
+      const tX = lon => Math.floor(((lon + 180) / 360) * n);
+      const tY = lat => { const r = (lat * Math.PI) / 180; return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n); };
+      const tileW = (2 * WORLD) / n;
+      const op = p.opacity != null ? p.opacity : 0.6;
+      for (let tx = tX(lonA); tx <= tX(lonB); tx++) {
+        for (let ty = tY(latB); ty <= tY(latA); ty++) {
+          const lonC = (-WORLD + (tx + 0.5) * tileW) / WORLD * 180;
+          const latC = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (ty + 0.5) * tileW) / (2 * WORLD)))) * 180) / Math.PI;
+          const [cx, cy] = toPlan(lonC, latC);
+          const w = 256 * mpp, h = 256 * mpp;
+          const url = fond.tileUrlFor(it, z, tx, ty);
+          if (url) out += `<image href="${url}" x="${(cx - w / 2).toFixed(3)}" y="${(cy - h / 2).toFixed(3)}" width="${w.toFixed(3)}" height="${h.toFixed(3)}" opacity="${op}" preserveAspectRatio="none"/>`;
+        }
+      }
+    });
+    return out;
+  }
+
   function gridMarkup(st, b, scalePxPerM) {
     const s = st.settings;
     if (!s.grid) return "";
@@ -78,6 +116,7 @@
   <title>${esc(st.meta.name)}</title>
   <rect x="${b.x0}" y="${b.y0}" width="${W}" height="${H}" fill="#ffffff"/>
   ${withGrid ? gridMarkup(st, b) : ""}
+  ${tilesMarkup(st, b, 12)}
   ${itemsMarkup(st, withLabels !== false)}
 </svg>`;
     },
@@ -195,6 +234,7 @@
   <rect x="${margin - 4}" y="${margin - 4}" width="${PW - margin * 2 + 8}" height="${PH - margin * 2 + 8}" fill="none" stroke="#111" stroke-width="1.4"/>
   <g transform="translate(${ox},${oy}) scale(${mmPerM * fitK})">
     ${gridMarkup(st, b)}
+    ${tilesMarkup(st, b, mmPerM * fitK * 4)}
     ${itemsMarkup(st, true)}
   </g>
   ${legend}${northBar}${cartouche}

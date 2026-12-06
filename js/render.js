@@ -5,18 +5,30 @@
   const store = () => FP.store;
   const esc = window.FABPLAN_ESC;
 
-  let svg, gView, gGrid, gItems, gOverlay, gRulers;
+  let svg, gView, gGrid, gItems, gOverlay, gRulers, gTiles;
+
+  /* maths tuiles (EPSG:3857) en local pour ne pas dépendre de l'ordre des scripts */
+  const T_EARTH = 156543.03392804097, T_WORLD = 20037508.342789244;
+  function tMpp(lat, z) { return (T_EARTH * Math.cos((lat * Math.PI) / 180)) / Math.pow(2, z); }
+  function tLonToX(lon, n) { return ((lon + 180) / 360) * n; }
+  function tLatToY(lat, n) {
+    const r = (lat * Math.PI) / 180;
+    return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n;
+  }
+  function tXToLon(tx, n) { return (tx / n) * 360 - 180; }
+  function tYToLat(ty, n) { return (Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI; }
 
   FP.render = {
     init() {
       svg = document.getElementById("canvas");
       svg.innerHTML =
         '<g id="g-rulers"></g>' +
-        '<g id="g-view"><g id="g-grid"></g><g id="g-items"></g></g>' +
+        '<g id="g-view"><g id="g-grid"></g><g id="g-tiles"></g><g id="g-items"></g></g>' +
         '<g id="g-overlay"></g>';
       gRulers = svg.querySelector("#g-rulers");
       gView = svg.querySelector("#g-view");
       gGrid = svg.querySelector("#g-grid");
+      gTiles = svg.querySelector("#g-tiles");
       gItems = svg.querySelector("#g-items");
       gOverlay = svg.querySelector("#g-overlay");
       store().on("items", () => this.render());
@@ -47,6 +59,7 @@
       gView.setAttribute("transform", `translate(${v.x},${v.y}) scale(${v.scale})`);
       this.renderGrid();
       this.renderItems();
+      this.scheduleTiles();
       this.renderRulers();
       this.renderOverlay();
       const count = st.items.length;
@@ -117,6 +130,7 @@
       let out = "";
       sorted.forEach(it => {
         if (!this.layerVisible(it.layer)) return;
+        if (it.type === "tiles") return; // rendu "live" séparé (renderTiles)
         const def = FABPLAN_LIB_BY_TYPE[it.type];
         if (!def) return;
         const label = st.settings.labels && !def.noRef ? FP.labelSvg(it) : null;
@@ -131,6 +145,59 @@
         out += `<g class="obj" data-id="${it.id}" transform="translate(${it.x},${it.y}) rotate(${it.rot})">${hit}${def.draw(it.w, it.h, it)}${labelG}</g>`;
       });
       gItems.innerHTML = out;
+    },
+
+    /* Fond tuilé multi-résolution : tuiles natives au zoom écran courant (netteté max). */
+    scheduleTiles() {
+      if (this._t) return;
+      this._t = requestAnimationFrame(() => { this._t = null; this.renderTiles(); });
+    },
+
+    renderTiles() {
+      if (!gTiles) return;
+      const st = store();
+      const v = st.view;
+      const vp = this.viewport();
+      let out = "";
+      st.items.filter(it => it.type === "tiles" && this.layerVisible(it.layer)).forEach(it => {
+        const p = it.props || {};
+        const fond = window.FABPLAN && FABPLAN.fond;
+        if (!fond) return;
+        const src = fond.sources[p.srcId];
+        const zmax = (src && src.zmax) || 22;
+        const lat0 = +p.lat || 0, lon0 = +p.lon || 0;
+        const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+        const toPlan = (lon, lat) => [it.x + (lon - lon0) * kx, it.y - (lat - lat0) * 110540];
+        // zoom de tuile optimal : 1 px tuile ≈ 1-2 px écran
+        let z = Math.round(Math.log2(T_EARTH * Math.cos((lat0 * Math.PI) / 180) * v.scale));
+        z = Math.max(0, Math.min(zmax, z));
+        const [wx0, wy0] = this.screenToWorld(0, 0);
+        const [wx1, wy1] = this.screenToWorld(vp.w, vp.h);
+        const lonA = lon0 + (Math.min(wx0, wx1) - it.x) / kx, lonB = lon0 + (Math.max(wx0, wx1) - it.x) / kx;
+        const latB = lat0 - (Math.min(wy0, wy1) - it.y) / 110540, latA = lat0 - (Math.max(wy0, wy1) - it.y) / 110540;
+        // réduire le zoom si trop de tuiles
+        let n = Math.pow(2, z);
+        const count = () => (tLonToX(lonB, n) - tLonToX(lonA, n) + 1) * (tLatToY(latA, n) - tLatToY(latB, n) + 1);
+        while (z > 0 && count() > 80) { z--; n = Math.pow(2, z); }
+        const mpp = tMpp(lat0, z);
+        const w = 256 * mpp, h = 256 * mpp;
+        const tx0 = Math.floor(tLonToX(lonA, n)), tx1 = Math.floor(tLonToX(lonB, n));
+        const ty0 = Math.floor(tLatToY(latB, n)), ty1 = Math.floor(tLatToY(latA, n));
+        const op = p.opacity != null ? p.opacity : 0.6;
+        for (let tx = tx0; tx <= tx1; tx++) {
+          for (let ty = ty0; ty <= ty1; ty++) {
+            const lonC = tXToLon(tx + 0.5, n), latC = tYToLat(ty + 0.5, n);
+            const [cx, cy] = toPlan(lonC, latC);
+            const url = fond.tileUrlFor(it, z, tx, ty);
+            if (url) out += `<image href="${url}" x="${(cx - w / 2).toFixed(3)}" y="${(cy - h / 2).toFixed(3)}" width="${w.toFixed(3)}" height="${h.toFixed(3)}" opacity="${op}" preserveAspectRatio="none" style="pointer-events:none"/>`;
+          }
+        }
+        if (p.attribution) {
+          const [ax, ay] = this.screenToWorld(8, vp.h - 8);
+          out += `<text x="${ax}" y="${ay}" font-size="${Math.max(0.7, 14 / v.scale)}" fill="#333" font-family="Arial" style="pointer-events:none">${window.FABPLAN_ESC ? FABPLAN_ESC(p.attribution) : p.attribution}</text>`;
+        }
+      });
+      gTiles.innerHTML = out;
     },
 
     /* Contour de sélection + poignées (espace écran, taille constante). */

@@ -49,6 +49,7 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
   - 🇧🇪 **Wallonie — orthophotos les plus récentes** (SPW, 25 cm, WMS EPSG:3857)
   - 🇫🇷 **Orthophoto IGN Géoportail** (France)
   - **13 bases de cartes** organisées par région : 🇧🇪 Belgique (NGI geo.be, Flandre ortho 15 cm + GRB, Wallonie SPW 25 cm), 🇫🇷 France (IGN orthophoto + Plan IGN v2), 🌍 monde (OpenStreetMap, ESRI satellite & plan, CARTO Voyager/Positron, OpenTopoMap, OSM Humanitaire)
+  - **Fonds tuilés multi-résolution (live)** : plus d'image figée — le moteur recharge les **tuiles natives au zoom courant** (jusqu'au z21 selon la source), les lignes restent **nettes à tous les zooms** ; idem en export SVG/PDF (tuiles à la résolution d'impression)
   - **Galerie de prévisualisation** : à l'ouverture du formulaire (ou bouton 🔍), chaque carte est **testée à l'endroit choisi** (vraie tuile) et affichée en **vignette cliquable** avec ✓/✗ ; si la source choisie ne répond pas, **repli automatique** vers une carte qui marche
   - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local — **DXF / KML / GeoJSON importés restent vectoriels dans le plan** (SVG natif, net à tous les zooms, export SVG/PDF vectoriel)
 - **Import de fond en (presque) tout format** (bouton 🗺 → « Fichier », ou **glisser-déposer directement sur le plan**) : images (png/jpg/svg…), **DXF AutoCAD** (avec choix de l'unité : m/cm/mm), **KML / GeoJSON**, **CSV de points levés GPS** (lat;lon ou x;y → points nommés PT-xx)

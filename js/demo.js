@@ -70,4 +70,54 @@
     FP.render.fit();
     FP.main.msg("Plan de démonstration chargé");
   };
+
+  /* Plan type "Service Incendie" de la Grand'Place de Louvain-la-Neuve :
+     fond de plan OSM multi-résolution centré sur la Grand'Place + repères
+     (rues/escaliers), tentes, points élec, secours — prêt à imprimer en PDF
+     avec cartouche SDIS, légende, échelle graphique et date. */
+  FP.demoLLN = function () {
+    const st = FP.store;
+    st.newDoc();
+    st.meta = { name: "Grand'Place — Louvain-la-Neuve (plan type Service Incendie)", event: "Événement Grand'Place LLN", author: "Bureau technique", created: Date.now() };
+    const LAT = 50.6687, LON = 4.6117; // Grand'Place, Louvain-la-Neuve
+    const fond = st.addItem(FABPLAN_LIB_BY_TYPE["tiles"], 0, 0);
+    fond.props.srcId = "osm"; fond.props.lat = LAT; fond.props.lon = LON;
+    fond.props.zoom = 18; fond.props.opacity = 0.85;
+    fond.props.attribution = "© OpenStreetMap contributors";
+    st.selected.clear();
+    const add = (type, dx, dy, rot, patch, props) => {
+      const def = FABPLAN_LIB_BY_TYPE[type];
+      const it = st.addItem(def, dx, dy);
+      it.rot = rot || 0;
+      if (patch) Object.assign(it, patch);
+      if (props) Object.assign(it.props, props);
+      st.selected.clear();
+      return it;
+    };
+    // repères façon plan SDIS (rues / escaliers en étiquettes texte)
+    add("texte", 0, -40, 0, null, { texte: "GRAND'PLACE", taille: 3.2 });
+    add("texte", -32, -22, 0, null, { texte: "Rue Charlemagne", taille: 1.4 });
+    add("texte", 30, -16, 0, null, { texte: "Escalier Grand'Place", taille: 1.4 });
+    add("texte", -26, 20, 0, null, { texte: "Escalier Musée", taille: 1.4 });
+    add("texte", 28, 22, 0, null, { texte: "Escalier AGORA", taille: 1.4 });
+    // tentes / chapiteau (cercles verts du plan SDIS)
+    add("tente5", -8, 0, 0, { color: "#22c55e" }, { nom: "Tente animation" });
+    add("tente3", 7, -7, 0, { color: "#22c55e" }, { nom: "Tente info" });
+    add("chapiteau", 12, 9, 0, { color: "#16a34a" }, { nom: "Chapiteau principal" });
+    // points électriques (points rouges)
+    add("elec63", -15, -9, 0, null, { zone: "Tentes / chapiteau" });
+    add("elec32", 17, 3, 0, null, { zone: "Scène / son" });
+    // secours & sécurité
+    add("poste", -22, 13, 0);
+    add("extincteur", -6, 7, 0, null, { localisation: "Près chapiteau" });
+    add("extincteur", 13, -3, 0, null, { localisation: "Près scène" });
+    add("issue", 0, -28, 0, { w: 3 });
+    add("rassemblement", -36, 28, 0, { capacite: 1000 });
+    add("dae", -18, -14, 0);
+    add("nord", 36, -32, 0);
+    st.pushHistory();
+    st.emit("items"); st.emit("layers"); st.emit("selection");
+    FP.render.fit();
+    FP.main.msg("Plan type Grand'Place LLN chargé — fond OSM multi-résolution centré sur la Grand'Place ; PDF/Impression pour le cartouche SDIS + légende + échelle");
+  };
 })();

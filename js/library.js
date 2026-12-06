@@ -655,6 +655,24 @@ window.FABPLAN_LIB.push({
   defaults: { attribution: "", mpp: 1 },
 });
 
+/* Fond tuilé multi-résolution (rendu spécial "live" par le moteur : tuiles natives
+   au zoom courant -> netteté parfaite à tous les zooms). Non listé dans la bibliothèque. */
+window.FABPLAN_LIB.push({
+  type: "tiles", name: "Fond de carte tuilé (multi-résolution)", cat: "Accès & signalétique", layer: "fond",
+  w: 100, h: 100, color: "#334155", refPrefix: "", noRef: true, hidden: true, point: false,
+  pic: pic('<rect x="-12" y="-10" width="10" height="10" fill="#334155"/><rect x="-1" y="-10" width="13" height="10" fill="#334155" opacity=".6"/><rect x="-12" y="1" width="10" height="9" fill="#334155" opacity=".6"/><rect x="-1" y="1" width="13" height="9" fill="#334155" opacity=".3"/>'),
+  draw() { return ""; }, // rendu géré par FP.render.renderTiles()
+  props: [
+    { key: "srcId", label: "Source", type: "text" },
+    { key: "lat", label: "Latitude centre", type: "number", step: 0.000001 },
+    { key: "lon", label: "Longitude centre", type: "number", step: 0.000001 },
+    { key: "zoom", label: "Zoom de référence", type: "number", step: 1 },
+    { key: "opacity", label: "Opacité", type: "number", step: 0.1 },
+    { key: "attribution", label: "Attribution", type: "text" },
+  ],
+  defaults: { srcId: "osm", lat: 50.8503, lon: 4.3517, zoom: 17, opacity: 0.6, attribution: "" },
+});
+
 /* Point levé (import CSV GPS) */
 window.FABPLAN_LIB.push({
   type: "point", name: "Point levé GPS", cat: "Accès & signalétique", layer: "annotations",
