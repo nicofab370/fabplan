@@ -63,9 +63,10 @@
       this.renderRulers();
       this.renderOverlay();
       const count = st.items.length;
+      const N = Math.max(1, Math.round(3779.5 / v.scale)); // échelle écran à 96 dpi : N = 3779.5 / pxParM
       document.getElementById("st-count").textContent = count + (count > 1 ? " objets" : " objet");
-      document.getElementById("st-scale").textContent = "Échelle écran : 1 m = " + v.scale.toFixed(1) + " px";
-      document.getElementById("zoom-level").textContent = Math.round(v.scale / 6 * 100) + "%";
+      document.getElementById("st-scale").textContent = `Échelle écran 1:${N} — 1 m = ${v.scale.toFixed(1)} px`;
+      document.getElementById("zoom-level").textContent = "1:" + N;
     },
 
     renderGrid() {
