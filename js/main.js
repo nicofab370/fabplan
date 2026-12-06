@@ -42,6 +42,7 @@
       $("btn-zoom-in").onclick = () => zoom(1.25);
       $("btn-zoom-out").onclick = () => zoom(1 / 1.25);
       $("btn-zoom-fit").onclick = () => FP.render.fit();
+      $("btn-3d").onclick = () => FP.view3d.toggle();
       // zoom à une échelle exacte (1:N à 96 dpi -> pxParM = 3779.5/N), centré sur la vue
       $("zoom-scale").onchange = e => {
         const N = parseInt((e.target.value || "").replace("1:", ""), 10);
@@ -59,6 +60,7 @@
       $("chk-grid").onchange = e => { st.settings.grid = e.target.checked; st.emit("settings"); };
       $("chk-snap").onchange = e => { st.settings.snap = e.target.checked; st.emit("settings"); };
       $("chk-labels").onchange = e => { st.settings.labels = e.target.checked; st.emit("settings"); };
+      $("labels-size").onchange = e => { st.settings.labelScale = parseFloat(e.target.value); st.emit("settings"); };
 
       $("btn-export-svg").onclick = () => FP.export.exportSvg();
       $("btn-export-png").onclick = () => FP.export.exportPng();

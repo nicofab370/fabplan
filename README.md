@@ -41,6 +41,8 @@ Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Ét
 
 ## Fonctions
 
+- **Double mode Vectorworks / SketchUp** : le plan 2D à l'échelle réelle (style Vectorworks) + bouton **🎲 3D** = vue isométrique avec **volumes extrudés** (scènes, chapiteaux, mâts d'éclairage selon leur hauteur…) façon SketchUp, fond de carte projeté au sol, déplacement toujours possible dans la 3D
+
 - Glisser-déposer depuis la bibliothèque : **l'objet est placé au centre de l'écran**, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre, **flèches du clavier** = déplacement fin), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées ; tous les objets ont une zone de clic élargie
 - **Fond de carte géoréférencé** (bouton 🗺) autour d'une adresse géocodée, placé à **l'échelle réelle** (1 px = x m calculé automatiquement depuis lat/zoom) sur le calque « Fond de carte » avec attribution © :
   - **OpenStreetMap** (plan vectoriel, monde entier — couvre la Belgique)

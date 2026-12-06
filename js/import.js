@@ -285,7 +285,7 @@
     const st = FP.store;
     const def = FABPLAN_LIB_BY_TYPE["vector"];
     const it = st.addItem(def, cx, cy);
-    it.props.svg = parsed.svg;
+    it.props.svg = `<g transform="translate(${-parsed.minX},${-parsed.minY})">${parsed.svg}</g>`;
     it.props.attribution = attribution || parsed.attr || "";
     it.props.bw = Math.max(parsed.bw, 0.001); it.props.bh = Math.max(parsed.bh, 0.001);
     it.w = Math.max(parsed.bw, 1); it.h = Math.max(parsed.bh, 1);

@@ -39,6 +39,12 @@
       const r = this.svg.getBoundingClientRect();
       return [e.clientX - r.left, e.clientY - r.top];
     },
+    /* monde au clic : vue 2D normale, ou plan du sol en vue 3D */
+    clickWorld(sx, sy) {
+      const st = store();
+      if (FP.view3d && FP.view3d.active) return FP.view3d.s2w(sx, sy, st.view);
+      return FP.render.screenToWorld(sx, sy);
+    },
     snap(v) {
       const st = store();
       if (!st.settings.snap) return v;
@@ -63,7 +69,7 @@
     onDown(e) {
       this.svg.setPointerCapture && this.svg.setPointerCapture(e.pointerId);
       const [sx, sy] = this.svgPos(e);
-      const [wx, wy] = FP.render.screenToWorld(sx, sy);
+      const [wx, wy] = this.clickWorld(sx, sy);
       const st = store();
 
       // panoramique : outil main, clic milieu/droit
@@ -106,7 +112,8 @@
       }
 
       // outil sélection
-      const handle = e.target.closest ? e.target.closest("[data-handle]") : null;
+      const in3D = FP.view3d && FP.view3d.active;
+      const handle = !in3D && e.target.closest ? e.target.closest("[data-handle]") : null;
       if (handle) {
         const id = handle.dataset.id;
         const it = st.items.find(i => i.id === id);
@@ -118,7 +125,13 @@
         }
         return;
       }
-      const objG = e.target.closest ? e.target.closest(".obj") : null;
+      let objG = e.target.closest ? e.target.closest(".obj") : null;
+      if (!objG && in3D) {
+        // picking au sol : objet dont la boîte contient le point projeté
+        const cand = st.items.filter(i => i.type !== "tiles" && FP.render.layerVisible(i.layer))
+          .filter(i => Math.abs(wx - i.x) <= i.w / 2 + 0.5 && Math.abs(wy - i.y) <= i.h / 2 + 0.5);
+        if (cand.length) objG = { dataset: { id: cand.sort((a, b) => (b.w * b.h) - (a.w * a.h))[0].id } };
+      }
       if (objG) {
         const id = objG.dataset.id;
         if (e.shiftKey) {
@@ -138,7 +151,7 @@
 
     onMove(e) {
       const [sx, sy] = this.svgPos(e);
-      const [wx, wy] = FP.render.screenToWorld(sx, sy);
+      const [wx, wy] = this.clickWorld(sx, sy);
       const stEl = document.getElementById("st-coords");
       if (stEl) stEl.textContent = `x: ${wx.toFixed(2)} m · y: ${wy.toFixed(2)} m`;
 
@@ -225,8 +238,8 @@
       if (d.kind === "move" || d.kind === "rotate" || d.kind === "resize") {
         if (d.moved) st.pushHistory();
       } else if (d.kind === "marquee") {
-        const [x0, y0] = FP.render.screenToWorld(Math.min(d.sx, d.ex), Math.min(d.sy, d.ey));
-        const [x1, y1] = FP.render.screenToWorld(Math.max(d.sx, d.ex), Math.max(d.sy, d.ey));
+        const [x0, y0] = this.clickWorld(Math.min(d.sx, d.ex), Math.min(d.sy, d.ey));
+        const [x1, y1] = this.clickWorld(Math.max(d.sx, d.ex), Math.max(d.sy, d.ey));
         const ids = st.items.filter(it => it.x >= x0 - it.w / 2 && it.x <= x1 + it.w / 2 && it.y >= y0 - it.h / 2 && it.y <= y1 + it.h / 2).map(i => i.id);
         st.select(e && e.shiftKey ? [...new Set([...st.selected, ...ids])] : ids);
       }

@@ -146,7 +146,7 @@ test("cohérence statique : index.html référence des fichiers existants", () =
   const srcs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]).filter(u => !u.startsWith("http"));
   srcs.forEach(s => assert.ok(fs.existsSync(path.join(ROOT, s)), "asset introuvable: " + s));
   FABPLAN_LIB; // chargé
-  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/import.js", "js/demo.js", "js/main.js"]
+  ["js/library.js", "js/store.js", "js/labels.js", "js/render.js", "js/interact.js", "js/panel.js", "js/export.js", "js/fond.js", "js/import.js", "js/view3d.js", "js/demo.js", "js/main.js"]
     .forEach(s => assert.ok(html.includes(s), "script non chargé dans index.html: " + s));
 });
 
@@ -230,7 +230,7 @@ test("registre élargi : >=12 bases de cartes, URLs valides, ordre z/y/x ESRI, r
   ids.forEach(id => {
     const s = FP.fond.sources[id];
     assert.ok(s.name && s.attr, "métadonnées manquantes: " + id);
-    if (s.template) return; // custom : besoin d'un template fourni par l'utilisateur
+    if (s.template || s.kind === "overpass") return; // pas de tuiles
     const u = FP.fond.tileUrl(id, 17, 17000, 11000);
     assert.ok(u.startsWith("https://") && u.length > 25, id + ": " + u);
   });
@@ -238,8 +238,8 @@ test("registre élargi : >=12 bases de cartes, URLs valides, ordre z/y/x ESRI, r
   assert.ok(/tile\/17\/11000\/17000$/.test(FP.fond.tileUrl("esri-sat", 17, 17000, 11000)), FP.fond.tileUrl("esri-sat", 17, 17000, 11000));
   assert.ok(/\/17\/17000\/11000/.test(FP.fond.tileUrl("osm", 17, 17000, 11000)), "OSM z/x/y");
   const fo = FP.fond.fallbackOrder("osm");
-  const nonTpl = ids.filter(id => !FP.fond.sources[id].template).length;
-  assert.ok(!fo.includes("osm") && !fo.includes("custom") && fo.length === nonTpl - 1, "repli auto");
+  const tuilables = ids.filter(id => !FP.fond.sources[id].template && FP.fond.sources[id].kind !== "overpass").length;
+  assert.ok(!fo.includes("osm") && !fo.includes("custom") && !fo.includes("osm-vector") && fo.length === tuilables - 1, "repli auto");
   assert.strictEqual(typeof FP.fond.checkAll, "function");
   assert.strictEqual(typeof FP.fond.probeSource, "function");
 });
@@ -290,7 +290,7 @@ test("bloc tiles (fond multi-résolution live) + tileUrlFor avec template perso"
   assert.strictEqual(FP.fond.tileUrlFor({ props: { srcId: "custom", template: "https://x/{z}/{x}/{y}.png" } }, 17, 1, 2), "https://x/17/1/2.png");
   assert.strictEqual(FP.fond.tileUrlFor({ props: { srcId: "osm" } }, 17, 1, 2), "https://tile.openstreetmap.org/17/1/2.png");
   assert.ok(FP.fond.sources["osm"].zmax === 19 && FP.fond.sources["opentopomap"].zmax === 17, "zmax conservateurs par source");
-  Object.values(FP.fond.sources).forEach(s => assert.ok(s.zmax <= 22, "zmax trop haut: " + s.name));
+  Object.values(FP.fond.sources).forEach(s => { if (s.url) assert.ok(s.zmax <= 22, "zmax trop haut: " + s.name); });
 });
 
 test("DXF avancé : BLOCKS + INSERT (échelle), 3DFACE, MTEXT nettoyé", () => {
@@ -318,6 +318,35 @@ test("exemple Grand'Place LLN disponible + coordonnées valides", () => {
   const n = Math.pow(2, 18);
   assert.ok(fx > 0 && fx < n && fy > 0 && fy < n);
   assert.ok(Math.abs(FP.fond.mppAt(50.6687, 18) - 0.378) < 0.003, "mpp z18 LLN: " + FP.fond.mppAt(50.6687, 18));
+});
+
+test("OSM vectoriel (Overpass) : conversion JSON -> SVG vectoriel (bâtiments fermés, routes)", () => {
+  const data = { elements: [
+    { type: "node", id: 1, lat: 50.6687, lon: 4.6117 }, { type: "node", id: 2, lat: 50.6688, lon: 4.6117 },
+    { type: "node", id: 3, lat: 50.6688, lon: 4.6118 }, { type: "node", id: 4, lat: 50.6687, lon: 4.6118 },
+    { type: "node", id: 5, lat: 50.6689, lon: 4.6119 }, { type: "node", id: 6, lat: 50.6689, lon: 4.6120 },
+    { type: "way", id: 10, nodes: [1, 2, 3, 4, 1], tags: { building: "yes" } },
+    { type: "way", id: 11, nodes: [1, 5, 6], tags: { highway: "footway" } },
+  ] };
+  const p = FP.fond.osmToSvg(data, 50.6687, 4.6117);
+  assert.ok(p.svg.includes('fill="#d7dade"'), "bâtiment rempli gris");
+  assert.ok(p.svg.includes(" Z"), "bâtiment fermé");
+  assert.ok(p.svg.includes('stroke="#ffffff"'), "route blanche");
+  assert.ok(p.bw > 5 && p.bh > 5, "bbox ~ " + p.bw + "x" + p.bh + " m");
+  assert.strictEqual(p.count, 2);
+  // source enregistrée, exclue des sondes tuiles et du repli tuilé
+  assert.ok(FP.fond.sources["osm-vector"].kind === "overpass");
+  assert.ok(!FP.fond.fallbackOrder("osm").includes("osm-vector"));
+});
+
+test("étiquettes : taille réglable (fs) et échelle", () => {
+  const st = FP.store;
+  st.newDoc();
+  const it = st.addItem(FABPLAN_LIB_BY_TYPE["elec63"], 0, 0);
+  const small = FP.labelSvg(it, { fs: 0.5 });
+  const big = FP.labelSvg(it, { fs: 1.4 });
+  assert.ok(big.h > small.h * 2 && big.w > small.w * 2, "l'étiquette doit suivre l'échelle fs");
+  assert.strictEqual(st.settings.labelScale, 1, "taille par défaut M");
 });
 
 test("blocs vector et point levé présents", () => {

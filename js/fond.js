@@ -93,6 +93,10 @@
       kind: "xyz", attr: "Tuiles personnalisées", zmax: 22, template: true,
       url: (z, x, y, tpl) => (tpl || "").replaceAll("{z}", z).replaceAll("{x}", x).replaceAll("{y}", y),
     },
+    "osm-vector": {
+      name: "🌍 OSM VECTORIEL — bâtiments & routes (Overpass) : net à tous les zooms, comme un plan SDIS",
+      kind: "overpass", attr: "© OpenStreetMap contributors (données vectorielles Overpass)",
+    },
     "hot": {
       name: "🌍 OpenStreetMap Humanitarian (HOT) — plan humanitaire",
       kind: "xyz", attr: "© OpenStreetMap contributors, © Humanitarian OpenStreetMap Team", zmax: 19,
@@ -162,8 +166,56 @@
     catch (e) { return false; }
   }
   async function checkAll(lon, lat, z) {
-    const ids = Object.keys(SOURCES).filter(id => !SOURCES[id].template);
+    const ids = Object.keys(SOURCES).filter(id => !SOURCES[id].template && SOURCES[id].kind !== "overpass");
     return Promise.all(ids.map(async id => ({ id, ok: await probeSource(id, lon, lat, z) })));
+  }
+
+  /* ---------- OSM vectoriel via Overpass : bâtiments/routes en VRAI vectoriel ---------- */
+  function osmToSvg(data, lat0, lon0) {
+    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
+    const proj = (lon, lat) => [(lon - lon0) * kx, -(lat - lat0) * 110540];
+    const nodes = {};
+    (data.elements || []).forEach(e => { if (e.type === "node") nodes[e.id] = proj(e.lon, e.lat); });
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const ext = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
+    const parts = [];
+    (data.elements || []).filter(e => e.type === "way" && e.nodes).forEach(w => {
+      const pts = w.nodes.map(id => nodes[id]).filter(Boolean);
+      if (pts.length < 2) return;
+      const t = w.tags || {};
+      let d = `M${pts[0][0].toFixed(2)} ${pts[0][1].toFixed(2)}`;
+      pts.slice(1).forEach(p => { d += ` L${p[0].toFixed(2)} ${p[1].toFixed(2)}`; });
+      const closed = !!t.building || (pts[0][0] === pts[pts.length - 1][0] && pts[0][1] === pts[pts.length - 1][1]);
+      if (closed) d += " Z";
+      let style;
+      if (t.building) style = 'fill="#d7dade" stroke="#9aa0a6" stroke-width="0.12"';
+      else if (t.highway) style = `fill="none" stroke="#ffffff" stroke-width="${(t.highway === "footway" || t.highway === "path" || t.highway === "steps") ? 0.35 : 0.7}" stroke-linecap="round"`;
+      else if (t.waterway || t.natural === "water") style = 'fill="none" stroke="#9ecfff" stroke-width="0.6"';
+      else if (t.landuse || t.leisure) style = 'fill="#e6f4ea" stroke="none"';
+      else style = 'fill="none" stroke="#b8bec4" stroke-width="0.25"';
+      parts.push(`<path d="${d}" ${style}/>`);
+      pts.forEach(p => ext(p[0], p[1]));
+    });
+    if (!isFinite(minX)) throw new Error("aucune donnée vectorielle OSM ici");
+    return { svg: parts.join(""), bw: maxX - minX, bh: maxY - minY, minX, minY, count: parts.length };
+  }
+
+  async function fetchOsmVector(lat, lon, sizeM) {
+    const dLat = sizeM / 110540, dLon = sizeM / (111320 * Math.cos((lat * Math.PI) / 180));
+    const bbox = `${(lat - dLat).toFixed(6)},${(lon - dLon).toFixed(6)},${(lat + dLat).toFixed(6)},${(lon + dLon).toFixed(6)}`;
+    const q = `[out:json][timeout:25];(way["building"](${bbox});way["highway"](${bbox});way["waterway"](${bbox});way["landuse"](${bbox});way["leisure"](${bbox});relation["building"](${bbox}););out body;>;out skel qt;`;
+    const urls = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"];
+    let data = null, lastErr = null;
+    for (const u of urls) {
+      try {
+        const r = await fetch(u, { method: "POST", body: "data=" + encodeURIComponent(q) });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        data = await r.json();
+        break;
+      } catch (e) { lastErr = e; }
+    }
+    if (!data) throw new Error("Overpass indisponible (" + (lastErr && lastErr.message || "?") + ")");
+    return osmToSvg(data, lat, lon);
   }
 
   async function geocode(q) {
@@ -181,7 +233,9 @@
     lonLatToTile,
     probeSource,
     checkAll,
-    fallbackOrder(chosen) { return Object.keys(SOURCES).filter(id => id !== chosen && !SOURCES[id].template); },
+    osmToSvg,
+    fetchOsmVector,
+    fallbackOrder(chosen) { return Object.keys(SOURCES).filter(id => id !== chosen && !SOURCES[id].template && SOURCES[id].kind !== "overpass"); },
     /* URL de tuile pour un objet fond (gère le template perso) */
     tileUrlFor(it, z, x, y) {
       const p = it.props || {};
@@ -258,6 +312,28 @@
         const st = FP.store;
 
         const isTileSource = SOURCES[source] && source !== "custom" ? SOURCES[source] : (source === "custom" ? SOURCES.custom : null);
+        if (isTileSource && isTileSource.kind === "overpass") {
+          // FOND VECTORIEL OSM (Overpass) : bâtiments/routes en SVG pur, net à tous les zooms
+          const lat = parseFloat($("fond-lat").value), lon = parseFloat($("fond-lon").value);
+          if (isNaN(lat) || isNaN(lon)) throw new Error("renseignez une adresse (bouton Chercher) ou lat/lon");
+          const z = parseInt($("fond-zoom").value, 10);
+          const sizePx = parseInt($("fond-taille").value, 10) || 1024;
+          msg.textContent = "Téléchargement des données VECTORIELLES OSM (bâtiments, routes) autour du site…";
+          const sizeM = sizePx * mppAt(lat, z);
+          const p = await fetchOsmVector(lat, lon, sizeM);
+          const def = FABPLAN_LIB_BY_TYPE["vector"];
+          const it = st.addItem(def, Math.round(cx * 2) / 2, Math.round(cy * 2) / 2);
+          it.props.svg = `<g transform="translate(${-p.minX},${-p.minY})">${p.svg}</g>`;
+          it.props.bw = Math.max(p.bw, 0.001); it.props.bh = Math.max(p.bh, 0.001);
+          it.props.attribution = SOURCES["osm-vector"].attr + " — VECTORIEL";
+          it.w = Math.max(p.bw, 1); it.h = Math.max(p.bh, 1);
+          it.pxW = it.w; it.pxH = it.h;
+          st.pushHistory(); st.emit("items");
+          this.close();
+          FP.render.fit();
+          FP.main.msg(`Fond VECTORIEL ajouté : ${p.count} objets OSM (bâtiments/routes) sur ${Math.round(it.w)}×${Math.round(it.h)} m — net à tous les zooms, export SVG/PDF 100 % vectoriel`);
+          return;
+        }
         if (isTileSource) {
           // FOND TUILLÉ MULTI-RÉSOLUTION (live) : tuiles natives au zoom courant -> netteté parfaite à tous les zooms
           const lat = parseFloat($("fond-lat").value), lon = parseFloat($("fond-lon").value);
@@ -333,7 +409,7 @@
       const groups = [
         ["🇧🇪 Belgique", ["be-ngi", "be-vl-ortho", "be-vl-grb", "be-wa-ortho"]],
         ["🇫🇷 France", ["ign", "ign-plan"]],
-        ["🌍 Monde", ["osm", "esri-sat", "esri-street", "carto-voyager", "carto-light", "opentopomap", "hot"]],
+        ["🌍 Monde", ["osm-vector", "osm", "esri-sat", "esri-street", "carto-voyager", "carto-light", "opentopomap", "hot"]],
       ];
       let html = "";
       groups.forEach(([g, ids]) => {

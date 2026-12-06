@@ -9,7 +9,7 @@
     counters: {},         // refPrefix -> dernier numéro
     selected: new Set(),  // ids sélectionnés
     view: { x: 0, y: 0, scale: 6 },  // origine (m) + px/m
-    settings: { grid: true, snap: true, labels: true, snapStep: 0.5, minor: 1, major: 10 },
+    settings: { grid: true, snap: true, labels: true, labelScale: 1, snapStep: 0.5, minor: 1, major: 10 },
     meta: { name: "Plan sans titre", event: "", author: "", created: Date.now() },
     listeners: {},
     history: [],
