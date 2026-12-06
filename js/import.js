@@ -27,95 +27,165 @@
   function parseDxf(text, unitFactor) {
     unitFactor = unitFactor || 1; // 1 = mètres ; cm => 0.01 ; mm => 0.001
     const pairs = dxfPairs(text);
-    let s = -1;
-    for (let i = 0; i < pairs.length - 1; i++) {
-      if (pairs[i][0] === 0 && pairs[i][1].trim() === "SECTION" && pairs[i + 1][0] === 2 && pairs[i + 1][1].trim() === "ENTITIES") { s = i + 2; break; }
+    const ENT_TYPES = ["LINE","LWPOLYLINE","POLYLINE","VERTEX","SEQEND","CIRCLE","ARC","ELLIPSE","TEXT","MTEXT","POINT","3DFACE","SOLID","INSERT","BLOCK","ENDBLK"];
+
+    function sectionRange(name) {
+      for (let i = 0; i < pairs.length - 1; i++) {
+        if (pairs[i][0] === 0 && pairs[i][1].trim() === "SECTION" && pairs[i + 1][0] === 2 && pairs[i + 1][1].trim() === name) {
+          let j = i + 2;
+          while (j < pairs.length && !(pairs[j][0] === 0 && pairs[j][1].trim() === "ENDSEC")) j++;
+          return [i + 2, j];
+        }
+      }
+      return null;
     }
-    if (s < 0) throw new Error("section ENTITIES introuvable (DXF invalide ?)");
-    let e = s;
+    function readEntities(range) {
+      const ents = [];
+      let cur = null;
+      for (let i = range[0]; i < range[1]; i++) {
+        const [code, val] = pairs[i];
+        if (code === 0) {
+          const t = val.trim();
+          if (ENT_TYPES.includes(t)) { if (cur) ents.push(cur); cur = { type: t, g: {}, xs: [], ys: [], closed: false }; }
+          else if (cur) { /* sous-entité ignorée */ }
+          continue;
+        }
+        if (cur) {
+          if (cur.type === "LWPOLYLINE" && code === 10) cur.xs.push(num(val));
+          else if (cur.type === "LWPOLYLINE" && code === 20) cur.ys.push(num(val));
+          else if (cur.type === "LWPOLYLINE" && code === 70) cur.closed = (num(val) & 1) === 1;
+          else cur.g[code] = val;
+        }
+      }
+      if (cur) ents.push(cur);
+      return ents;
+    }
+
+    // blocs nommés (section BLOCKS) pour résoudre les INSERT
+    const blocks = {};
+    const br = sectionRange("BLOCKS");
+    if (br) {
+      const ents = readEntities(br);
+      let name = null, buf = [];
+      for (const e of ents) {
+        if (e.type === "BLOCK") { name = (e.g[2] || "").trim(); buf = []; }
+        else if (e.type === "ENDBLK") { if (name) blocks[name] = buf; name = null; buf = []; }
+        else if (name) buf.push(e);
+      }
+    }
+
     const parts = [];
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    const ext = (x, y) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); };
-    let poly = null;
-    const flushPoly = () => {
-      if (poly && poly.length > 1) {
-        let d = `M${poly[0][0]} ${poly[0][1]}`;
-        for (let i = 1; i < poly.length; i++) d += ` L${poly[i][0]} ${poly[i][1]}`;
-        if (poly.closed) d += " Z";
-        parts.push(`<path d="${d}"/>`);
-        poly.forEach(p => ext(p[0], p[1]));
-      }
-      poly = null;
-    };
-    while (e < pairs.length) {
-      const [code, val] = pairs[e];
-      if (code === 0) {
-        const type = val.trim();
-        if (type === "ENDSEC") break;
-        if (type === "POLYLINE") { flushPoly(); poly = []; poly.closed = false; }
-        else if (type === "VERTEX" && poly) {
-          let x = 0, y = 0;
-          for (let j = e + 1; j < pairs.length && pairs[j][0] !== 0; j++) {
-            if (pairs[j][0] === 10) x = num(pairs[j][1]);
-            if (pairs[j][0] === 20) y = num(pairs[j][1]);
-          }
-          poly.push([x * unitFactor, y * unitFactor]);
-          e = j; continue;
-        } else if (type === "SEQEND") { if (poly) poly.closed = true; flushPoly(); }
-        else if (type === "LINE" || type === "LWPOLYLINE" || type === "CIRCLE" || type === "ARC" || type === "TEXT" || type === "POINT") {
-          flushPoly();
-          const g = {};
-          let j = e + 1;
-          const xs = [], ys = [];
-          for (; j < pairs.length && pairs[j][0] !== 0; j++) {
-            const c = pairs[j][0], v = pairs[j][1];
-            if (type === "LWPOLYLINE" && c === 10) xs.push(num(v));
-            else if (type === "LWPOLYLINE" && c === 20) ys.push(num(v));
-            else if (type === "LWPOLYLINE" && c === 70) g.closed = (num(v) & 1) === 1;
-            else g[c] = v;
-          }
-          if (type === "LINE") {
-            const x1 = num(g[10]) * unitFactor, y1 = num(g[20]) * unitFactor, x2 = num(g[11]) * unitFactor, y2 = num(g[21]) * unitFactor;
-            parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`); ext(x1, y1); ext(x2, y2);
-          } else if (type === "LWPOLYLINE") {
-            const pts = xs.map((x, i) => [x * unitFactor, (ys[i] || 0) * unitFactor]);
-            if (pts.length > 1) {
-              let d = `M${pts[0][0]} ${pts[0][1]}`;
-              for (let i = 1; i < pts.length; i++) d += ` L${pts[i][0]} ${pts[i][1]}`;
-              if (g.closed) d += " Z";
-              parts.push(`<path d="${d}"/>`); pts.forEach(p => ext(p[0], p[1]));
-            }
-          } else if (type === "CIRCLE") {
-            const cx = num(g[10]) * unitFactor, cy = num(g[20]) * unitFactor, r = num(g[40]) * unitFactor;
-            parts.push(`<circle cx="${cx}" cy="${cy}" r="${r}"/>`); ext(cx - r, cy - r); ext(cx + r, cy + r);
-          } else if (type === "ARC") {
-            const cx = num(g[10]) * unitFactor, cy = num(g[20]) * unitFactor, r = num(g[40]) * unitFactor;
-            const a0 = (num(g[50]) * Math.PI) / 180, a1 = (num(g[51]) * Math.PI) / 180;
-            const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
-            const large = (num(g[51]) - num(g[50]) + 360) % 360 > 180 ? 1 : 0;
-            parts.push(`<path d="M${p0[0]} ${p0[1]} A${r} ${r} 0 ${large} 1 ${p1[0]} ${p1[1]}"/>`);
-            for (let a = Math.min(a0, a1); a <= Math.max(a0, a1); a += 0.2) ext(cx + r * Math.cos(a), cy + r * Math.sin(a));
-            ext(p0[0], p0[1]); ext(p1[0], p1[1]);
-          } else if (type === "TEXT") {
-            const x = num(g[10]) * unitFactor, y = num(g[20]) * unitFactor, h = Math.max(0.05, num(g[40]) * unitFactor);
-            parts.push(`<text x="${x}" y="${y}" font-size="${h}" fill="#1f2937" stroke="none" font-family="Arial">${esc((g[1] || "").trim())}</text>`);
-            ext(x, y); ext(x + String(g[1] || "").length * h * 0.6, y - h);
-          } else if (type === "POINT") {
-            const x = num(g[10]) * unitFactor, y = num(g[20]) * unitFactor;
-            parts.push(`<path d="M${x - 0.4} ${y} L${x + 0.4} ${y} M${x} ${y - 0.4} L${x} ${y + 0.4}"/>`); ext(x - 0.4, y - 0.4); ext(x + 0.4, y + 0.4);
-          }
-          e = j; continue;
-        }
-        e++;
-        continue;
-      }
-      e++;
+    const ext = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y; };
+
+    // transformation : unité dessin -> plan (mètres) + insertion/échelle/rotation du INSERT
+    function T(x, y, tf) {
+      const r = ((tf.rot || 0) * Math.PI) / 180;
+      const s = unitFactor * (tf.s || 1);
+      const X = (x * Math.cos(r) - y * Math.sin(r)) * s + tf.ox;
+      const Y = (x * Math.sin(r) + y * Math.cos(r)) * s + tf.oy;
+      return [X, Y];
     }
-    flushPoly();
+    function emitPts(rawPts, closed, tf) {
+      const pts = rawPts.map(p => T(p[0], p[1], tf));
+      if (pts.length < 2) return;
+      let d = `M${pts[0][0]} ${pts[0][1]}`;
+      for (let i = 1; i < pts.length; i++) d += ` L${pts[i][0]} ${pts[i][1]}`;
+      if (closed) d += " Z";
+      parts.push(`<path d="${d}"/>`);
+      pts.forEach(p => ext(p[0], p[1]));
+    }
+    function cleanMtext(t) {
+      return String(t || "").replace(/[{}]/g, "").replace(/\\P/gi, " ").replace(/\\[A-Za-z][^;\n]*;?/g, " ").replace(/\s+/g, " ").trim();
+    }
+    function emit(ent, tf) {
+      const g = ent.g;
+      switch (ent.type) {
+        case "LINE": {
+          const [x1, y1] = T(num(g[10]), num(g[20]), tf), [x2, y2] = T(num(g[11]), num(g[21]), tf);
+          parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`); ext(x1, y1); ext(x2, y2);
+          break;
+        }
+        case "CIRCLE": {
+          const [cx, cy] = T(num(g[10]), num(g[20]), tf);
+          const r = num(g[40]) * unitFactor * (tf.s || 1);
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${r}"/>`); ext(cx - r, cy - r); ext(cx + r, cy + r);
+          break;
+        }
+        case "ARC": {
+          const [cx, cy] = T(num(g[10]), num(g[20]), tf);
+          const r = num(g[40]) * unitFactor * (tf.s || 1);
+          const rot = ((tf.rot || 0) * Math.PI) / 180;
+          const a0 = ((num(g[50]) * Math.PI) / 180) + rot, a1 = ((num(g[51]) * Math.PI) / 180) + rot;
+          const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)], p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+          const large = (num(g[51]) - num(g[50]) + 360) % 360 > 180 ? 1 : 0;
+          parts.push(`<path d="M${p0[0]} ${p0[1]} A${r} ${r} 0 ${large} 1 ${p1[0]} ${p1[1]}"/>`);
+          for (let a = Math.min(a0, a1); a <= Math.max(a0, a1); a += 0.2) ext(cx + r * Math.cos(a), cy + r * Math.sin(a));
+          break;
+        }
+        case "ELLIPSE": {
+          const [cx, cy] = T(num(g[10]), num(g[20]), tf);
+          const [mx, my] = T(num(g[11]), num(g[21]), tf);
+          const a = Math.hypot(mx - cx, my - cy) || 1;
+          const b = a * (num(g[40]) || 0.5);
+          const rot = Math.atan2(my - cy, mx - cx);
+          const p0 = num(g[41]) || 0, p1 = num(g[42]) || Math.PI * 2;
+          const pts = [];
+          for (let p = p0; p <= p1; p += (p1 - p0) / 24) pts.push([cx + a * Math.cos(p) * Math.cos(rot) - b * Math.sin(p) * Math.sin(rot), cy + a * Math.cos(p) * Math.sin(rot) + b * Math.sin(p) * Math.cos(rot)]);
+          emitPts(pts.map(p => p), false, { ox: 0, oy: 0, s: 1, rot: 0 });
+          break;
+        }
+        case "TEXT": case "MTEXT": {
+          const [x, y] = T(num(g[10]), num(g[20]), tf);
+          const h = Math.max(0.05, num(g[40]) * unitFactor * (tf.s || 1));
+          const label = ent.type === "MTEXT" ? cleanMtext(g[1]) : String(g[1] || "").trim();
+          if (label) {
+            parts.push(`<text x="${x}" y="${y}" font-size="${h}" fill="#1f2937" stroke="none" font-family="Arial">${esc(label)}</text>`);
+            ext(x, y); ext(x + label.length * h * 0.6, y - h);
+          }
+          break;
+        }
+        case "POINT": {
+          const [x, y] = T(num(g[10]), num(g[20]), tf);
+          const r = 0.4 * unitFactor * (tf.s || 1);
+          parts.push(`<path d="M${x - r} ${y} L${x + r} ${y} M${x} ${y - r} L${x} ${y + r}"/>`); ext(x - r, y - r); ext(x + r, y + r);
+          break;
+        }
+        case "3DFACE": case "SOLID": {
+          const pts = [[num(g[10]), num(g[20])], [num(g[11]), num(g[21])], [num(g[12]), num(g[22])], [num(g[13]) || num(g[12]), num(g[23]) || num(g[22])]];
+          emitPts(pts, true, tf);
+          break;
+        }
+        case "INSERT": {
+          const bname = (g[2] || "").trim();
+          const def = blocks[bname];
+          if (!def) break;
+          const itf = { ox: num(g[10]) * unitFactor, oy: num(g[20]) * unitFactor, s: num(g[41]) || num(g[42]) || 1, rot: num(g[50]) || 0 };
+          for (const sub of def) {
+            if (sub.type === "LWPOLYLINE") emitPts(sub.xs.map((x, i) => [x, sub.ys[i] || 0]), sub.closed, itf);
+            else if (sub.type === "VERTEX" || sub.type === "SEQEND" || sub.type === "POLYLINE") { /* géré via POLYLINE */ }
+            else emit(sub, itf);
+          }
+          break;
+        }
+      }
+    }
+
+    const er = sectionRange("ENTITIES");
+    if (!er) throw new Error("section ENTITIES introuvable (DXF invalide ?)");
+    const ents = readEntities(er);
+    const tf0 = { ox: 0, oy: 0, s: 1, rot: 0 };
+    let poly = null;
+    for (const e of ents) {
+      if (e.type === "POLYLINE") { poly = { pts: [], closed: (num(e.g[70]) & 1) === 1 }; continue; }
+      if (e.type === "VERTEX") { if (poly) poly.pts.push([num(e.g[10]), num(e.g[20])]); continue; }
+      if (e.type === "SEQEND") { if (poly && poly.pts.length > 1) emitPts(poly.pts, poly.closed, tf0); poly = null; continue; }
+      if (e.type === "LWPOLYLINE") { emitPts(e.xs.map((x, i) => [x, e.ys[i] || 0]), e.closed, tf0); continue; }
+      emit(e, tf0);
+    }
     if (!isFinite(minX)) throw new Error("aucune entité reconnue dans le DXF");
     return { svg: parts.join(""), bw: maxX - minX, bh: maxY - minY, minX, minY, count: parts.length };
   }
-
   /* ---------- KML ---------- */
   function parseKml(text) {
     const coords = [...String(text).matchAll(/<coordinates>([\s\S]*?)<\/coordinates>/g)].map(m => m[1].trim());

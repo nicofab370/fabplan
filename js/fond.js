@@ -28,74 +28,79 @@
   const SOURCES = {
     osm: {
       name: "OpenStreetMap — plan vectoriel (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors",
+      kind: "xyz", attr: "© OpenStreetMap contributors", zmax: 20,
       url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
     },
     ign: {
       name: "Orthophoto IGN — Géoportail (France)",
-      kind: "xyz", attr: "© IGN — Géoportail",
+      kind: "xyz", attr: "© IGN — Géoportail", zmax: 19,
       url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/jpeg`,
     },
     "be-ngi": {
       name: "NGI / geo.be — carte topo fédérale belge (toute la Belgique)",
-      kind: "xyz", attr: "© NGI-IGN Belgium — cartoweb topo",
+      kind: "xyz", attr: "© NGI-IGN Belgium — cartoweb topo", zmax: 18,
       url: (z, x, y) => `https://www.ngi.be/cartoweb/1.0.0/topo/default/3857/${z}/${y}/${x}.png`,
     },
     "be-vl-ortho": {
       name: "Flandre — orthophoto la plus récente (Digitaal Vlaanderen, 15 cm)",
-      kind: "xyz", attr: "© Digitaal Vlaanderen — orthofoto la plus récente",
+      kind: "xyz", attr: "© Digitaal Vlaanderen — orthofoto la plus récente", zmax: 21,
       url: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
     },
     "be-vl-grb": {
       name: "Flandre — plan de base GRB (topographie / cadastral vectoriel)",
-      kind: "xyz", attr: "© Digitaal Vlaanderen — GRB",
+      kind: "xyz", attr: "© Digitaal Vlaanderen — GRB", zmax: 21,
       url: (z, x, y) => `https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=grb_bsk&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`,
     },
     "be-wa-ortho": {
       name: "Wallonie — orthophotos les plus récentes (SPW, 25 cm, WMS EPSG:3857)",
-      kind: "wms", attr: "© SPW Wallonie — orthophotos",
+      kind: "wms", attr: "© SPW Wallonie — orthophotos", zmax: 19,
       wms: "https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer",
       layers: "0", format: "image/jpeg",
     },
     /* ---- Monde : sources ouvertes fiables, testables à l'endroit choisi ---- */
     "ign-plan": {
       name: "France — Plan IGN v2 (vectoriel)",
-      kind: "xyz", attr: "© IGN — Plan IGN v2",
+      kind: "xyz", attr: "© IGN — Plan IGN v2", zmax: 18,
       url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/png`,
     },
     "esri-sat": {
       name: "🌍 ESRI World Imagery — satellite (monde, ~1 m)",
-      kind: "xyz", attr: "© Esri, Maxar, Earthstar Geographics",
+      kind: "xyz", attr: "© Esri, Maxar, Earthstar Geographics", zmax: 19,
       url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
     },
     "esri-street": {
       name: "🌍 ESRI World Street Map — plan vectoriel (monde)",
-      kind: "xyz", attr: "© Esri, HERE, Garmin, OpenStreetMap",
+      kind: "xyz", attr: "© Esri, HERE, Garmin, OpenStreetMap", zmax: 19,
       url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
     },
     "carto-voyager": {
       name: "🌍 CARTO Voyager — plan (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO",
+      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO", zmax: 20,
       url: (z, x, y) => `https://basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
     },
     "carto-light": {
       name: "🌍 CARTO Positron — plan clair (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO",
+      kind: "xyz", attr: "© OpenStreetMap contributors © CARTO", zmax: 20,
       url: (z, x, y) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png`,
     },
     "opentopomap": {
       name: "🌍 OpenTopoMap — carte topographique relief (monde)",
-      kind: "xyz", attr: "© OpenStreetMap contributors, © OpenTopoMap (CC-BY-SA)",
+      kind: "xyz", attr: "© OpenStreetMap contributors, © OpenTopoMap (CC-BY-SA)", zmax: 17,
       url: (z, x, y) => `https://tile.opentopomap.org/${z}/${x}/${y}.png`,
+    },
+    custom: {
+      name: "Modèle d'URL tuilée perso",
+      kind: "xyz", attr: "Tuiles personnalisées", zmax: 22, template: true,
+      url: (z, x, y, tpl) => (tpl || "").replaceAll("{z}", z).replaceAll("{x}", x).replaceAll("{y}", y),
     },
     "hot": {
       name: "🌍 OpenStreetMap Humanitarian (HOT) — plan humanitaire",
-      kind: "xyz", attr: "© OpenStreetMap contributors, © Humanitarian OpenStreetMap Team",
+      kind: "xyz", attr: "© OpenStreetMap contributors, © Humanitarian OpenStreetMap Team", zmax: 20,
       url: (z, x, y) => `https://tile-a.openstreetmap.fr/hot/${z}/${x}/${y}.png`,
     },
   };
 
-  function tileUrl(sourceId, z, x, y) {
+  function tileUrl(sourceId, z, x, y, tpl) {
     const s = SOURCES[sourceId];
     if (!s) throw new Error("source inconnue: " + sourceId);
     if (s.kind === "wms") {
@@ -104,7 +109,7 @@
       const maxy = WORLD - y * tileW, miny = maxy - tileW;
       return `${s.wms}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${s.layers}&STYLES=&SRS=EPSG:3857&BBOX=${minx.toFixed(2)},${miny.toFixed(2)},${maxx.toFixed(2)},${maxy.toFixed(2)}&WIDTH=${TILE}&HEIGHT=${TILE}&FORMAT=${s.format}`;
     }
-    return s.url(z, x, y);
+    return s.url(z, x, y, tpl);
   }
 
   function loadImg(src) {
@@ -157,7 +162,7 @@
     catch (e) { return false; }
   }
   async function checkAll(lon, lat, z) {
-    const ids = Object.keys(SOURCES);
+    const ids = Object.keys(SOURCES).filter(id => !SOURCES[id].template);
     return Promise.all(ids.map(async id => ({ id, ok: await probeSource(id, lon, lat, z) })));
   }
 
@@ -176,7 +181,12 @@
     lonLatToTile,
     probeSource,
     checkAll,
-    fallbackOrder(chosen) { return Object.keys(SOURCES).filter(id => id !== chosen); },
+    fallbackOrder(chosen) { return Object.keys(SOURCES).filter(id => id !== chosen && !SOURCES[id].template); },
+    /* URL de tuile pour un objet fond (gère le template perso) */
+    tileUrlFor(it, z, x, y) {
+      const p = it.props || {};
+      try { return tileUrl(p.srcId, z, x, y, p.template); } catch (e) { return ""; }
+    },
 
     open() {
       $("fond-modal").classList.remove("hidden");
@@ -247,32 +257,36 @@
         const [cx, cy] = FP.render.screenToWorld(vp.w / 2, vp.h / 2);
         const st = FP.store;
 
-        const isTileSource = SOURCES[source];
-        if (isTileSource || source === "custom") {
+        const isTileSource = SOURCES[source] && source !== "custom" ? SOURCES[source] : (source === "custom" ? SOURCES.custom : null);
+        if (isTileSource) {
+          // FOND TUILLÉ MULTI-RÉSOLUTION (live) : tuiles natives au zoom courant -> netteté parfaite à tous les zooms
           const lat = parseFloat($("fond-lat").value), lon = parseFloat($("fond-lon").value);
           if (isNaN(lat) || isNaN(lon)) throw new Error("renseignez une adresse (bouton Chercher) ou lat/lon");
           const z = parseInt($("fond-zoom").value, 10);
-          const sizePx = parseInt($("fond-taille").value, 10) || 1024;
-          const s = SOURCES[source];
-          const label = s ? s.name : "URL tuilée personnalisée";
-          msg.textContent = "Téléchargement des tuiles (" + label + ", zoom " + z + ")…";
-          const urlFn = source === "custom"
-            ? (zz, xx, yy) => $("fond-template").value.trim().replaceAll("{z}", zz).replaceAll("{x}", xx).replaceAll("{y}", yy)
-            : (zz, xx, yy) => tileUrl(source, zz, xx, yy);
-          let r = await stitchTiles(urlFn, lon, lat, z, sizePx);
+          const tpl = source === "custom" ? $("fond-template").value.trim() : "";
+          if (source === "custom" && !tpl) throw new Error("modèle d'URL tuilée requis ({z}/{x}/{y})");
+          msg.textContent = "Vérification des cartes à cet endroit…";
           let usedSource = source;
-          if (!r.ok && SOURCES[source]) {
-            // repli automatique vers les autres bases de cartes qui répondent ici
-            for (const alt of this.fallbackOrder(source)) {
-              msg.textContent = "« " + SOURCES[source].name + " » indisponible ici — essai : « " + SOURCES[alt].name + " »…";
-              r = await stitchTiles((zz, xx, yy) => tileUrl(alt, zz, xx, yy), lon, lat, z, sizePx);
-              if (r.ok) { usedSource = alt; break; }
+          if (source !== "custom") {
+            if (!(await probeSource(source, lon, lat, z))) {
+              for (const alt of this.fallbackOrder(source)) {
+                if (await probeSource(alt, lon, lat, z)) { usedSource = alt; break; }
+              }
             }
+            if (usedSource !== source) msg.textContent = "Carte indisponible ici → repli auto sur « " + SOURCES[usedSource].name + " »";
           }
-          if (!r.ok) throw new Error("aucune carte ne répond à cet endroit — testez avec 🔍 ou changez de zoom");
-          src = r.dataUrl; pxW = r.px;
-          mpp = mppAt(lat, z);
-          attribution = (SOURCES[usedSource] ? SOURCES[usedSource].attr : "Tuiles personnalisées") + (usedSource !== source ? " (repli auto)" : "");
+          const def = FABPLAN_LIB_BY_TYPE["tiles"];
+          const it = st.addItem(def, Math.round(cx * 2) / 2, Math.round(cy * 2) / 2);
+          it.props.srcId = usedSource;
+          it.props.template = tpl;
+          it.props.lat = lat; it.props.lon = lon; it.props.zoom = z;
+          it.props.opacity = opacity;
+          it.props.attribution = (SOURCES[usedSource] ? SOURCES[usedSource].attr : "") + (usedSource !== source ? " (repli auto)" : "");
+          st.pushHistory(); st.emit("items");
+          this.close();
+          FP.render.fit();
+          FP.main.msg("Fond multi-résolution ajouté : " + (source === "custom" ? "URL perso" : SOURCES[usedSource].name) + " — tuiles natives à chaque zoom, lignes toujours nettes");
+          return;
         } else if (source === "url") {
           src = $("fond-url").value.trim();
           if (!src) throw new Error("URL d'image requise");

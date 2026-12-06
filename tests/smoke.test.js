@@ -38,7 +38,7 @@ test("la bibliothèque contient au moins 30 blocs valides", () => {
 });
 
 test("chaque bloc se dessine en SVG valide (échelle mètre)", () => {
-  FABPLAN_LIB.forEach(d => {
+  FABPLAN_LIB.filter(d => d.type !== "tiles").forEach(d => {
     const out = d.draw(d.w, d.h, { color: d.color, props: d.defaults });
     assert.ok(typeof out === "string" && out.includes("<"), "draw vide: " + d.type);
   });
@@ -230,6 +230,7 @@ test("registre élargi : >=12 bases de cartes, URLs valides, ordre z/y/x ESRI, r
   ids.forEach(id => {
     const s = FP.fond.sources[id];
     assert.ok(s.name && s.attr, "métadonnées manquantes: " + id);
+    if (s.template) return; // custom : besoin d'un template fourni par l'utilisateur
     const u = FP.fond.tileUrl(id, 17, 17000, 11000);
     assert.ok(u.startsWith("https://") && u.length > 25, id + ": " + u);
   });
@@ -237,7 +238,8 @@ test("registre élargi : >=12 bases de cartes, URLs valides, ordre z/y/x ESRI, r
   assert.ok(/tile\/17\/11000\/17000$/.test(FP.fond.tileUrl("esri-sat", 17, 17000, 11000)), FP.fond.tileUrl("esri-sat", 17, 17000, 11000));
   assert.ok(/\/17\/17000\/11000/.test(FP.fond.tileUrl("osm", 17, 17000, 11000)), "OSM z/x/y");
   const fo = FP.fond.fallbackOrder("osm");
-  assert.ok(!fo.includes("osm") && fo.length === ids.length - 1, "repli auto");
+  const nonTpl = ids.filter(id => !FP.fond.sources[id].template).length;
+  assert.ok(!fo.includes("osm") && !fo.includes("custom") && fo.length === nonTpl - 1, "repli auto");
   assert.strictEqual(typeof FP.fond.checkAll, "function");
   assert.strictEqual(typeof FP.fond.probeSource, "function");
 });
@@ -280,6 +282,31 @@ test("import CSV de points levés (lat;lon et x;y)", () => {
   const csvXY = "x,y,nom\n10,20,P1\n30,40,P2\n";
   const r2 = FP.import.parseCsv(csvXY);
   assert.ok(!r2.geo && r2.points[1].x === 30 && r2.points[1].y === 40);
+});
+
+test("bloc tiles (fond multi-résolution live) + tileUrlFor avec template perso", () => {
+  const t = FABPLAN_LIB_BY_TYPE["tiles"];
+  assert.ok(t && t.hidden && t.layer === "fond" && t.draw() === "", "bloc tiles mal configuré");
+  assert.strictEqual(FP.fond.tileUrlFor({ props: { srcId: "custom", template: "https://x/{z}/{x}/{y}.png" } }, 17, 1, 2), "https://x/17/1/2.png");
+  assert.strictEqual(FP.fond.tileUrlFor({ props: { srcId: "osm" } }, 17, 1, 2), "https://tile.openstreetmap.org/17/1/2.png");
+  assert.ok(FP.fond.sources["osm"].zmax === 20 && FP.fond.sources["opentopomap"].zmax === 17, "zmax par source");
+});
+
+test("DXF avancé : BLOCKS + INSERT (échelle), 3DFACE, MTEXT nettoyé", () => {
+  const dxf = [
+    "0","SECTION","2","BLOCKS",
+    "0","BLOCK","2","Borne","0","LINE","10","0","20","0","11","2","21","0","0","ENDBLK","0","ENDSEC",
+    "0","SECTION","2","ENTITIES",
+    "0","INSERT","2","Borne","10","100","20","50","41","2","42","2","50","0",
+    "0","3DFACE","10","0","20","0","11","10","21","0","12","10","22","10","13","0","23","10",
+    "0","MTEXT","10","5","20","5","40","2","1","{\\fArial;Plan\\Psite}",
+    "0","ENDSEC","0","EOF",
+  ].join("\n");
+  const p = FP.import.parseDxf(dxf, 1);
+  const line = p.svg.match(/<line[^>]*>/);
+  assert.ok(line && line[0].includes('x2="104"'), "INSERT échelle x2 depuis x=100: " + (line && line[0]));
+  assert.ok(p.svg.includes("Plan site"), "MTEXT nettoyé: " + p.svg.match(/<text[^>]*>[^<]*/));
+  assert.ok(p.svg.includes(" Z"), "3DFACE fermé");
 });
 
 test("blocs vector et point levé présents", () => {
