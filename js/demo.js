@@ -1,123 +1,93 @@
-/* FabPlan — Plan de démonstration : un site festival complet. */
+/* FabPlan — plan d'exemple : petit festival urbain (sans fond, fonctionne hors-ligne). */
 "use strict";
-(function () {
-  const FP = (window.FABPLAN = window.FABPLAN || {});
+(function (root) {
+  const FP = (root.FP = root.FP || {});
 
   FP.demo = function () {
-    const st = FP.store;
-    st.newDoc();
-    st.meta = { name: "Festival Démo — Plan de site", event: "Festival Démo 2025", author: "Bureau technique", created: Date.now() };
-    const add = (type, x, y, rot, patch, props) => {
-      const def = FABPLAN_LIB_BY_TYPE[type];
-      const it = st.addItem(def, x, y);
-      it.rot = rot || 0;
-      if (patch) Object.assign(it, patch);
-      if (props) Object.assign(it.props, props);
-      st.selected.clear();
-      return it;
+    const S = FP.store;
+    S.reset();
+    Object.assign(S.doc.meta, { event: "Festival d'exemple", title: "Plan d'implantation général", client: "Organisateur", author: "Bureau technique", notes: "Plan d'exemple FabPlan — à adapter au site réel." });
+    const items = [];
+    const add = (type, x, y, o) => {
+      const d = FP.catalog.get(type);
+      const it = { id: S.uid(), type, x, y, rot: 0, w: d.w, h: d.h, color: d.color, layer: d.layer, ref: d.noRef ? "" : S.nextRef(d.ref), props: JSON.parse(JSON.stringify(d.defaults)) };
+      if (o) { Object.assign(it.props, o.props || {}); delete o.props; Object.assign(it, o); }
+      items.push(it); return it;
     };
-    // scène + régie + backstage
-    add("stage", 50, 12, 0, null, { nom: "Grande scène" });
-    add("loge", 38, 12, 0);
-    add("loge", 62, 12, 0);
-    add("foh", 50, 34, 0, null, { nom: "Régie FOH" });
-    add("crash", 50, 22, 0, { w: 16 });
-    // élec
-    add("elec125", 68, 8, 0, null, { zone: "Scène + backstage" });
-    add("elec63", 30, 40, 0, null, { zone: "Restauration" });
-    add("elec32", 70, 40, 0, null, { zone: "Éclairage" });
-    add("groupe", 74, 14, 0);
-    add("cable", 59, 10, 0, { w: 14, rot: 0 });
-    // barrières file d'attente
-    for (let i = 0; i < 6; i++) add("heras", 30 + i * 2, 30, 0, { w: 2 });
-    for (let i = 0; i < 4; i++) add("nadar", 42 + i * 2.5, 26, 0);
-    // structures
-    add("chapiteau", 20, 45, 0, null, { nom: "Chapiteau scène 2" });
-    add("tente5", 78, 45, 0, { nom: "Chill out" });
-    add("tente3", 84, 45, 0, { nom: "Merch" });
-    // restauration
-    add("bar", 36, 46, 0, { nom: "Bar central" });
-    add("bar", 60, 46, 0, { nom: "Bar scène 2" });
-    add("foodtruck", 46, 52, 0);
-    add("foodtruck", 54, 52, 0);
-    // mobilier
-    for (let i = 0; i < 3; i++) add("tableR", 44 + i * 3, 44, 0);
-    add("tableRect", 66, 52, 0);
-    // éclairage
-    for (const [x, y] of [[15, 20], [35, 55], [65, 55], [85, 20], [50, 55]]) add("mat", x, y, 0, null, { zone: "Allées" });
-    add("projecteur", 46, 16, 45);
-    add("projecteur", 54, 16, -45);
-    // secours
-    add("poste", 12, 12, 0);
-    add("extincteur", 44, 20, 0);
-    add("extincteur", 56, 20, 0);
-    add("extincteur", 36, 44, 0);
-    add("issue", 50, 18, 0, { w: 3 });
-    add("issue", 12, 17, 90, { w: 3 });
-    add("rassemblement", 90, 12, 0, { capacite: 800 });
-    add("dae", 20, 8, 0);
-    add("sanitaire", 12, 30, 0);
-    add("sanitaire", 88, 40, 0);
-    // accès
-    add("entree", 50, 58, 0, { nom: "Entrée principale" });
-    add("entree", 10, 50, 90, { nom: "Entrée secondaire" });
-    add("portail", 90, 25, 90, { usage: "Véhicules secours" });
-    add("parking", 15, 58, 0, { places: 400 });
-    add("cloture", 50, 4, 0, { w: 90 });
-    add("nord", 92, 6, 0);
-    st.pushHistory();
-    st.emit("items"); st.emit("layers"); st.emit("selection");
-    FP.render.fit();
-    FP.main.msg("Plan de démonstration chargé");
-  };
+    const path = (type, pts, closed, props) => {
+      const d = FP.catalog.get(type);
+      const it = { id: S.uid(), type, pts, closed: !!(closed || d.closed), color: d.color, layer: d.layer, ref: d.noRef ? "" : S.nextRef(d.ref), props: Object.assign(JSON.parse(JSON.stringify(d.defaults)), props || {}) };
+      items.push(it); return it;
+    };
 
-  /* Plan type "Service Incendie" de la Grand'Place de Louvain-la-Neuve :
-     fond de plan OSM multi-résolution centré sur la Grand'Place + repères
-     (rues/escaliers), tentes, points élec, secours — prêt à imprimer en PDF
-     avec cartouche SDIS, légende, échelle graphique et date. */
-  FP.demoLLN = function () {
-    const st = FP.store;
-    st.newDoc();
-    st.meta = { name: "Grand'Place — Louvain-la-Neuve (plan type Service Incendie)", event: "Événement Grand'Place LLN", author: "Bureau technique", created: Date.now() };
-    const LAT = 50.6687, LON = 4.6117; // Grand'Place, Louvain-la-Neuve
-    const fond = st.addItem(FABPLAN_LIB_BY_TYPE["tiles"], 0, 0);
-    fond.props.srcId = "osm"; fond.props.lat = LAT; fond.props.lon = LON;
-    fond.props.zoom = 18; fond.props.opacity = 0.85;
-    fond.props.attribution = "© OpenStreetMap contributors";
-    st.selected.clear();
-    const add = (type, dx, dy, rot, patch, props) => {
-      const def = FABPLAN_LIB_BY_TYPE[type];
-      const it = st.addItem(def, dx, dy);
-      it.rot = rot || 0;
-      if (patch) Object.assign(it, patch);
-      if (props) Object.assign(it.props, props);
-      st.selected.clear();
-      return it;
-    };
-    // repères façon plan SDIS (rues / escaliers en étiquettes texte)
-    add("texte", 0, -40, 0, null, { texte: "GRAND'PLACE", taille: 3.2 });
-    add("texte", -32, -22, 0, null, { texte: "Rue Charlemagne", taille: 1.4 });
-    add("texte", 30, -16, 0, null, { texte: "Escalier Grand'Place", taille: 1.4 });
-    add("texte", -26, 20, 0, null, { texte: "Escalier Musée", taille: 1.4 });
-    add("texte", 28, 22, 0, null, { texte: "Escalier AGORA", taille: 1.4 });
-    // tentes / chapiteau (cercles verts du plan SDIS)
-    add("tente5", -8, 0, 0, { color: "#22c55e" }, { nom: "Tente animation" });
-    add("tente3", 7, -7, 0, { color: "#22c55e" }, { nom: "Tente info" });
-    add("chapiteau", 12, 9, 0, { color: "#16a34a" }, { nom: "Chapiteau principal" });
-    // points électriques (points rouges)
-    add("elec63", -15, -9, 0, null, { zone: "Tentes / chapiteau" });
-    add("elec32", 17, 3, 0, null, { zone: "Scène / son" });
-    // secours & sécurité
-    add("poste", -22, 13, 0);
-    add("extincteur", -6, 7, 0, null, { localisation: "Près chapiteau" });
-    add("extincteur", 13, -3, 0, null, { localisation: "Près scène" });
-    add("issue", 0, -28, 0, { w: 3 });
-    add("rassemblement", -36, 28, 0, { capacite: 1000 });
-    add("dae", -18, -14, 0);
-    add("nord", 36, -32, 0);
-    st.pushHistory();
-    st.emit("items"); st.emit("layers"); st.emit("selection");
-    FP.render.fit();
-    FP.main.msg("Plan type Grand'Place LLN chargé — fond OSM multi-résolution centré sur la Grand'Place ; PDF/Impression pour le cartouche SDIS + légende + échelle");
+    // zones
+    path("perimetre", [[-4, -4], [86, -4], [86, 66], [-4, 66]]);
+    path("zonePublic", [[-3, 23], [85, 23], [85, 65], [-3, 65]], true, { nom: "ZONE PUBLIC", densite: 2, effectif: 2000 });
+    path("zoneBack", [[20, 0], [62, 0], [62, 12], [20, 12]], true, { nom: "BACKSTAGE" });
+    path("zoneTech", [[66, 2], [82, 2], [82, 14], [66, 14]], true, { nom: "TECHNIQUE / STOCK" });
+    // scène
+    const sc = add("stage", 41, 16, { w: 14, h: 8, props: { nom: "SCÈNE 14×8" } });
+    add("wing", 32, 16, { w: 4, h: 8 }); add("wing", 50, 16, { w: 4, h: 8 });
+    add("screen", 26, 18, { rot: 90, w: 4 }); add("screen", 56, 18, { rot: 90, w: 4 });
+    add("foh", 41, 44, { props: { distance: 24 } });
+    // crash barrière front de scène
+    path("crash", [[34, 20], [33.5, 22.5], [48.5, 22.5], [48, 20]], false, { fonction: "Front de scène (fosse 2,5 m)" });
+    // bars et restauration
+    const b1 = add("bar", 10, 30, { rot: 90, props: { nom: "BAR 1" } });
+    add("bar", 72, 30, { rot: 90, props: { nom: "BAR 2" } });
+    add("foodtruck", 16, 57, { props: { nom: "FOODTRUCK 1" } });
+    add("foodtruck", 26, 57, { props: { nom: "FOODTRUCK 2" } });
+    add("tent5x5", 60, 55, { props: { nom: "MERCH" } });
+    add("tent3x3", 70, 55, { props: { nom: "INFO" } });
+    add("chairBlock", 41, 53, { w: 12, h: 4.5 });
+    // backstage
+    add("tent6x6", 26, 6, { props: { nom: "LOGES" } });
+    add("container", 54, 5, { props: { nom: "PRODUCTION" } });
+    // électricité
+    const ge = add("groupe", 74, 6, { props: { kva: 200 } });
+    add("elec125", 62, 18);
+    add("elec63", 12, 43); add("elec32", 70, 43);
+    path("cable", [[72, 6], [66, 6], [64, 10], [62, 18]], false, { section: 35, intensite: 125 });
+    path("cable", [[62, 18], [62, 24], [44, 24], [44, 44]], false, { section: 6, intensite: 32 });
+    add("mat", 4, 30); add("mat", 78, 30); add("mat", 41, 62);
+    // barrièrage de site avec ouvertures (entrée sud, sorties est/ouest)
+    path("heras", [[30, 66], [-4, 66], [-4, 40]], false, { fonction: "Clôture de site" });
+    path("heras", [[-4, 34], [-4, -4], [86, -4], [86, 34]], false, { fonction: "Clôture de site" });
+    path("heras", [[86, 40], [86, 66], [52, 66]], false, { fonction: "Clôture de site" });
+    path("nadar", [[34, 66], [34, 72]], false, { fonction: "Couloirs d'entrée" });
+    path("nadar", [[48, 66], [48, 72]], false, { fonction: "Couloirs d'entrée" });
+    add("entree", 41, 68.5, { w: 18, h: 3, props: { nom: "ENTRÉE PUBLIC", couloirs: 3, largeur: 18 } });
+    // sorties de secours
+    add("issue", -4, 37, { rot: 90, w: 5, h: 1.2, props: { largeur: 5 } });
+    add("issue", 86, 37, { rot: 270, w: 5, h: 1.2, props: { largeur: 5 } });
+    add("issue", 41, 66, { rot: 180, w: 4, h: 1.2, props: { largeur: 4 } });
+    add("baes", -3, 34.3); add("baes", 85, 34.3); add("baes", 38.5, 65);
+    // secours
+    add("secours", 6, 4, { props: { nom: "POSTE DE SECOURS" } });
+    add("dae", 10, 2);
+    add("rassemblement", 96, 37);
+    add("securite", 45, 62);
+    add("extincteur", 13, 25); add("extincteur", 69, 25); add("extincteur", 48, 12);
+    add("extincteur", 72, 10); add("extincteur", 21, 54); add("extincteur", 41, 40);
+    add("extincteur", 14, 46.5); add("extincteur", 68, 46.5); add("extincteur", 60, 21);
+    add("wc", 78, 60); add("wc", 79.5, 60); add("wc", 81, 60);
+    // voie pompiers (extérieure, longe la clôture est)
+    path("voiePompiers", [[92, 72], [92, -10], [60, -10]], false);
+    path("allee", [[41, 26], [41, 40]], false, { nom: "Allée centrale", largeur: 3 });
+    add("acces_secours", 86, 20, { rot: 90, w: 4, h: 2 });
+    path("evac", [[60, 37], [84, 37]], false);
+    // implantation
+    add("refpoint", -4, -4, { props: { description: "Angle nord-ouest de la place (borne)" } });
+    path("dim", [[34.5, 12], [47.5, 12]], false);
+    path("dim", [[41, 20], [41, 40]], false, { texte: "scène → FOH" });
+    // cartes indicatives
+    sc.card = { on: true, title: "SCÈNE — " + sc.ref, text: "Plateau 14 × 8 m, H 1,20 m\nCharge 500 kg/m²\nResp. : régisseur général", color: "#7c3aed", dx: 2, dy: -24 };
+    ge.card = { on: true, title: "GROUPE 200 kVA", text: "Bac de rétention + extincteur CO₂\nZone barriérée, accès technique", color: "#b45309", dx: 4, dy: 22 };
+    b1.card = { on: true, title: "BAR 1", text: "2 × 32A · frigo · point d'eau", color: "#db2777", dx: 0, dy: -12 };
+
+    S.doc.items = items;
+    S.sel = [];
+    S.commit();
+    FP.view.fit();
   };
-})();
+})(typeof window !== "undefined" ? window : globalThis);

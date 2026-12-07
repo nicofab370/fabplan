@@ -2,30 +2,22 @@ name: CI — tests FabPlan
 
 on:
   push:
-    branches: [main, "vibe/**"]
   pull_request:
 
 jobs:
   test:
-    name: Tests automatiques
+    name: Tests unitaires + navigateur
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-
-      - name: Vérification syntaxique (node --check)
-        run: |
-          for f in js/*.js tests/*.js; do
-            node --check "$f" || exit 1
-          done
-          echo "Syntaxe OK"
-
-      - name: Tests (unitaires + intégration DOM simulé)
-        run: |
-          for t in tests/*.test.js; do
-            echo "== $t =="
-            node "$t" || exit 1
-          done
+      - name: Syntaxe
+        run: for f in js/*.js tests/*.js; do node --check "$f" || exit 1; done
+      - name: Tests unitaires
+        run: node tests/unit.test.js
+      - name: Installer Playwright + Chromium
+        run: npm install && npx playwright install --with-deps chromium
+      - name: Tests de bout en bout (vrai navigateur)
+        run: node tests/e2e.test.js

@@ -1,0 +1,281 @@
+/* FabPlan — tests de bout en bout dans un vrai Chromium (Playwright).
+   node tests/e2e.test.js   (nécessite le paquet "playwright" et un Chromium installé)
+   Variable SHOTS=dossier pour enregistrer des captures. */
+"use strict";
+const path = require("node:path");
+const assert = require("node:assert");
+const { chromium } = require("playwright");
+
+const URL = "file://" + path.join(__dirname, "..", "index.html");
+const SHOTS = process.env.SHOTS;
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1500, height: 900 }, acceptDownloads: true });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("console", m => { if (m.type() === "error" && !/net::|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  page.on("dialog", d => d.accept(d.type() === "prompt" ? "50" : undefined));
+  let passed = 0, failed = 0;
+  const test = async (name, fn) => {
+    try { await fn(); passed++; console.log("  ✓ " + name); }
+    catch (e) { failed++; console.log("  ✗ " + name + "\n    " + (e && e.message)); }
+  };
+  const closeModal = () => page.evaluate(() => FP.ui.closeModal());
+  const shot = async n => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n + ".png") }); };
+  const ev = fn => page.evaluate(fn);
+  const svgBox = async () => page.locator("#svg").boundingBox();
+  const toScreen = async (x, y) => { const b = await svgBox(); const [sx, sy] = await page.evaluate(([x, y]) => FP.view.toScreen(x, y), [x, y]); return [b.x + sx, b.y + sy]; };
+
+  await page.goto(URL);
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await page.waitForTimeout(300);
+
+  console.log("FabPlan — tests navigateur");
+
+  await test("démarrage sans erreur, bibliothèque remplie", async () => {
+    const n = await page.locator(".lib-item").count();
+    assert.ok(n > 50, "bibliothèque : " + n);
+    assert.deepStrictEqual(errors, []);
+  });
+
+  // vue déterministe : 10 px/m, origine au coin haut-gauche + 100 px
+  const resetView = () => ev(() => { FP.view.s = 10; FP.view.x = 100; FP.view.y = 100; FP.view.draw(); });
+
+  await test("glisser-déposer d'une scène depuis la bibliothèque (HTML5)", async () => {
+    await resetView();
+    const [tx, ty] = await toScreen(30, 20);
+    const b = await svgBox();
+    await page.dragAndDrop('.lib-item[data-type="stage"]', "#svg", { targetPosition: { x: tx - b.x, y: ty - b.y } });
+    const it = await ev(() => FP.store.doc.items[0]);
+    assert.strictEqual(it.type, "stage");
+    assert.ok(Math.abs(it.x - 30) < 0.6 && Math.abs(it.y - 20) < 0.6, `position ${it.x},${it.y}`);
+  });
+
+  await test("clic sur un élément de la bibliothèque = placé au centre", async () => {
+    await page.click('.lib-item[data-type="extincteur"]');
+    const n = await ev(() => FP.store.doc.items.length);
+    assert.strictEqual(n, 2);
+  });
+
+  await test("sélection + déplacement à la souris (aimantation 0,5 m)", async () => {
+    const [sx, sy] = await toScreen(30, 20);
+    await page.mouse.move(sx, sy); await page.mouse.down();
+    await page.mouse.move(sx + 50, sy + 33, { steps: 5 }); await page.mouse.up();
+    const it = await ev(() => FP.store.doc.items[0]);
+    assert.ok(Math.abs(it.x - 35) < 0.01 && Math.abs(it.y - 23.5) < 0.01, `→ ${it.x},${it.y}`);
+    assert.deepStrictEqual(await ev(() => FP.store.sel.length), 1);
+  });
+
+  await test("redimensionnement par poignée de coin (coin opposé fixe)", async () => {
+    const it0 = await ev(() => FP.store.doc.items[0]);
+    // coin bas-droit = index 2
+    const [cx, cy] = await toScreen(it0.x + it0.w / 2, it0.y + it0.h / 2);
+    await page.mouse.move(cx, cy); await page.mouse.down();
+    await page.mouse.move(cx + 40, cy + 20, { steps: 4 }); await page.mouse.up();
+    const it = await ev(() => FP.store.doc.items[0]);
+    assert.ok(Math.abs(it.w - (it0.w + 4)) < 0.11 && Math.abs(it.h - (it0.h + 2)) < 0.11, `w=${it.w} h=${it.h}`);
+    assert.ok(Math.abs((it.x - it.w / 2) - (it0.x - it0.w / 2)) < 0.11, "coin opposé déplacé");
+  });
+
+  await test("rotation via la poignée (Maj = 15°)", async () => {
+    const it = await ev(() => FP.store.doc.items[0]);
+    await page.waitForTimeout(100);
+    const h = page.locator('.hdl[data-h="rotate"]');
+    await h.waitFor();
+    const bb = await h.boundingBox();
+    const [cx, cy] = await toScreen(it.x, it.y);
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.down();
+    await page.keyboard.down("Shift");
+    await page.mouse.move(cx + 200, cy + 5, { steps: 5 }); await page.mouse.up();
+    await page.keyboard.up("Shift");
+    const r = await ev(() => FP.store.doc.items[0].rot);
+    assert.strictEqual(r, 90);
+  });
+
+  await test("tracé Heras auto : clics + double-clic, panneaux et plots comptés", async () => {
+    await page.click('.lib-item[data-type="heras"]');
+    for (const [x, y] of [[0, 40], [35, 40], [35, 60]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
+    const [sx, sy] = await toScreen(35, 60);
+    await page.mouse.dblclick(sx, sy);
+    const it = await ev(() => FP.store.doc.items.find(i => i.type === "heras"));
+    assert.ok(it, "pas de tracé");
+    assert.strictEqual(it.pts.length, 3);
+    const q = await ev(() => FP.catalog.quantities(FP.store.doc.items.find(i => i.type === "heras")));
+    assert.strictEqual(q.units, 10 + 6); // 35/3.5=10, 20/3.5 -> 6
+    assert.strictEqual(q.feet, 17);
+    assert.strictEqual(await ev(() => FP.tools.tool), "select");
+  });
+
+  await test("zone public fermée en cliquant le 1er point : surface + effectif", async () => {
+    await page.click('.lib-item[data-type="zonePublic"]');
+    for (const [x, y] of [[45, 0], [75, 0], [75, 30], [45, 30], [45, 0]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
+    const z = await ev(() => FP.store.doc.items.find(i => i.type === "zonePublic"));
+    assert.ok(z && z.closed && z.pts.length === 4, "zone mal fermée");
+    const q = await ev(() => FP.catalog.quantities(FP.store.doc.items.find(i => i.type === "zonePublic")));
+    assert.ok(q.area > 850 && q.area <= 900.01, "surface " + q.area); // accroche possible aux objets voisins
+    assert.strictEqual(q.capacity, Math.floor(q.area * 2));
+  });
+
+  await test("édition d'un sommet de tracé à la souris", async () => {
+    const z = await ev(() => FP.store.doc.items.find(i => i.type === "zonePublic"));
+    await ev(() => FP.store.select([FP.store.doc.items.find(i => i.type === "zonePublic").id]));
+    await ev(() => FP.view.draw());
+    const [sx, sy] = await toScreen(z.pts[1][0], z.pts[1][1]);
+    await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(sx - 100, sy, { steps: 4 }); await page.mouse.up();
+    const p = await ev(() => FP.store.doc.items.find(i => i.type === "zonePublic").pts[1]);
+    assert.ok(Math.abs(p[0] - 65) < 0.01, "sommet : " + p);
+  });
+
+  await test("cotation persistante qui s'accroche au coin d'un objet", async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("m");
+    const corner = await ev(() => FP.G.outline(FP.store.doc.items[0]).pts[0]);
+    const [ax, ay] = await toScreen(corner[0] + 0.3, corner[1] + 0.2); // à 3 px du coin
+    await page.mouse.click(ax, ay);
+    const [bx, by] = await toScreen(corner[0] + 20, corner[1]);
+    await page.mouse.click(bx, by);
+    const d = await ev(() => FP.store.doc.items.find(i => i.type === "dim"));
+    assert.ok(d, "pas de cote");
+    assert.ok(Math.abs(d.pts[0][0] - corner[0]) < 1e-6 && Math.abs(d.pts[0][1] - corner[1]) < 1e-6, "pas accrochée au coin");
+    await page.keyboard.press("Escape");
+  });
+
+  await test("barrièrage automatique autour de la scène + crash barrière en front de scène", async () => {
+    await ev(() => { const s = FP.store.doc.items.find(i => i.type === "stage"); FP.store.select([s.id]); FP.ui.tab("props"); });
+    await page.click('[data-act="front"]');
+    const c = await ev(() => FP.store.doc.items.find(i => i.type === "crash"));
+    assert.ok(c && c.pts.length === 4, "crash absent");
+    await ev(() => { const s = FP.store.doc.items.find(i => i.type === "stage"); FP.store.select([s.id]); });
+    await page.selectOption("#sur-type", "nadar");
+    await page.click('[data-act="surround"]');
+    const n = await ev(() => FP.store.doc.items.find(i => i.type === "nadar"));
+    assert.ok(n && n.closed && n.pts.length >= 4, "barrièrage auto absent");
+  });
+
+  await test("carte indicative : activation, texte, déplacement", async () => {
+    await ev(() => { const s = FP.store.doc.items.find(i => i.type === "stage"); FP.store.select([s.id]); FP.ui.tab("props"); });
+    await page.check('[data-card="on"]');
+    await page.fill('[data-card="text"]', "Régisseur : 0470 00 00 00\nOuverture 18h");
+    await page.locator('[data-card="text"]').blur();
+    await ev(() => FP.view.draw());
+    const card = page.locator("#g-cards .card").first();
+    assert.ok(await card.count(), "carte non dessinée");
+    const it0 = await ev(() => FP.store.doc.items.find(i => i.type === "stage").card);
+    const bb = await card.locator("rect").first().boundingBox();
+    await page.mouse.move(bb.x + bb.width / 2, bb.y + 5); await page.mouse.down(); await page.mouse.move(bb.x + bb.width / 2 + 60, bb.y + 45, { steps: 4 }); await page.mouse.up();
+    const it1 = await ev(() => FP.store.doc.items.find(i => i.type === "stage").card);
+    assert.ok(Math.abs(it1.dx - it0.dx - 6) < 0.01 && Math.abs(it1.dy - it0.dy - 4) < 0.01, `carte ${it0.dx},${it0.dy} → ${it1.dx},${it1.dy}`);
+  });
+
+  await test("distance bord à bord entre 2 objets sélectionnés", async () => {
+    await ev(() => { FP.store.doc.items = FP.store.doc.items.filter(i => i.type !== "nadar"); });
+    await ev(() => { FP.store.add("tent3x3", 0, 0); FP.store.add("tent3x3", 10, 0); const t = FP.store.doc.items.filter(i => i.type === "tent3x3"); FP.store.select(t.map(i => i.id)); FP.ui.tab("props"); });
+    const txt = await page.locator(".distbox").innerText();
+    assert.ok(/bord à bord\s*7 m/.test(txt) && /centre à centre\s*10 m/.test(txt), txt);
+  });
+
+  await test("annuler / rétablir", async () => {
+    const n = await ev(() => FP.store.doc.items.length);
+    await page.keyboard.press("Control+z");
+    assert.strictEqual(await ev(() => FP.store.doc.items.length), n - 1);
+    await page.keyboard.press("Control+y");
+    assert.strictEqual(await ev(() => FP.store.doc.items.length), n);
+  });
+
+  await test("exemple : rapport, contrôle sécurité, implantation CSV", async () => {
+    await closeModal();
+    await page.click('[data-cmd="demo"]');
+    await page.waitForTimeout(200);
+    await shot("demo");
+    await page.click('[data-cmd="report"]');
+    await page.waitForSelector(".chk-row");
+    await shot("report");
+    const res = await ev(() => FP.report.checks());
+    assert.ok(res.length > 3, "pas de contrôles");
+    const errs = res.filter(r => r.lvl === "err").map(r => r.title);
+    assert.deepStrictEqual(errs, [], "l'exemple devrait être conforme : " + errs.join(" | "));
+    const csv = await ev(() => FP.report.csv());
+    assert.ok(csv.split("\n").length > 50 && csv.includes("SC-01"), "CSV implantation");
+    await page.click("[data-close]");
+  });
+
+  await test("le contrôle détecte une sortie bloquée et une voie pompiers obstruée", async () => {
+    const r = await ev(() => {
+      const S = FP.store;
+      const ex = S.doc.items.find(i => i.type === "issue");
+      S.addPath("heras", [[ex.x - 5, ex.y], [ex.x + 5, ex.y]]);
+      const vp = S.doc.items.find(i => i.type === "voiePompiers");
+      S.add("container", vp.pts[0][0], vp.pts[0][1] - 20);
+      return FP.report.checks().filter(c => c.lvl === "err").map(c => c.title).join(" | ");
+    });
+    await closeModal();
+    await page.click('[data-cmd="demo"]');
+    assert.ok(/bloquée/.test(r) && /obstruée/.test(r), r);
+  });
+
+  await test("feuille PDF : échelle normalisée, cartouche, légende", async () => {
+    await closeModal();
+    await page.click('[data-cmd="print"]');
+    await page.selectOption("#pr-fmt", "A3");
+    await page.click("#pr-go");
+    await page.waitForSelector(".sheet-page > svg", { timeout: 15000 });
+    const txt = await page.locator(".sheet-page > svg").innerHTML();
+    assert.ok(/ÉCHELLE 1:(200|250|500)/.test(txt), "échelle absente");
+    assert.ok(txt.includes("LÉGENDE") && txt.includes("VISA SERVICE PRÉVENTION"), "cartouche incomplet");
+    await shot("sheet");
+    await page.click("#sh-close");
+    await page.waitForTimeout(100);
+  });
+
+  await test("export PNG", async () => {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click('[data-cmd="png"]')]);
+    assert.ok(/\.png$/.test(dl.suggestedFilename()));
+  });
+
+  await test("enregistrer puis rouvrir le projet", async () => {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click('[data-cmd="save"]')]);
+    const p = await dl.path();
+    const n = await ev(() => FP.store.doc.items.length);
+    await ev(() => FP.store.reset());
+    await page.setInputFiles("#file-open", p);
+    await page.waitForTimeout(300);
+    assert.strictEqual(await ev(() => FP.store.doc.items.length), n);
+  });
+
+  await test("sauvegarde automatique restaurée au rechargement", async () => {
+    const n = await ev(() => FP.store.doc.items.length);
+    await page.reload();
+    await page.waitForTimeout(300);
+    assert.strictEqual(await ev(() => FP.store.doc.items.length), n);
+  });
+
+  await test("import d'une image de fond + calibrage 2 points", async () => {
+    const os = require("node:os");
+    const f = path.join(os.tmpdir(), "fond-test.png");
+    await page.screenshot({ path: f, clip: { x: 0, y: 0, width: 400, height: 200 } });
+    await ev(() => FP.store.reset());
+    await page.setInputFiles("#file-bg", f);
+    await page.waitForFunction(() => FP.store.doc.backgrounds.length === 1);
+    await page.waitForTimeout(200);
+    const bg = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.strictEqual(Math.round(bg.w), 100);
+    // le dialogue « calibrer maintenant » a été accepté : 2 clics à 50 m l'un de l'autre, distance réelle 50 -> inchangé ; on teste 25 m
+    await ev(() => { FP.tools.startCalib(FP.store.doc.backgrounds[0].id); FP.view.s = 5; FP.view.x = 400; FP.view.y = 300; FP.view.draw(); });
+    page.removeAllListeners("dialog");
+    page.on("dialog", d => d.accept("25"));
+    const [ax, ay] = await toScreen(bg.x - 25, bg.y); const [bx, by] = await toScreen(bg.x + 25, bg.y);
+    await page.mouse.click(ax, ay); await page.mouse.click(bx, by);
+    const bg2 = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(bg2.w - 50) < 0.01, "largeur après calibrage " + bg2.w);
+  });
+
+  await test("aucune erreur JavaScript pendant toute la session", async () => {
+    assert.deepStrictEqual(errors, []);
+  });
+
+  await browser.close();
+  console.log(`\n${passed} OK, ${failed} échec(s)`);
+  process.exitCode = failed ? 1 : 0;
+})();
