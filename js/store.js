@@ -1,157 +1,144 @@
-/* FabPlan — État du document, historique (undo/redo), compteurs de refs, persistance. */
+/* FabPlan — document, sélection, historique, sauvegarde auto. */
 "use strict";
-(function () {
-  const FP = (window.FABPLAN = window.FABPLAN || {});
+(function (root) {
+  const FP = (root.FP = root.FP || {});
+  const C = () => FP.catalog;
 
-  FP.store = {
-    items: [],            // objets du plan
-    layers: FABPLAN_LAYERS.map(l => ({ ...l, visible: true })),
-    counters: {},         // refPrefix -> dernier numéro
-    selected: new Set(),  // ids sélectionnés
-    view: { x: 0, y: 0, scale: 6 },  // origine (m) + px/m
-    settings: { grid: true, snap: true, labels: true, labelScale: 1, snapStep: 0.5, minor: 1, major: 10 },
-    meta: { name: "Plan sans titre", event: "", author: "", created: Date.now() },
-    listeners: {},
-    history: [],
-    future: [],
+  const blankDoc = () => ({
+    app: "fabplan", version: 2,
+    meta: { event: "", title: "Plan d'implantation", author: "", client: "", date: new Date().toISOString().slice(0, 10), indice: "A", notes: "" },
+    symbolScale: 2,         // agrandissement visuel des symboles sécurité (lisibilité)
+    north: 0,               // angle du nord (degrés, sens horaire, 0 = haut du plan)
+    geo: null,              // { lat, lon } : coordonnées du point (0,0) du plan
+    backgrounds: [],        // fonds : { id, kind: 'tiles'|'image', ... }
+    items: [],
+    layers: {},             // id -> { hidden, locked }
+    counters: {},
+  });
 
-    on(evt, fn) { (this.listeners[evt] = this.listeners[evt] || []).push(fn); },
-    emit(evt, data) { (this.listeners[evt] || []).forEach(fn => fn(data)); },
+  const S = (FP.store = {
+    doc: blankDoc(),
+    sel: [],
+    undoStack: [], redoStack: [],
+    subs: [],
+    on(fn) { this.subs.push(fn); },
+    emit(what) { this.subs.forEach(f => f(what || "all")); },
 
-    uid() {
-      return "o" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    },
+    uid() { return Math.random().toString(36).slice(2, 10); },
+    item(id) { return this.doc.items.find(i => i.id === id); },
+    selected() { return this.sel.map(id => this.item(id)).filter(Boolean); },
 
     nextRef(prefix) {
       if (!prefix) return "";
-      const n = (this.counters[prefix] || 0) + 1;
-      this.counters[prefix] = n;
+      const n = (this.doc.counters[prefix] || 0) + 1;
+      this.doc.counters[prefix] = n;
       return prefix + "-" + String(n).padStart(2, "0");
     },
 
-    addItem(def, x, y) {
-      const it = {
-        id: this.uid(),
-        type: def.type,
-        x, y,
-        rot: 0,
-        w: def.w, h: def.h,
-        color: def.color,
-        layer: def.layer,
-        ref: def.noRef ? "" : this.nextRef(def.refPrefix),
-        props: JSON.parse(JSON.stringify(def.defaults || {})),
-      };
-      this.items.push(it);
-      this.pushHistory();
-      this.emit("items");
-      this.select([it.id]);
+    /* ---------- historique ---------- */
+    snapshot() { return JSON.stringify({ symbolScale: this.doc.symbolScale, cardSize: this.doc.cardSize, items: this.doc.items, backgrounds: this.doc.backgrounds, counters: this.doc.counters, meta: this.doc.meta, north: this.doc.north, geo: this.doc.geo, layers: this.doc.layers }); },
+    commit() {
+      const s = this.snapshot();
+      if (this.undoStack[this.undoStack.length - 1] === s) return;
+      this.undoStack.push(s);
+      if (this.undoStack.length > 150) this.undoStack.shift();
+      this.redoStack = [];
+      this.autosave();
+      this.emit("doc");
+    },
+    restore(s) {
+      Object.assign(this.doc, JSON.parse(s));
+      this.sel = this.sel.filter(id => this.item(id));
+      this.autosave();
+      this.emit("doc");
+    },
+    undo() {
+      if (this.undoStack.length < 2) return;
+      this.redoStack.push(this.undoStack.pop());
+      this.restore(this.undoStack[this.undoStack.length - 1]);
+    },
+    redo() {
+      if (!this.redoStack.length) return;
+      const s = this.redoStack.pop();
+      this.undoStack.push(s);
+      this.restore(s);
+    },
+
+    /* ---------- objets ---------- */
+    add(type, x, y, extra) {
+      const d = C().get(type);
+      if (!d) return null;
+      const it = Object.assign({
+        id: this.uid(), type, x, y, rot: 0, w: d.w, h: d.h, color: d.color, layer: d.layer,
+        ref: d.noRef ? "" : this.nextRef(d.ref),
+        props: JSON.parse(JSON.stringify(d.defaults || {})),
+      }, extra || {});
+      if (d.path) { it.closed = !!(d.closed || (extra && extra.closed)); delete it.x; delete it.y; delete it.w; delete it.h; delete it.rot; }
+      this.doc.items.push(it);
+      this.sel = [it.id];
+      this.commit();
       return it;
     },
-
-    removeItems(ids) {
+    addPath(type, pts, closed, props) {
+      const d = C().get(type);
+      if (!d || pts.length < (d.minPts || 2)) return null;
+      return this.add(type, 0, 0, { pts: pts.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]), closed: !!(d.closed || closed), props: Object.assign(JSON.parse(JSON.stringify(d.defaults || {})), props || {}) });
+    },
+    remove(ids) {
       const set = new Set(ids);
-      this.items = this.items.filter(i => !set.has(i.id));
-      ids.forEach(id => this.selected.delete(id));
-      this.pushHistory();
-      this.emit("items");
+      this.doc.items = this.doc.items.filter(i => !set.has(i.id));
+      this.sel = this.sel.filter(id => !set.has(id));
+      this.commit();
     },
-
     duplicate(ids) {
-      const copies = [];
-      this.items.forEach(it => {
-        if (ids.includes(it.id)) {
-          const def = FABPLAN_LIB_BY_TYPE[it.type];
-          const c = JSON.parse(JSON.stringify(it));
-          c.id = this.uid();
-          c.x += 2; c.y += 2;
-          c.ref = def.noRef ? "" : this.nextRef(def.refPrefix);
-          this.items.push(c);
-          copies.push(c.id);
-        }
+      const copies = ids.map(id => this.item(id)).filter(Boolean).map(it => {
+        const c = JSON.parse(JSON.stringify(it));
+        c.id = this.uid();
+        const d = C().get(it.type);
+        c.ref = d && !d.noRef ? this.nextRef(d.ref) : "";
+        if (c.pts) c.pts = c.pts.map(p => [p[0] + 2, p[1] + 2]); else { c.x += 2; c.y += 2; }
+        return c;
       });
-      this.pushHistory();
-      this.emit("items");
-      this.select(copies);
+      this.doc.items.push(...copies);
+      this.sel = copies.map(c => c.id);
+      this.commit();
+    },
+    translate(it, dx, dy) {
+      if (it.pts) it.pts = it.pts.map(p => [p[0] + dx, p[1] + dy]);
+      else { it.x += dx; it.y += dy; }
+    },
+    toFront(ids, front) {
+      const set = new Set(ids);
+      const a = this.doc.items.filter(i => set.has(i.id)), b = this.doc.items.filter(i => !set.has(i.id));
+      this.doc.items = front ? b.concat(a) : a.concat(b);
+      this.commit();
     },
 
-    updateItem(id, patch) {
-      const it = this.items.find(i => i.id === id);
-      if (!it) return;
-      Object.assign(it, patch);
-      this.emit("items", { soft: true });
-    },
+    layerState(id) { return this.doc.layers[id] || (this.doc.layers[id] = { hidden: false, locked: false }); },
+    visible(it) { return !this.layerState(it.layer).hidden; },
+    locked(it) { return !!this.layerState(it.layer).locked || !!it.locked; },
+    select(ids) { this.sel = ids.filter(id => this.item(id)); this.emit("sel"); },
 
-    setProp(id, key, value) {
-      const it = this.items.find(i => i.id === id);
-      if (!it) return;
-      it.props[key] = value;
-      this.emit("items", { soft: true });
-    },
-
-    select(ids) {
-      this.selected = new Set(ids);
-      this.emit("selection");
-    },
-
-    toggleLayer(id) {
-      const l = this.layers.find(l => l.id === id);
-      if (l) { l.visible = !l.visible; this.emit("layers"); this.emit("items"); }
-    },
-
-    pushHistory() {
-      this.history.push(JSON.stringify({ items: this.items, counters: this.counters, meta: this.meta }));
-      if (this.history.length > 100) this.history.shift();
-      this.future = [];
-      this.emit("history");
-    },
-
-    undo() {
-      if (!this.history.length) return;
-      this.future.push(this.history.pop());
-      const s = JSON.parse(this.history[this.history.length - 1] || JSON.stringify({ items: [], counters: {}, meta: this.meta }));
-      if (this.history.length) {
-        this.items = s.items; this.counters = s.counters; this.meta = s.meta;
-      }
-      this.selected.clear();
-      this.emit("items"); this.emit("selection"); this.emit("history");
-    },
-
-    redo() {
-      if (!this.future.length) return;
-      this.history.push(this.future.pop());
-      const s = JSON.parse(this.history[this.history.length - 1]);
-      this.items = s.items; this.counters = s.counters; this.meta = s.meta;
-      this.selected.clear();
-      this.emit("items"); this.emit("selection"); this.emit("history");
-    },
-
-    serialize() {
-      return JSON.stringify({
-        app: "fabplan", version: 1,
-        meta: this.meta, counters: this.counters,
-        layers: this.layers, settings: this.settings,
-        items: this.items,
-      }, null, 2);
-    },
-
+    /* ---------- persistance ---------- */
+    serialize() { return JSON.stringify(this.doc, null, 1); },
     load(json) {
       const d = typeof json === "string" ? JSON.parse(json) : json;
-      this.items = d.items || [];
-      this.counters = d.counters || {};
-      this.meta = d.meta || this.meta;
-      if (d.settings) this.settings = Object.assign(this.settings, d.settings);
-      if (d.layers) this.layers = d.layers;
-      this.history = []; this.future = [];
-      this.selected.clear();
-      this.pushHistory();
-      this.emit("items"); this.emit("selection"); this.emit("layers"); this.emit("settings");
+      if (!d || !Array.isArray(d.items)) throw new Error("Fichier FabPlan invalide");
+      this.doc = Object.assign(blankDoc(), d);
+      this.sel = []; this.undoStack = []; this.redoStack = [];
+      this.commit();
     },
-
-    newDoc() {
-      this.items = []; this.counters = {}; this.selected.clear();
-      this.meta = { name: "Plan sans titre", event: "", author: "", created: Date.now() };
-      this.pushHistory();
-      this.emit("items"); this.emit("selection");
+    reset() { this.doc = blankDoc(); this.sel = []; this.undoStack = []; this.redoStack = []; this.commit(); },
+    autosave() {
+      try { root.localStorage && root.localStorage.setItem("fabplan.autosave", this.snapshotFull()); } catch (e) { /* stockage indisponible ou plein */ }
     },
-  };
-})();
+    snapshotFull() { return JSON.stringify(this.doc); },
+    restoreAutosave() {
+      try {
+        const s = root.localStorage && root.localStorage.getItem("fabplan.autosave");
+        if (s) { this.load(s); return true; }
+      } catch (e) { /* ignore */ }
+      return false;
+    },
+  });
+})(typeof window !== "undefined" ? window : globalThis);

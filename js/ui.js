@@ -1,0 +1,249 @@
+/* FabPlan — interface : bibliothèque, propriétés, calques, projet, fenêtres. */
+"use strict";
+(function (root) {
+  const FP = (root.FP = root.FP || {});
+  const G = FP.G, S = FP.store, esc = FP.esc, C = () => FP.catalog;
+  const $ = id => document.getElementById(id);
+
+  const U = (FP.ui = {
+    init() {
+      this.renderLibrary();
+      $("lib-search").addEventListener("input", () => this.renderLibrary($("lib-search").value));
+      document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => this.tab(b.dataset.tab));
+      document.querySelector("#modal [data-close]").onclick = () => this.closeModal();
+      $("modal").addEventListener("pointerdown", e => { if (e.target.id === "modal") this.closeModal(); });
+      S.on(what => { if (what !== "soft") this.refresh(); });
+      this.refresh();
+    },
+
+    /* ---------- messages / fenêtres ---------- */
+    msg(t) { const el = $("st-msg"); el.textContent = t; clearTimeout(this._mt); this._mt = setTimeout(() => { el.textContent = ""; }, 6000); },
+    modal(html, cls) { $("modal-body").innerHTML = html; $("modal").className = cls || ""; },
+    closeModal() { $("modal").className = "hidden"; $("modal-body").innerHTML = ""; },
+    tab(k) {
+      document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === k));
+      ["props", "layers", "doc"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== k));
+      this.refresh();
+    },
+    focusProp(key) { this.tab("props"); setTimeout(() => { const el = document.querySelector(`#tab-props [data-p="${key}"]`); if (el) { el.focus(); el.select && el.select(); } }, 30); },
+
+    /* ---------- bibliothèque ---------- */
+    renderLibrary(filter) {
+      const f = (filter || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const cats = {};
+      C().list.filter(d => !d.hidden).filter(d => !f || (d.name + " " + d.cat).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(f))
+        .forEach(d => (cats[d.cat] = cats[d.cat] || []).push(d));
+      this.closedCats = this.closedCats || {};
+      $("library").innerHTML = Object.entries(cats).map(([cat, ds]) => `
+        <div class="lib-cat ${this.closedCats[cat] && !f ? "closed" : ""}"><div class="lib-head" data-cat="${esc(cat)}">${esc(cat)} <span>${ds.length}</span></div>
+        <div class="lib-items">${ds.map(d => `<div class="lib-item${d.path ? " path" : ""}" draggable="${!d.path}" data-type="${d.type}" title="${esc(d.name)}${d.path ? " — cliquez puis dessinez le tracé sur le plan" : ` — ${G.fmt(d.w)} × ${G.fmt(d.h)} m — glissez sur le plan ou cliquez`}">${C().icon(d)}<span>${esc(d.name)}</span></div>`).join("")}</div></div>`).join("") || '<p class="muted">Aucun élément.</p>';
+      $("library").querySelectorAll(".lib-head").forEach(h => h.onclick = () => { this.closedCats[h.dataset.cat] = !this.closedCats[h.dataset.cat]; h.parentNode.classList.toggle("closed"); });
+      $("library").querySelectorAll(".lib-item").forEach(n => {
+        n.addEventListener("dragstart", e => { e.dataTransfer.setData("text/fabplan-type", n.dataset.type); e.dataTransfer.effectAllowed = "copy"; });
+        n.addEventListener("click", () => FP.tools.placeAt(n.dataset.type));
+      });
+    },
+
+    /* ---------- panneaux de droite ---------- */
+    refresh() {
+      if (!$("tab-props").classList.contains("hidden")) this.renderProps();
+      if (!$("tab-layers").classList.contains("hidden")) this.renderLayers();
+      if (!$("tab-doc").classList.contains("hidden")) this.renderDoc();
+      $("opt-snap").checked = FP.view.opts.snap;
+    },
+    refreshSoft() {
+      // pendant un glisser : met à jour les champs sans reconstruire le panneau
+      const its = S.selected();
+      if (its.length !== 1) return;
+      const it = its[0];
+      const box = $("tab-props");
+      ["x", "y", "w", "h", "rot"].forEach(k => { const el = box.querySelector(`[data-f="${k}"]`); if (el && it[k] != null && document.activeElement !== el) el.value = G.round(it[k], 2); });
+      const sm = box.querySelector(".summary"); if (sm) sm.textContent = C().summary(it);
+    },
+
+    field(label, html, full) { return `<label>${label}</label><div${full ? ' class="full"' : ""}>${html}</div>`; },
+    input(p, val) {
+      const v = val == null ? "" : val;
+      if (p.type === "checkbox") return `<input type="checkbox" data-p="${p.key}" ${v ? "checked" : ""}>`;
+      if (p.type === "select") return `<select data-p="${p.key}">${p.options.map(o => `<option ${String(o) === String(v) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
+      if (p.type === "textarea") return `<textarea data-p="${p.key}" rows="3">${esc(v)}</textarea>`;
+      return `<input type="${p.type === "number" ? "number" : "text"}" ${p.step ? `step="${p.step}"` : 'step="any"'} data-p="${p.key}" value="${esc(v)}">`;
+    },
+
+    renderProps() {
+      const box = $("tab-props");
+      const its = S.selected();
+      if (!its.length) {
+        box.innerHTML = `<div class="empty">
+          <p><b>Rien de sélectionné.</b></p>
+          <ol class="steps">
+            <li><b>🗺 Fond de plan</b> : cherchez l'adresse (carte / ortho à l'échelle) ou importez le PDF du lieu.</li>
+            <li><b>Glissez</b> les éléments de la bibliothèque sur le plan (ou cliquez-les).</li>
+            <li><b>Tracés auto</b> : cliquez « Heras », « Nadar », « Crash »… puis les points sur le plan : les panneaux et plots sont comptés automatiquement.</li>
+            <li><b>Zones</b> : tracez la zone public → effectif calculé et sorties vérifiées.</li>
+            <li><b>📏 Mesurer</b> : les cotes s'accrochent aux objets et restent sur le plan.</li>
+            <li><b>📋 Rapport</b> : contrôle sécurité, quantitatif, liste d'implantation (X/Y + GPS).</li>
+          </ol>
+          <p class="muted">Raccourcis : V sélection · H main · M mesurer · T texte · R rotation 90° · F tout voir · Ctrl+D dupliquer · Alt+glisser = copier · flèches = déplacer (Maj = 1 m) · molette = zoom · Espace+glisser = déplacer la vue.</p></div>`;
+        return;
+      }
+      if (its.length > 1) { this.renderMulti(box, its); return; }
+      const it = its[0], d = C().get(it.type);
+      const locked = S.locked(it);
+      let h = `<div class="ph">${C().icon(d, 40)}<div><b>${esc(d.name)}</b><div class="summary">${esc(C().summary(it))}</div></div></div><div class="form">`;
+      if (!d.noRef) h += this.field("Référence", `<input data-f="ref" value="${esc(it.ref)}">`);
+      if (!it.pts) {
+        h += this.field("Position X / Y (m)", `<span class="pair"><input type="number" step="0.1" data-f="x" value="${G.round(it.x, 2)}"><input type="number" step="0.1" data-f="y" value="${G.round(it.y, 2)}"></span>`);
+        h += this.field("Largeur × prof. (m)", `<span class="pair"><input type="number" step="0.1" min="0.05" data-f="w" value="${G.round(it.w, 3)}"><input type="number" step="0.1" min="0.05" data-f="h" value="${G.round(it.h, 3)}"></span>`);
+        h += this.field("Rotation (°)", `<span class="pair"><input type="number" step="1" data-f="rot" value="${G.round(it.rot || 0, 1)}"><button data-act="rot90" title="Tourner de 90° (R)">⟳ 90°</button></span>`);
+      } else {
+        const q = C().quantities(it);
+        h += this.field("Sommets", `${it.pts.length} — <span class="muted">glissez les carrés sur le plan · ronds = ajouter un point</span>`);
+        if (d.kind === "barrier" || d.kind === "band") h += this.field("Tracé fermé", `<input type="checkbox" data-f="closed" ${it.closed ? "checked" : ""}>`);
+        h += this.field("Longueur", `<b>${G.fmt(q.length)} m</b>`);
+        if (d.kind === "barrier") h += this.field("Matériel", `<b>${q.units} ${d.unit}</b>${q.feet ? ` + ${q.feet} plots` : ""}${q.clamps ? ` + ${q.clamps} colliers` : ""}`);
+        if (q.area != null) h += this.field("Surface", `<b>${G.fmt(q.area, 1)} m²</b>`);
+        if (d.kind === "zone") h += this.field("Effectif", `<b>${q.capacity} pers.</b>`);
+      }
+      h += this.field("Calque", `<select data-f="layer">${C().LAYERS.map(l => `<option value="${l.id}" ${l.id === it.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`);
+      h += this.field("Couleur", `<input type="color" data-f="color" value="${it.color}">`);
+      d.props.forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key])); });
+      h += this.field("Verrouillé", `<input type="checkbox" data-f="locked" ${it.locked ? "checked" : ""}>`);
+      h += `</div>`;
+      // carte indicative
+      const c = it.card || {};
+      h += `<div class="sect"><label class="chk big"><input type="checkbox" data-card="on" ${c.on ? "checked" : ""}> 🗂 Carte indicative sur le plan</label>
+        ${c.on ? `<div class="form">${this.field("Titre", `<input data-card="title" value="${esc(c.title)}">`)}${this.field("Texte", `<textarea data-card="text" rows="4" placeholder="Une info par ligne : responsable, horaires, n° de tel, consignes…">${esc(c.text)}</textarea>`)}${this.field("Couleur", `<input type="color" data-card="color" value="${c.color || "#0f172a"}">`)}${this.field("Taille texte (m)", `<input type="number" step="0.1" data-card="size" value="${c.size || ""}" placeholder="auto">`)}
+          <label></label><div><button data-act="cardfill">Remplir avec les infos de l'élément</button></div></div><p class="muted">Glissez la carte sur le plan pour la placer.</p>` : ""}</div>`;
+      // actions
+      h += `<div class="sect actions">`;
+      if (it.type === "stage") h += `<div class="row"><button data-act="front">🚧 Crash barrière en front de scène</button> fosse <input type="number" id="fosse" value="1.5" step="0.1" style="width:56px"> m</div>`;
+      h += this.surroundHtml();
+      h += `<div class="row"><button data-act="dup">⧉ Dupliquer</button><button data-act="front2">⬆ Devant</button><button data-act="back">⬇ Derrière</button><button data-act="del" class="danger">🗑 Supprimer</button></div></div>`;
+      if (locked) h = `<p class="warnbox">🔒 Élément verrouillé (ou calque verrouillé) : il ne peut pas être déplacé.</p>` + h;
+      box.innerHTML = h;
+      this.bindProps(box, it);
+    },
+
+    surroundHtml() {
+      const opts = C().list.filter(d => d.kind === "barrier").map(d => `<option value="${d.type}">${esc(d.name)}</option>`).join("");
+      return `<div class="row"><button data-act="surround">🔁 Barrièrage automatique autour</button><select id="sur-type">${opts}</select> marge <input type="number" id="sur-m" value="2" step="0.5" style="width:52px"> m</div>`;
+    },
+
+    bindProps(box, it) {
+      box.querySelectorAll("[data-f]").forEach(el => el.addEventListener("change", () => {
+        const f = el.dataset.f;
+        let v = el.type === "checkbox" ? el.checked : el.type === "number" ? parseFloat(el.value) : el.value;
+        if (el.type === "number" && !isFinite(v)) return;
+        if ((f === "w" || f === "h") && v <= 0) return;
+        it[f] = v;
+        S.commit();
+      }));
+      box.querySelectorAll("[data-p]").forEach(el => el.addEventListener("change", () => {
+        const v = el.type === "checkbox" ? el.checked : el.type === "number" ? parseFloat(el.value) : el.value;
+        it.props[el.dataset.p] = el.type === "number" && !isFinite(v) ? 0 : v;
+        S.commit();
+      }));
+      box.querySelectorAll("[data-card]").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
+        const c = FP.cards.ensure(it);
+        const k = el.dataset.card;
+        c[k] = el.type === "checkbox" ? el.checked : k === "size" ? parseFloat(el.value) || 0 : el.value;
+        if (el.type === "checkbox") S.commit(); else FP.view.render();
+      }));
+      box.querySelectorAll("textarea[data-card], input[data-card]").forEach(el => el.addEventListener("change", () => S.commit()));
+      const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
+      act("rot90", () => { it.rot = ((it.rot || 0) + 90) % 360; S.commit(); });
+      act("dup", () => S.duplicate([it.id]));
+      act("del", () => S.remove([it.id]));
+      act("front2", () => S.toFront([it.id], true));
+      act("back", () => S.toFront([it.id], false));
+      act("front", () => this.stageFront(it, parseFloat($("fosse").value) || 1.5));
+      act("surround", () => this.surround([it.id]));
+      act("cardfill", () => {
+        const c = FP.cards.ensure(it), d = C().get(it.type);
+        c.title = (it.ref ? it.ref + " — " : "") + (it.props.nom || d.name);
+        c.text = [C().summary(it)].concat(d.props.filter(p => p.key !== "nom" && it.props[p.key] !== "" && it.props[p.key] != null).map(p => `${p.label} : ${it.props[p.key] === true ? "oui" : it.props[p.key] === false ? "non" : it.props[p.key]}`)).join("\n");
+        S.commit();
+      });
+    },
+
+    renderMulti(box, its) {
+      let h = `<p><b>${its.length} éléments sélectionnés</b></p>`;
+      if (its.length === 2) {
+        const r = G.shapeDist(G.outline(its[0]), G.outline(its[1]));
+        const cc = G.dist(G.center(its[0]), G.center(its[1]));
+        h += `<div class="distbox"><div>Distance bord à bord <b>${G.fmt(r)} m</b></div><div>Distance centre à centre <b>${G.fmt(cc)} m</b></div><button data-act="dimcc">📏 Coter centre-centre</button></div>`;
+      }
+      const q = FP.report.quantities(its);
+      h += `<table class="tbl small">${q.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(FP.report.qtyText(r))}</td></tr>`).join("")}</table>`;
+      h += `<div class="sect actions">${this.surroundHtml()}
+        <div class="row"><button data-act="align-x">Aligner ↕ (même X)</button><button data-act="align-y">Aligner ↔ (même Y)</button></div>
+        <div class="row"><button data-act="dup">⧉ Dupliquer</button><button data-act="del" class="danger">🗑 Supprimer</button></div></div>`;
+      box.innerHTML = h;
+      const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
+      act("surround", () => this.surround(its.map(i => i.id)));
+      act("dup", () => S.duplicate(its.map(i => i.id)));
+      act("del", () => S.remove(its.map(i => i.id)));
+      act("dimcc", () => { S.addPath("dim", [G.center(its[0]), G.center(its[1])]); });
+      const align = k => { const pts = its.filter(i => !i.pts); if (!pts.length) return; const v = pts[0][k]; pts.forEach(i => { i[k] = v; }); S.commit(); };
+      act("align-x", () => align("x"));
+      act("align-y", () => align("y"));
+    },
+
+    /* ---------- automatismes ---------- */
+    surround(ids) {
+      const type = $("sur-type").value, m = parseFloat($("sur-m").value) || 0;
+      const pts = [];
+      ids.map(id => S.item(id)).filter(Boolean).forEach(it => G.outline(it).pts.forEach(([x, y]) => {
+        if (!m) pts.push([x, y]);
+        else for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8; pts.push([x + Math.cos(a) * m, y + Math.sin(a) * m]); }
+      }));
+      if (pts.length < 3) return;
+      // simplifie l'enveloppe : supprime les sommets trop proches (< 1 m)
+      let hull = G.hull(pts);
+      hull = hull.filter((p, i) => i === 0 || G.dist(p, hull[i - 1]) > 1);
+      const it = S.addPath(type, hull, true, { fonction: "Barrièrage autour de " + ids.map(id => (S.item(id) || {}).ref).filter(Boolean).join(", ") });
+      this.msg(`${C().get(type).name} : ${C().summary(it)}`);
+    },
+    stageFront(s, fosse) {
+      const loc = [[-s.w / 2, s.h / 2], [-s.w / 2 - 0.5, s.h / 2 + fosse], [s.w / 2 + 0.5, s.h / 2 + fosse], [s.w / 2, s.h / 2]];
+      const pts = loc.map(([x, y]) => G.rotate([s.x + x, s.y + y], [s.x, s.y], s.rot || 0));
+      const it = S.addPath("crash", pts, false, { fonction: `Front de scène ${s.ref} (fosse ${fosse} m)` });
+      this.msg(`Crash barrière : ${C().summary(it)}`);
+    },
+
+    /* ---------- calques ---------- */
+    renderLayers() {
+      const box = $("tab-layers");
+      box.innerHTML = `<p class="muted">Masquer / verrouiller une famille d'éléments (verrouillé = non déplaçable).</p>` + C().LAYERS.slice().reverse().map(l => {
+        const st = S.layerState(l.id), n = S.doc.items.filter(i => i.layer === l.id).length;
+        return `<div class="layer"><span class="sw" style="background:${l.color}"></span><span class="nm">${esc(l.name)} <i>${n}</i></span>
+          <button data-l="${l.id}" data-a="hidden" title="Afficher / masquer">${st.hidden ? "🙈" : "👁"}</button><button data-l="${l.id}" data-a="locked" title="Verrouiller">${st.locked ? "🔒" : "🔓"}</button></div>`;
+      }).join("") + `<h4>Fonds</h4>` + (S.doc.backgrounds.map(b => `<div class="layer"><span class="nm">${b.kind === "tiles" ? "🗺" : "🖼"} ${esc(b.name || "")}</span></div>`).join("") || '<p class="muted">Aucun</p>') + `<button data-cmd="bg">Gérer les fonds…</button>`;
+      box.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { const st = S.layerState(b.dataset.l); st[b.dataset.a] = !st[b.dataset.a]; if (st.hidden || st.locked) S.sel = S.sel.filter(id => { const it = S.item(id); return it && !S.layerState(it.layer).hidden; }); S.commit(); });
+      box.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => FP.app.cmd(b.dataset.cmd));
+    },
+
+    /* ---------- projet ---------- */
+    renderDoc() {
+      const box = $("tab-doc"), m = S.doc.meta, g = S.doc.geo;
+      box.innerHTML = `<div class="form">
+        ${this.field("Événement", `<input data-m="event" value="${esc(m.event)}">`)}
+        ${this.field("Titre du plan", `<input data-m="title" value="${esc(m.title)}">`)}
+        ${this.field("Client / organisateur", `<input data-m="client" value="${esc(m.client)}">`)}
+        ${this.field("Dessiné par", `<input data-m="author" value="${esc(m.author)}">`)}
+        ${this.field("Date", `<input type="date" data-m="date" value="${esc(m.date)}">`)}
+        ${this.field("Indice", `<input data-m="indice" value="${esc(m.indice)}">`)}
+        ${this.field("Remarques", `<textarea data-m="notes" rows="3">${esc(m.notes)}</textarea>`)}
+        ${this.field("Nord (° horaire)", `<input type="number" step="1" id="doc-north" value="${S.doc.north || 0}">`)}
+        ${this.field("Symboles sécurité", `<select id="doc-sym">${[1, 1.5, 2, 3, 4].map(k => `<option value="${k}" ${+(S.doc.symbolScale || 1) === k ? "selected" : ""}>${k === 1 ? "taille réelle" : "× " + String(k).replace(".", ",")}</option>`).join("")}</select>`)}
+        ${this.field("Taille des cartes (m)", `<input type="number" step="0.1" id="doc-card" value="${S.doc.cardSize || 0.8}">`)}
+        ${this.field("Géoréférence", g ? `${g.lat.toFixed(6)}, ${g.lon.toFixed(6)} <span class="muted">(point 0,0)</span>` : '<span class="muted">aucune — ajoutez une carte en ligne</span>')}
+      </div><p class="muted">Le projet est sauvegardé automatiquement dans ce navigateur. Utilisez « Enregistrer » pour obtenir un fichier à partager.</p>`;
+      box.querySelectorAll("[data-m]").forEach(el => el.addEventListener("change", () => { S.doc.meta[el.dataset.m] = el.value; S.commit(); }));
+      $("doc-north").onchange = e => { S.doc.north = parseFloat(e.target.value) || 0; S.commit(); };
+      $("doc-sym").onchange = e => { S.doc.symbolScale = parseFloat(e.target.value) || 1; S.commit(); };
+      $("doc-card").onchange = e => { S.doc.cardSize = parseFloat(e.target.value) || 0.8; S.commit(); };
+    },
+  });
+})(typeof window !== "undefined" ? window : globalThis);

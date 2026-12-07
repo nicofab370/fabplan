@@ -1,0 +1,384 @@
+/* FabPlan — outils et interactions (souris, clavier, glisser-déposer). */
+"use strict";
+(function (root) {
+  const FP = (root.FP = root.FP || {});
+  const G = FP.G, S = FP.store, V = FP.view;
+  const $ = id => document.getElementById(id);
+  const SNAP_PX = 10;
+
+  const T = (FP.tools = {
+    tool: "select",
+    drawType: null,     // type de tracé en cours
+    pts: [],            // sommets du tracé en cours
+    drag: null,
+    space: false,
+    clipboard: null,
+    mouse: [0, 0],
+
+    init() {
+      const svg = V.svg;
+      svg.addEventListener("pointerdown", e => this.down(e));
+      svg.addEventListener("pointermove", e => this.move(e));
+      svg.addEventListener("pointerup", e => this.up(e));
+      svg.addEventListener("pointercancel", e => this.up(e));
+      svg.addEventListener("dblclick", e => { if (this.tool === "draw") { e.preventDefault(); this.finish(); } else this.dbl(e); });
+      svg.addEventListener("wheel", e => { e.preventDefault(); const [sx, sy] = this.pos(e); V.zoomAt(sx, sy, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
+      svg.addEventListener("contextmenu", e => { e.preventDefault(); if (this.tool === "draw") this.finish(); });
+      window.addEventListener("keydown", e => this.key(e));
+      window.addEventListener("keyup", e => { if (e.code === "Space") { this.space = false; svg.classList.remove("grab"); } });
+      // glisser-déposer depuis la bibliothèque ou des fichiers
+      const stage = $("stage");
+      stage.addEventListener("dragover", e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+      stage.addEventListener("drop", e => this.drop(e));
+    },
+
+    pos(e) { const r = V.svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; },
+    gridSnap(p) { const k = 0.5; return [Math.round(p[0] / k) * k, Math.round(p[1] / k) * k]; },
+
+    /* accroche aux points remarquables (sommets, coins, milieux, centres), sinon grille */
+    snapPoint(w, exclude, noGrid) {
+      if (!V.opts.snap) return { p: w, how: null };
+      let best = null, bd = SNAP_PX / V.s;
+      S.doc.items.forEach(it => {
+        if (!S.visible(it) || (exclude && exclude.includes(it.id))) return;
+        const o = G.outline(it);
+        const cand = o.pts.slice();
+        if (!it.pts) { cand.push([it.x, it.y]); G.segs(o.pts, true).forEach(([a, b]) => cand.push([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])); }
+        cand.forEach(c => { const d = G.dist(c, w); if (d < bd) { bd = d; best = c; } });
+      });
+      if (best) return { p: best.slice(), how: "obj" };
+      // accroche sur les bords des objets
+      let edge = null; bd = (SNAP_PX * 0.7) / V.s;
+      S.doc.items.forEach(it => {
+        if (!S.visible(it) || (exclude && exclude.includes(it.id))) return;
+        const o = G.outline(it);
+        G.segs(o.pts, o.closed).forEach(([a, b]) => { const q = G.projSeg(w, a, b), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } });
+      });
+      if (edge) return { p: edge, how: "edge" };
+      return { p: noGrid ? w : this.gridSnap(w), how: "grid" };
+    },
+
+    setTool(t, drawType) {
+      if (this.tool === "draw" && this.pts.length) this.cancelDraw();
+      this.tool = t;
+      this.drawType = drawType || null;
+      this.pts = [];
+      this.calib = null;
+      document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t || (t === "draw" && drawType === "dim" && b.dataset.tool === "measure")));
+      V.svg.classList.toggle("crosshair", t !== "select" && t !== "pan" && t !== "bgmove");
+      V.svg.classList.toggle("grab", t === "pan" || t === "bgmove");
+      V.overlay = "";
+      this.hint();
+      V.render();
+      document.querySelectorAll(".lib-item").forEach(n => n.classList.toggle("on", t === "draw" && n.dataset.type === drawType));
+    },
+    hint(txt) {
+      const h = $("hint");
+      let m = txt;
+      if (!m) {
+        if (this.tool === "draw") {
+          const d = FP.catalog.get(this.drawType);
+          m = d.kind === "dim" ? "📏 Cliquez 2 points (accroche aux coins/bords des objets) — la cote reste sur le plan. Échap pour quitter."
+            : `✏️ ${d.name} : cliquez les points du tracé · double-clic / Entrée / clic droit = terminer · clic sur le 1er point = fermer · Maj = angles 15° · Retour arrière = annuler le dernier point · Échap = annuler`;
+        } else if (this.tool === "text") m = "T Cliquez sur le plan pour poser un texte.";
+        else if (this.tool === "calib") m = "📐 Calibrage du fond : cliquez 2 points dont vous connaissez la distance réelle.";
+        else if (this.tool === "pan") m = "✋ Glissez pour déplacer la vue.";
+      }
+      h.textContent = m || "";
+      h.classList.toggle("hidden", !m);
+    },
+
+    /* ---------- souris ---------- */
+    down(e) {
+      V.svg.focus({ preventScroll: true });
+      const [sx, sy] = this.pos(e);
+      const w = V.toWorld(sx, sy);
+      if (e.button === 1 || this.space || this.tool === "pan" || (e.button === 2 && this.tool === "select")) {
+        this.drag = { kind: "pan", sx, sy, x: V.x, y: V.y };
+        V.svg.setPointerCapture(e.pointerId);
+        return;
+      }
+      if (e.button !== 0) return;
+      if (this.tool === "draw") { this.addPoint(w, e); return; }
+      if (this.tool === "text") { S.add("text", ...this.gridSnap(w)); this.setTool("select"); FP.ui.focusProp("texte"); return; }
+      if (this.tool === "calib") { this.calibClick(this.snapPoint(w, null, true).p); return; }
+      if (this.tool === "bgmove") {
+        const bg = FP.bg.get(this.bgId);
+        if (bg) { V.svg.setPointerCapture(e.pointerId); this.drag = { kind: "bgmove", bg, start: w, x: bg.kind === "image" ? bg.x : bg.ox || 0, y: bg.kind === "image" ? bg.y : bg.oy || 0, moved: true }; }
+        return;
+      }
+
+      V.svg.setPointerCapture(e.pointerId);
+      const t = e.target;
+      const hdl = t.closest && t.closest(".hdl");
+      const sel = S.selected();
+      if (hdl && sel.length === 1) {
+        const it = sel[0];
+        this.drag = { kind: hdl.dataset.h, i: +hdl.dataset.i, id: it.id, orig: JSON.parse(JSON.stringify(it)) };
+        if (hdl.dataset.h === "mid") { it.pts.splice(this.drag.i + 1, 0, w); this.drag.kind = "vertex"; this.drag.i += 1; }
+        return;
+      }
+      const card = t.closest && t.closest(".card");
+      if (card) {
+        const it = S.item(card.dataset.card);
+        if (it) { S.select([it.id]); this.drag = { kind: "card", id: it.id, start: w, dx: it.card.dx, dy: it.card.dy }; }
+        return;
+      }
+      const g = t.closest && t.closest(".it");
+      if (g) {
+        const id = g.dataset.id;
+        if (e.shiftKey || e.ctrlKey || e.metaKey) { S.select(S.sel.includes(id) ? S.sel.filter(x => x !== id) : S.sel.concat(id)); return; }
+        if (!S.sel.includes(id)) S.select([id]);
+        const items = S.selected().filter(it => !S.locked(it));
+        if (!items.length) return;
+        if (e.altKey) { S.duplicate(items.map(i => i.id)); }
+        this.drag = { kind: "move", start: w, orig: S.selected().map(it => JSON.parse(JSON.stringify(it))), moved: false };
+        return;
+      }
+      if (!e.shiftKey) S.select([]);
+      this.drag = { kind: "marquee", sx, sy, ex: sx, ey: sy, add: e.shiftKey };
+    },
+
+    move(e) {
+      const [sx, sy] = this.pos(e);
+      const w = V.toWorld(sx, sy);
+      this.mouse = w;
+      $("st-pos").textContent = `x ${G.fmt(w[0])} m · y ${G.fmt(w[1])} m`;
+      if (this.tool === "draw" || this.tool === "calib") { this.preview(w, e); if (!this.drag) return; }
+      const d = this.drag;
+      if (!d) return;
+      if (d.kind === "pan") { V.x = d.x + sx - d.sx; V.y = d.y + sy - d.sy; V.render(); return; }
+      if (d.kind === "marquee") {
+        d.ex = sx; d.ey = sy;
+        V.overlay = `<rect x="${Math.min(d.sx, d.ex)}" y="${Math.min(d.sy, d.ey)}" width="${Math.abs(d.ex - d.sx)}" height="${Math.abs(d.ey - d.sy)}" fill="rgba(14,165,233,.08)" stroke="#0ea5e9" stroke-dasharray="4 3"/>`;
+        V.render(); return;
+      }
+      const it = d.id && S.item(d.id);
+      if (d.kind === "move") {
+        let dx = w[0] - d.start[0], dy = w[1] - d.start[1];
+        if (Math.hypot(dx, dy) * V.s < 2 && !d.moved) return;
+        d.moved = true;
+        // le point de référence du 1er objet s'accroche (objets voisins, puis grille)
+        const o0 = d.orig[0];
+        const ref = o0.pts ? o0.pts[0] : [o0.x, o0.y];
+        if (!e.altKey && V.opts.snap) {
+          const sn = this.snapPoint([ref[0] + dx, ref[1] + dy], d.orig.map(o => o.id));
+          dx = sn.p[0] - ref[0]; dy = sn.p[1] - ref[1];
+        }
+        d.orig.forEach(o => {
+          const cur = S.item(o.id);
+          if (!cur) return;
+          if (o.pts) cur.pts = o.pts.map(p => [p[0] + dx, p[1] + dy]); else { cur.x = o.x + dx; cur.y = o.y + dy; }
+        });
+        V.render(); FP.ui.refreshSoft(); return;
+      }
+      if (!it) return;
+      if (d.kind === "vertex") {
+        let p = this.snapPoint(w, [it.id]).p;
+        if (e.shiftKey && it.pts.length > 1) { const prev = it.pts[d.i - 1] || it.pts[d.i + 1]; p = this.constrain(prev, p); }
+        it.pts[d.i] = p;
+        d.moved = true; V.render(); FP.ui.refreshSoft(); return;
+      }
+      if (d.kind === "corner") {
+        const o = d.orig;
+        const opp = G.outline(o).pts[(d.i + 2) % 4];
+        let p = (V.opts.snap && !e.altKey && !(o.rot % 90)) ? this.snapPoint(w, [o.id]).p : w;
+        const pl = G.toLocal(p, o), fl = G.toLocal(opp, o);
+        let nw = Math.max(0.1, Math.abs(pl[0] - fl[0])), nh = Math.max(0.1, Math.abs(pl[1] - fl[1]));
+        if (e.shiftKey) { const k = Math.max(nw / o.w, nh / o.h); nw = o.w * k; nh = o.h * k; }
+        const sx2 = pl[0] >= fl[0] ? 1 : -1, sy2 = pl[1] >= fl[1] ? 1 : -1;
+        const cl = [fl[0] + (sx2 * nw) / 2, fl[1] + (sy2 * nh) / 2];
+        const cw = G.rotate([o.x + cl[0], o.y + cl[1]], [o.x, o.y], o.rot || 0);
+        Object.assign(it, { w: +nw.toFixed(3), h: +nh.toFixed(3), x: cw[0], y: cw[1] });
+        d.moved = true; V.render(); FP.ui.refreshSoft(); return;
+      }
+      if (d.kind === "rotate") {
+        let a = (Math.atan2(w[1] - it.y, w[0] - it.x) * 180) / Math.PI + 90;
+        a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a * 2) / 2;
+        it.rot = ((a % 360) + 360) % 360;
+        d.moved = true; V.render(); FP.ui.refreshSoft(); return;
+      }
+      if (d.kind === "bgmove") {
+        const nx = d.x + w[0] - d.start[0], ny = d.y + w[1] - d.start[1];
+        if (d.bg.kind === "image") { d.bg.x = nx; d.bg.y = ny; } else { d.bg.ox = nx; d.bg.oy = ny; }
+        V.render(); return;
+      }
+      if (d.kind === "card") {
+        it.card.dx = d.dx + w[0] - d.start[0]; it.card.dy = d.dy + w[1] - d.start[1];
+        d.moved = true; V.render();
+      }
+    },
+
+    up(e) {
+      const d = this.drag;
+      this.drag = null;
+      if (!d) return;
+      if (d.kind === "marquee") {
+        V.overlay = "";
+        const a = V.toWorld(Math.min(d.sx, d.ex), Math.min(d.sy, d.ey)), b = V.toWorld(Math.max(d.sx, d.ex), Math.max(d.sy, d.ey));
+        if (Math.abs(d.ex - d.sx) > 3 || Math.abs(d.ey - d.sy) > 3) {
+          // fenêtre : objets entièrement inclus ; de droite à gauche : objets touchés (comme en CAO)
+          const crossing = d.ex < d.sx;
+          const ids = S.doc.items.filter(it => S.visible(it) && !S.locked(it)).filter(it => {
+            const bb = G.itemBBox(it);
+            return crossing ? !(bb.x1 < a[0] || bb.x0 > b[0] || bb.y1 < a[1] || bb.y0 > b[1]) : bb.x0 >= a[0] && bb.x1 <= b[0] && bb.y0 >= a[1] && bb.y1 <= b[1];
+          }).map(i => i.id);
+          S.select(d.add ? [...new Set(S.sel.concat(ids))] : ids);
+        }
+        V.render(); return;
+      }
+      if (d.kind === "pan") return;
+      if (d.moved || d.kind === "vertex") S.commit();
+    },
+
+    dbl(e) {
+      // double-clic sur un objet : ouvre l'onglet propriétés et la carte
+      const g = e.target.closest && e.target.closest(".it");
+      if (g) FP.ui.tab("props");
+    },
+
+    /* ---------- tracés ---------- */
+    constrain(a, p) {
+      const L = G.dist(a, p);
+      const ang = Math.round(Math.atan2(p[1] - a[1], p[0] - a[0]) / (Math.PI / 12)) * (Math.PI / 12);
+      return [a[0] + L * Math.cos(ang), a[1] + L * Math.sin(ang)];
+    },
+    nextPoint(w, e) {
+      let sn = this.snapPoint(w);
+      let p = sn.p;
+      if (e && e.shiftKey && this.pts.length) { p = this.constrain(this.pts[this.pts.length - 1], w); sn = { p, how: "angle" }; }
+      return sn;
+    },
+    addPoint(w, e) {
+      const d = FP.catalog.get(this.drawType);
+      const sn = this.nextPoint(w, e);
+      // fermeture en cliquant sur le premier point
+      if (this.pts.length >= 3 && G.dist(this.pts[0], w) * V.s < 12 && d.kind !== "dim" && d.kind !== "cable") { this.finish(true); return; }
+      const last = this.pts[this.pts.length - 1];
+      if (last && G.dist(last, sn.p) < 1e-6) return;
+      this.pts.push(sn.p);
+      if (d.maxPts && this.pts.length >= d.maxPts) this.finish();
+      else this.preview(w, e);
+    },
+    finish(close) {
+      const d = FP.catalog.get(this.drawType);
+      if (!d) return;
+      const pts = this.pts.slice();
+      this.pts = [];
+      V.overlay = "";
+      if (pts.length >= (d.minPts || 2)) {
+        const it = S.addPath(this.drawType, pts, close);
+        FP.ui.msg(`${d.name} : ${FP.catalog.summary(it)}`);
+        if (d.kind !== "dim") { this.setTool("select"); S.select([it.id]); return; }
+      }
+      V.render();
+    },
+    cancelDraw() { this.pts = []; V.overlay = ""; V.render(); },
+    preview(w, e) {
+      const d = this.tool === "calib" ? { kind: "dim", name: "Calibrage" } : FP.catalog.get(this.drawType);
+      const pts = this.tool === "calib" ? (this.calib || []) : this.pts;
+      const sn = this.tool === "calib" ? this.snapPoint(w, null, true) : this.nextPoint(w, e);
+      const all = pts.concat([sn.p]);
+      const sp = all.map(p => V.toScreen(p[0], p[1]));
+      let o = "";
+      if (sp.length > 1) {
+        o += `<path d="${sp.map((p, i) => (i ? "L" : "M") + p[0] + " " + p[1]).join("")}" fill="none" stroke="${d.color || "#f59e0b"}" stroke-width="2.5" stroke-dasharray="7 4"/>`;
+        const a = all[all.length - 2], b = all[all.length - 1];
+        const L = G.dist(a, b), tot = G.length(all, false);
+        let info = `${G.fmt(L)} m`;
+        if (d.kind === "barrier") {
+          const mod = d.module;
+          const q = FP.catalog.quantities({ type: d.type, pts: all, closed: false, props: { module: mod } });
+          info += ` · total ${G.fmt(tot, 1)} m · ${q.units} ${d.unit}`;
+        } else if (all.length > 2) info += ` · total ${G.fmt(tot, 1)} m`;
+        if (d.kind === "zone" && all.length > 2) info += ` · ${G.fmt(G.area(all), 0)} m²`;
+        const ang = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
+        info += ` · ${G.fmt(ang, 1)}°`;
+        const m = sp[sp.length - 1];
+        o += `<g transform="translate(${m[0] + 14},${m[1] + 18})"><rect x="-4" y="-13" width="${info.length * 6.6 + 8}" height="18" rx="4" fill="#0f172a" opacity=".9"/><text x="0" y="0" class="hudtxt">${FP.esc(info)}</text></g>`;
+      }
+      sp.slice(0, -1).forEach((p, i) => { o += `<circle cx="${p[0]}" cy="${p[1]}" r="${i === 0 && pts.length >= 3 ? 7 : 4}" fill="#fff" stroke="${d.color || "#f59e0b"}" stroke-width="2"/>`; });
+      const last = sp[sp.length - 1];
+      if (sn.how === "obj" || sn.how === "edge") o += `<rect x="${last[0] - 6}" y="${last[1] - 6}" width="12" height="12" fill="none" stroke="#16a34a" stroke-width="2" transform="rotate(${sn.how === "edge" ? 45 : 0} ${last[0]} ${last[1]})"/>`;
+      else o += `<circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${d.color || "#f59e0b"}"/>`;
+      V.overlay = o;
+      V.render();
+    },
+
+    /* ---------- calibrage du fond ---------- */
+    startCalib(bgId) { this.setTool("calib"); this.calibBg = bgId; this.calib = []; this.hint(); },
+    calibClick(p) {
+      this.calib.push(p);
+      if (this.calib.length < 2) { this.preview(p); return; }
+      const [a, b] = this.calib;
+      const cur = G.dist(a, b);
+      const real = parseFloat(String(prompt(`Distance mesurée sur le fond : ${G.fmt(cur)} m.\nDistance RÉELLE entre ces 2 points (m) ?`, G.fmt(cur).replace(",", "."))).replace(",", "."));
+      this.setTool("select");
+      if (real > 0 && cur > 0) FP.bg.rescale(this.calibBg, real / cur, a);
+    },
+
+    /* ---------- placement ---------- */
+    placeAt(type, w) {
+      const d = FP.catalog.get(type);
+      if (!d) return;
+      if (d.path) { this.setTool("draw", type); if (w) this.addPoint(w); return; }
+      const p = w ? this.snapPoint(w).p : this.gridSnap(V.toWorld(V.size().w / 2, V.size().h / 2));
+      S.add(type, p[0], p[1]);
+      FP.ui.tab("props");
+    },
+    drop(e) {
+      e.preventDefault();
+      const [sx, sy] = this.pos(e);
+      const w = V.toWorld(sx, sy);
+      const type = e.dataTransfer.getData("text/fabplan-type");
+      if (type) { this.placeAt(type, w); return; }
+      const f = e.dataTransfer.files && e.dataTransfer.files[0];
+      if (!f) return;
+      if (/\.json$/i.test(f.name)) FP.app.openFile(f);
+      else FP.bg.importFile(f, w);
+    },
+
+    /* ---------- clavier ---------- */
+    key(e) {
+      const tag = (e.target && e.target.tagName) || "";
+      if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
+      const k = e.key, mod = e.ctrlKey || e.metaKey;
+      if (e.code === "Space" && !this.space) { this.space = true; V.svg.classList.add("grab"); e.preventDefault(); return; }
+      if (mod && k.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? S.redo() : S.undo(); return; }
+      if (mod && k.toLowerCase() === "y") { e.preventDefault(); S.redo(); return; }
+      if (mod && k.toLowerCase() === "s") { e.preventDefault(); FP.app.save(); return; }
+      if (mod && k.toLowerCase() === "d") { e.preventDefault(); S.duplicate(S.sel); return; }
+      if (mod && k.toLowerCase() === "a") { e.preventDefault(); S.select(S.doc.items.filter(i => S.visible(i) && !S.locked(i)).map(i => i.id)); return; }
+      if (mod && k.toLowerCase() === "c") { this.clipboard = JSON.stringify(S.selected()); FP.ui.msg(S.sel.length + " copié(s)"); return; }
+      if (mod && k.toLowerCase() === "v" && this.clipboard) {
+        const its = JSON.parse(this.clipboard);
+        const ref = its[0] ? G.center(its[0]) : [0, 0];
+        const dx = this.mouse[0] - ref[0], dy = this.mouse[1] - ref[1];
+        its.forEach(it => { it.id = S.uid(); const d = FP.catalog.get(it.type); it.ref = d && !d.noRef ? S.nextRef(d.ref) : ""; S.translate(it, dx, dy); });
+        S.doc.items.push(...its); S.sel = its.map(i => i.id); S.commit(); return;
+      }
+      if (this.tool === "draw" || this.tool === "calib") {
+        if (k === "Enter") { this.finish(); return; }
+        if (k === "Escape") { this.setTool("select"); return; }
+        if (k === "Backspace") { e.preventDefault(); this.pts.pop(); this.preview(this.mouse); return; }
+      }
+      if (k === "Delete" || k === "Backspace") { if (S.sel.length) { e.preventDefault(); S.remove(S.sel); } return; }
+      if (k === "Escape") { S.select([]); this.setTool("select"); return; }
+      if (k.startsWith("Arrow") && S.sel.length) {
+        e.preventDefault();
+        const st = e.shiftKey ? 1 : 0.1;
+        const dx = k === "ArrowLeft" ? -st : k === "ArrowRight" ? st : 0, dy = k === "ArrowUp" ? -st : k === "ArrowDown" ? st : 0;
+        S.selected().filter(i => !S.locked(i)).forEach(it => S.translate(it, dx, dy));
+        S.commit(); return;
+      }
+      if (mod) return;
+      const lk = k.toLowerCase();
+      if (lk === "v") this.setTool("select");
+      else if (lk === "h") this.setTool("pan");
+      else if (lk === "m") this.setTool("draw", "dim");
+      else if (lk === "t") this.setTool("text");
+      else if (lk === "f") V.fit();
+      else if (lk === "r" && S.sel.length) { S.selected().filter(i => !i.pts && !S.locked(i)).forEach(it => { it.rot = ((it.rot || 0) + (e.shiftKey ? -90 : 90) + 360) % 360; }); S.commit(); }
+    },
+  });
+})(typeof window !== "undefined" ? window : globalThis);

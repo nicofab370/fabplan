@@ -1,88 +1,81 @@
-# FabPlan — Plan de site festival & scène
+# FabPlan — plans de site événementiel
 
-Application web (zéro dépendance, fonctionne hors-ligne) pour dessiner des **plans de site de festival / plans de scène** à l'échelle réelle, dans l'esprit d'AutoCAD / VectorWorks, et inspirée de traffic-chart / oneplan : le plan produit est directement utilisable par les **pompiers (dossier de sécurité)**, les **techniciens** et l'**installation**.
+Application web pour dessiner des **plans d'implantation d'événements à l'échelle réelle** (1 unité = 1 m), dans l'esprit de Vectorworks / Capture / WYSIWYG, mais simple : glisser-déposer, tracés automatiques de barrières, contrôle sécurité et sortie PDF pour le dossier pompiers.
 
-## Lancer l'application
-
-Ouvrir `index.html` dans un navigateur, ou servir le dossier :
+> Version 2 — réécriture complète. Aucune installation, aucun framework : ouvrez `index.html` dans un navigateur récent (ou publiez le dossier sur GitHub Pages).
 
 ```bash
-cd fabplan
-python3 -m http.server 8000
-# puis ouvrir http://localhost:8000
+python3 -m http.server 8000   # puis http://localhost:8000
 ```
 
-Cliquez sur **Exemple** pour charger un plan de festival complet de démonstration.
+Cliquez **Exemple** pour voir un plan complet.
 
-## Ce qu'on peut placer (bibliothèque)
+## Flux de travail
 
-Tous les blocs sont dessinés à **l'échelle réelle (1 unité = 1 mètre)** et redimensionnables :
+1. **🗺 Fond de plan**
+   - **Carte en ligne géoréférencée** : cherchez l'adresse. Fonds disponibles : OpenStreetMap, plan clair CARTO (idéal à l'impression), satellite Esri, **orthophotos récentes Flandre/Bruxelles (15 cm) et Wallonie (SPW)**, NGI, IGN France (ortho + plan). Le plan est à l'échelle du terrain et le point 0,0 correspond à l'adresse.
+   - **Plan fourni (PDF ou image)** : PDF d'architecte, export DWG, scan… Si l'échelle du PDF est connue (1:200…), le calage est automatique. Sinon, **Calibrer** : 2 clics + la distance réelle. Le fond peut être déplacé, tourné ou rendu plus transparent. Glisser-déposer du fichier sur le plan accepté.
+2. **Glisser-déposer** les éléments depuis la bibliothèque (ou clic = placé au centre). Plus de 70 éléments à leurs dimensions réelles :
+   - scènes, ailes, régie FOH, tours delay, écrans LED
+   - tentes 3×3 → chapiteaux 20×30, stands, containers, **pieds / lestages**
+   - bars, food trucks, cuisines, frigos, caisses
+   - tables, mange-debout, chaises, **blocs de chaises auto** (nombre de places calculé)
+   - armoires 16 → 400 A, groupes électrogènes, raccordement, mâts d'éclairage, **éclairage de secours (BAES)**
+   - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards, sanitaires
+   - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
+3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
+   - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
+   - **Barrièrage automatique** autour d'une sélection (avec une marge), **crash barrière en front de scène** en un clic.
+   - **Zones** : zone public (surface × densité = effectif), périmètre, backstage, zone interdite, technique.
+   - **Circulations** : allées, **voie pompiers 4 m**, chemins d'évacuation (largeur réelle dessinée), câbles électriques (longueur + mou).
+4. **Mesurer** (📏 Coter, touche M) : les cotes s'accrochent aux coins, bords et centres des objets et **restent sur le plan**. Sélectionnez 2 objets pour voir la distance bord à bord et centre à centre.
+5. **Cartes indicatives** : sur chaque élément, une bulle d'info (titre + lignes libres : responsable, téléphone, consignes…), reliée à l'objet et déplaçable.
+6. **📋 Rapport**
+   - **Contrôle sécurité** (indicatif) : effectif et unités de passage (0,60 m / 100 pers., 2 sorties dès 50 pers.), distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
+   - **Quantitatif** : panneaux, plots, mètres linéaires, surfaces, nombre d'éléments (export CSV).
+   - **Liste d'implantation** : coordonnées X/Y depuis un **point de référence** physique, + **GPS** si le plan est géoréférencé (CSV / Excel, GPX). C'est ce qui garantit qu'**on implante sur le terrain exactement ce qui est sur le plan**.
+7. **🖨 Plan PDF** : A4 → A0, **échelle normalisée exacte** (1:100, 1:200, 1:250, 1:500…), cartouche (événement, client, auteur, date, indice), nord, échelle graphique, encadré sécurité, **légende avec quantités**, case **visa service prévention / pompiers**. Export en SVG vectoriel possible.
 
-- **Scènes & backstage** : scène (dimensions, hauteur de podium, charge kg/m², issues), régie FOH, loges
-- **Électricité** : coffret 16A, armoires 32A / 63A / 125A / 250A / 400A, tableau divisionnaire, bornes CEE 16A / 32A / 63A, raccordement réseau / transfo HT-BT, groupe électrogène, tracé de câble
-- **Barrières & clôtures** : barrière **Heras**, barrière **Nadar**, **crash barrière**, clôture de site, portail
-- **Chapiteaux & tentes** : 3×3, 5×5, chapiteau 10×10 (effectif, issues, ERP)
-- **Restauration** : bars, food trucks
-- **Mobilier** : tables rondes / rectangulaires
-- **Éclairage** : mâts d'éclairage, projecteurs / lyres
-- **Secours & sanitaire** : extincteurs, issues de secours, point de rassemblement, poste de secours, DAE, sanitaires
-- **Accès & signalétique** : entrées, parkings, flèche nord, annotations texte
+Également : calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
 
-## Étiquetage normalisé
+## Raccourcis
 
-Chaque objet reçoit une **référence automatique** (`SC-01`, `ELEC-03`, `HER-12`, `EXT-02`…) et une **étiquette conforme** avec codes couleur usuels des plans de sécurité :
-
-- électricité jaune/noir — tension, intensité, différentiel 30 mA, section câble, **NFC 15-100**
-- extincteur rouge — type, **NF EN 3**, date de contrôle
-- issue de secours verte — n°, largeur libre, **BAES**, éclairage de sécurité
-- point de rassemblement bleu — capacité, balisage
-
-Les étiquettes sont dessinées à l'échelle sur le plan (activables via « Étiquettes »).
-
-## Fonctions
-
-- **Double mode Vectorworks / SketchUp** : le plan 2D à l'échelle réelle (style Vectorworks) + bouton **🎲 3D** = vue isométrique avec **volumes extrudés** (scènes, chapiteaux, mâts d'éclairage selon leur hauteur…) façon SketchUp, fond de carte projeté au sol, déplacement toujours possible dans la 3D
-
-- Glisser-déposer depuis la bibliothèque : **l'objet est placé au centre de l'écran**, déplacement avec **aimantation** sur grille métrique (0,5 m, `Alt` = libre, **flèches du clavier** = déplacement fin), rotation (poignée ronde, `Maj` = pas de 15°), redimensionnement par les poignées ; tous les objets ont une zone de clic élargie
-- **Fond de carte géoréférencé** (bouton 🗺) autour d'une adresse géocodée, placé à **l'échelle réelle** (1 px = x m calculé automatiquement depuis lat/zoom) sur le calque « Fond de carte » avec attribution © :
-  - **OpenStreetMap** (plan vectoriel, monde entier — couvre la Belgique)
-  - 🇧🇪 **NGI / geo.be** — carte topo fédérale belge (toute la Belgique)
-  - 🇧🇪 **Flandre — orthophoto la plus récente** (Digitaal Vlaanderen, 15 cm) et **plan de base GRB** (topographie / cadastral)
-  - 🇧🇪 **Wallonie — orthophotos les plus récentes** (SPW, 25 cm, WMS EPSG:3857)
-  - 🇫🇷 **Orthophoto IGN Géoportail** (France)
-  - **13 bases de cartes** organisées par région : 🇧🇪 Belgique (NGI geo.be, Flandre ortho 15 cm + GRB, Wallonie SPW 25 cm), 🇫🇷 France (IGN orthophoto + Plan IGN v2), 🌍 monde (OpenStreetMap, ESRI satellite & plan, CARTO Voyager/Positron, OpenTopoMap, OSM Humanitaire)
-  - **Fonds tuilés multi-résolution (live)** : plus d'image figée — le moteur recharge les **tuiles natives au zoom courant** (jusqu'au z21 selon la source), les lignes restent **nettes à tous les zooms** ; idem en export SVG/PDF (tuiles à la résolution d'impression)
-  - **Galerie de prévisualisation** : à l'ouverture du formulaire (ou bouton 🔍), chaque carte est **testée à l'endroit choisi** (vraie tuile) et affichée en **vignette cliquable** avec ✓/✗ ; si la source choisie ne répond pas, **repli automatique** vers une carte qui marche
-  - URL tuilée perso (`{z}/{x}/{y}`), image depuis une URL, ou fichier local — **DXF / KML / GeoJSON importés restent vectoriels dans le plan** (SVG natif, net à tous les zooms, export SVG/PDF vectoriel)
-- **Import de fond en (presque) tout format** (bouton 🗺 → « Fichier », ou **glisser-déposer directement sur le plan**) : images (png/jpg/svg…), **DXF AutoCAD** (avec choix de l'unité : m/cm/mm), **KML / GeoJSON**, **CSV de points levés GPS** (lat;lon ou x;y → points nommés PT-xx)
-- **Mise à l'échelle d'un fond importé** : outil **📐 (touche G)** → 2 clics sur le fond + distance réelle entre les 2 points → le fond passe automatiquement à l'échelle réelle (1 px = x m), ou champ « m/pixel » dans les propriétés
-- **Calques** avec visibilité par couche (scènes, élec, barrières, secours…)
-- **Zoom au mètre près** : molette autour du curseur + menu déroulant **1:20 → 1:2000** (zoom à l'échelle exacte, 96 dpi) + échelle courante affichée en permanence (1:N et 1 m = X px)
-- Zoom molette, panoramique (outil main / clic droit / espace), règles graduées en mètres, ajuster à la vue
-- Outil **cotation** (distances en mètres), sélection multiple (Shift / rectangle)
-- Annuler / rétablir, dupliquer, supprimer (raccourcis clavier)
-- Panneau de propriétés complet par objet + aperçu de l'étiquette normée
-- **Tests automatisés** : `tests/smoke.test.js` (27 tests unitaires) + `tests/app.test.js` (12 tests d'intégration qui bottent l'app avec un DOM simulé et simulent souris/clavier : placement, déplacement, rotation, redimensionnement, marquee, zoom, démos, exports) — exécutés par la CI à chaque push
-- **Enregistrement / ouverture** du projet en `.json`
-
-## Export pour le dossier sécurité (pompiers) et les prestataires
-
-- **SVG** et **PNG** haute résolution du plan
-- **PDF / impression** avec mise en page professionnelle : échelle au choix (**1:100 à 1:1000**), formats **A3 → A0 paysage**, **cartouche** (événement, titre, échelle, date, dessinateur, **visa SDIS**, indice), **légende automatique** des symboles utilisés, **flèche nord** et **échelle graphique**
+| Touche | Action |
+|---|---|
+| V / H / M / T | Sélection / main / coter / texte |
+| Molette, Espace + glisser, clic droit + glisser | Zoom, déplacer la vue |
+| Glisser un objet | Déplacer (aimantation : objets voisins puis grille 0,5 m ; Alt = libre) |
+| Alt + glisser | Copier |
+| Flèches (Maj) | Déplacer de 10 cm (1 m) |
+| R / Maj+R | Rotation ±90° |
+| Ctrl+Z / Ctrl+Y / Ctrl+D / Ctrl+C / Ctrl+V | Annuler / rétablir / dupliquer / copier / coller |
+| F | Tout voir |
+| Suppr | Supprimer |
 
 ## Structure
 
 ```
-index.html          interface
-css/app.css         thème
-js/library.js       bibliothèque des 32 blocs à échelle réelle
-js/store.js         état, historique, refs, sauvegarde JSON
-js/labels.js        étiquetage normé
-js/render.js        moteur de rendu SVG (grille, règles, sélection)
-js/interact.js      outils et interactions souris/clavier
-js/panel.js         bibliothèque, calques, propriétés
-js/export.js        SVG / PNG / JSON / feuille d'impression
-js/fond.js          fond de carte Internet (OSM / IGN / image perso) géoréférencé
-js/demo.js          plan de démonstration
-js/main.js          amorçage
+index.html            interface
+css/app.css           styles + mise en page d'impression
+js/geom.js            géométrie (distances, aires, enveloppes…)
+js/catalog.js         bibliothèque d'éléments et leur dessin SVG, quantitatifs
+js/store.js           document, historique, sauvegarde
+js/view.js            rendu (zoom, grille, objets, cartes, poignées)
+js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
+js/background.js      fonds : cartes en ligne, images, PDF, calibrage
+js/report.js          contrôle sécurité, quantitatif, implantation, PNG, feuille PDF
+js/ui.js              panneaux (bibliothèque, propriétés, calques, projet)
+js/demo.js            plan d'exemple
+vendor/pdfjs/         lecteur PDF (pdf.js, Apache 2.0) pour l'import hors-ligne
+tests/unit.test.js    tests unitaires (Node)
+tests/e2e.test.js     tests dans un vrai navigateur (Playwright + Chromium)
 ```
+
+## Tests
+
+```bash
+node tests/unit.test.js
+npm install && npx playwright install chromium && node tests/e2e.test.js
+```
+
+Les vérifications de sécurité sont des aides : le service prévention et les pompiers restent seuls juges de la conformité.

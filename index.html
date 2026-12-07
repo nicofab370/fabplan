@@ -3,180 +3,106 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FabPlan — Plan de site festival &amp; scène</title>
+<title>FabPlan — Plans de site événementiel</title>
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-<header id="toolbar">
-  <div class="tb-group tb-brand">
-    <span class="logo">⬡</span><span class="brand">FabPlan</span>
+<header id="topbar">
+  <div class="brand"><span class="logo">◈</span> FabPlan</div>
+  <div class="grp">
+    <button data-cmd="new" title="Nouveau plan">Nouveau</button>
+    <button data-cmd="open" title="Ouvrir un projet .fabplan.json">Ouvrir</button>
+    <button data-cmd="save" title="Enregistrer (Ctrl+S)">Enregistrer</button>
+    <button data-cmd="demo" title="Charger un plan d'exemple">Exemple</button>
   </div>
-  <div class="tb-group">
-    <span class="tb-label">Fichier</span>
-    <button id="btn-new" title="Nouveau plan">Nouveau</button>
-    <button id="btn-open" title="Ouvrir un projet .json">Ouvrir…</button>
-    <button id="btn-save" title="Enregistrer le projet (.json)">Enregistrer</button>
-    <button id="btn-demo" title="Charger un plan de démonstration">Exemple</button>
-    <button id="btn-demo-lln" title="Plan type Service Incendie de la Grand'Place de Louvain-la-Neuve (fond de carte auto)">Exemple LLN 🚨</button>
-    <button id="btn-fond" title="Importer un fond de carte (OpenStreetMap, orthophoto IGN, image perso)">🗺 Fond de carte…</button>
+  <div class="grp">
+    <button data-cmd="bg" class="accent" title="Fond de plan : carte en ligne (adresse), image, PDF">🗺 Fond de plan</button>
   </div>
-  <div class="tb-group">
-    <span class="tb-label">Édition</span>
-    <button id="btn-undo" title="Annuler (Ctrl+Z)">↶</button>
-    <button id="btn-redo" title="Rétablir (Ctrl+Y)">↷</button>
-    <button id="btn-duplicate" title="Dupliquer (Ctrl+D)">⧉</button>
-    <button id="btn-delete" title="Supprimer (Suppr)">🗑</button>
+  <div class="grp">
+    <button data-cmd="undo" title="Annuler (Ctrl+Z)">↶</button>
+    <button data-cmd="redo" title="Rétablir (Ctrl+Y)">↷</button>
   </div>
-  <div class="tb-group">
-    <span class="tb-label">Outils</span>
-    <button id="tool-select" class="tool active" title="Sélection / déplacement (V)">➤</button>
-    <button id="tool-hand" class="tool" title="Main / panoramique (Espace)">✋</button>
-    <button id="tool-measure" class="tool" title="Cotation / mesure (M)">📏</button>
-    <button id="tool-text" class="tool" title="Ajouter un texte (T)">T</button>
-    <button id="tool-scale" class="tool" title="Mettre le fond à l'échelle : 2 clics + distance réelle (G)">📐</button>
+  <div class="grp tools">
+    <button data-tool="select" class="on" title="Sélection / déplacement (V)">➤ Sélection</button>
+    <button data-tool="pan" title="Main (H, ou maintenir Espace / clic molette)">✋</button>
+    <button data-tool="measure" title="Mesurer / coter une distance (M) — s'accroche aux objets">📏 Coter</button>
+    <button data-tool="text" title="Texte (T)">T</button>
   </div>
-  <div class="tb-group">
-    <span class="tb-label">Affichage</span>
-    <button id="btn-zoom-out" title="Zoom arrière">−</button>
-    <span id="zoom-level" class="tb-value">1:630</span>
-    <select id="zoom-scale" title="Aller directement à une échelle précise (zoom au mètre près)">
-      <option value="">Échelle…</option><option>1:20</option><option>1:50</option><option>1:100</option>
-      <option>1:200</option><option>1:250</option><option>1:500</option><option>1:1000</option><option>1:2000</option>
-    </select>
-    <button id="btn-zoom-in" title="Zoom avant">+</button>
-    <button id="btn-zoom-fit" title="Ajuster à la vue">⤢</button>
-    <label class="tb-check"><input type="checkbox" id="chk-grid" checked> Grille</label>
-    <label class="tb-check"><input type="checkbox" id="chk-snap" checked> Aimant</label>
-    <button id="btn-3d" title="Vue 3D isométrique façon SketchUp (masses extrudées) / 2D façon Vectorworks">🎲 3D</button>
-    <label class="tb-check"><input type="checkbox" id="chk-labels" checked> Étiquettes</label>
-    <select id="labels-size" title="Taille des étiquettes (elles se réduisent aussi automatiquement quand on dézoome)">
-      <option value="0.6">S</option><option value="1" selected>M</option><option value="1.4">L</option>
-    </select>
+  <div class="grp">
+    <label class="chk"><input type="checkbox" id="opt-snap" checked> Aimant</label>
+    <label class="chk"><input type="checkbox" id="opt-grid" checked> Grille</label>
+    <label class="chk"><input type="checkbox" id="opt-labels" checked> Noms</label>
+    <label class="chk"><input type="checkbox" id="opt-cards" checked> Cartes</label>
   </div>
-  <div class="tb-group tb-right">
-    <button id="btn-export-svg" title="Exporter en SVG">SVG</button>
-    <button id="btn-export-png" title="Exporter en PNG (haute résolution)">PNG</button>
-    <button id="btn-print" class="primary" title="Mise en page + impression PDF (cartouche, légende, échelle)">🖨 PDF / Impression</button>
+  <div class="grp right">
+    <button data-cmd="report" title="Quantitatif, liste d'implantation, contrôle sécurité">📋 Rapport</button>
+    <button data-cmd="png" title="Exporter une image PNG">PNG</button>
+    <button data-cmd="print" class="primary" title="Mise en page PDF avec cartouche, légende, échelle">🖨 Plan PDF</button>
   </div>
 </header>
 
-<div id="workspace">
-  <aside id="sidebar-left">
-    <div class="panel-title">Bibliothèque</div>
+<div id="main">
+  <aside id="left">
+    <input id="lib-search" type="search" placeholder="Rechercher un élément…">
     <div id="library"></div>
-    <div class="panel-title" style="margin-top:10px">Calques</div>
-    <div id="layers"></div>
   </aside>
 
-  <main id="canvas-wrap">
-    <svg id="canvas" xmlns="http://www.w3.org/2000/svg" tabindex="0"></svg>
-    <div id="measure-hud" class="hidden"></div>
-  </main>
+  <section id="stage">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg" tabindex="0">
+      <g id="world">
+        <g id="g-bg"></g>
+        <g id="g-grid"></g>
+        <g id="g-items"></g>
+        <g id="g-cards"></g>
+      </g>
+      <g id="g-ui"></g>
+    </svg>
+    <div id="hint" class="hidden"></div>
+    <div id="zoombox">
+      <button data-cmd="zoomout" title="Zoom arrière">−</button>
+      <select id="scale-select" title="Échelle écran">
+        <option value="">1:—</option>
+        <option>50</option><option>100</option><option>200</option><option>250</option><option>500</option><option>1000</option><option>2000</option>
+      </select>
+      <button data-cmd="zoomin" title="Zoom avant">+</button>
+      <button data-cmd="fit" title="Tout voir (F)">⤢</button>
+    </div>
+    <div id="scalebar"></div>
+  </section>
 
-  <aside id="sidebar-right">
-    <div class="panel-title">Propriétés</div>
-    <div id="properties"><p class="hint">Sélectionnez un objet sur le plan…</p></div>
-    <div class="panel-title" style="margin-top:10px">Étiquette normée</div>
-    <div id="label-preview"><p class="hint">Aucun objet sélectionné.</p></div>
+  <aside id="right">
+    <div class="tabs">
+      <button data-tab="props" class="on">Propriétés</button>
+      <button data-tab="layers">Calques</button>
+      <button data-tab="doc">Projet</button>
+    </div>
+    <div id="tab-props" class="tab"></div>
+    <div id="tab-layers" class="tab hidden"></div>
+    <div id="tab-doc" class="tab hidden"></div>
   </aside>
 </div>
 
-<footer id="statusbar">
-  <span id="st-coords">x: — m · y: — m</span>
-  <span id="st-scale">Échelle écran : 1 m = — px</span>
-  <span id="st-count">0 objet</span>
-  <span id="st-msg" class="right"></span>
+<footer id="status">
+  <span id="st-pos">x — · y —</span>
+  <span id="st-scale"></span>
+  <span id="st-count"></span>
+  <span id="st-msg"></span>
 </footer>
 
-<input type="file" id="file-input" accept="application/json,.json" class="hidden">
+<div id="modal" class="hidden"><div class="box"><button class="x" data-close>×</button><div id="modal-body"></div></div></div>
+<div id="sheet-wrap" class="hidden"></div>
+<input type="file" id="file-open" accept=".json,application/json" class="hidden">
+<input type="file" id="file-bg" accept="image/*,application/pdf,.pdf" class="hidden">
 
-<div id="print-modal" class="modal hidden">
-  <div class="modal-box">
-    <h2>Mise en page — Plan de sécurité</h2>
-    <div class="form-row"><label>Échelle d'impression</label>
-      <select id="print-scale">
-        <option value="100">1:100</option>
-        <option value="200" selected>1:200</option>
-        <option value="250">1:250</option>
-        <option value="500">1:500</option>
-        <option value="1000">1:1000</option>
-      </select>
-    </div>
-    <div class="form-row"><label>Format papier</label>
-      <select id="print-format">
-        <option value="A3L">A3 paysage</option>
-        <option value="A2L">A2 paysage</option>
-        <option value="A1L">A1 paysage</option>
-        <option value="A0L" selected>A0 paysage</option>
-      </select>
-    </div>
-    <div class="form-row"><label>Événement</label><input id="print-event" type="text" placeholder="Nom du festival / événement"></div>
-    <div class="form-row"><label>Titre du plan</label><input id="print-title" type="text" value="Plan de masse — Site festival"></div>
-    <div class="form-row"><label>Dessiné par</label><input id="print-author" type="text" placeholder="Bureau d'études / technique"></div>
-    <div class="form-row"><label>Visa SDIS / Pompiers</label><input id="print-visa" type="text" placeholder="À compléter par le service prévention"></div>
-    <label class="form-check"><input type="checkbox" id="print-cartouche" checked> Cartouche &amp; légende</label>
-    <label class="form-check"><input type="checkbox" id="print-north" checked> Flèche nord &amp; échelle graphique</label>
-    <div class="modal-actions">
-      <button id="btn-print-go" class="primary">Générer l'aperçu &amp; imprimer (PDF)</button>
-      <button id="btn-print-close">Fermer</button>
-    </div>
-  </div>
-</div>
-
-<div id="fond-modal" class="modal hidden">
-  <div class="modal-box" style="width:480px">
-    <h2>🗺 Fond de carte géoréférencé</h2>
-    <div class="form-row"><label>Source</label>
-      <select id="fond-source"></select>
-    </div>
-    <div class="form-row"><label>Adresse du site</label>
-      <input id="fond-adresse" type="text" placeholder="ex : Parc de la Villette, Paris" style="flex:1">
-      <button id="fond-chercher" type="button">Chercher</button>
-    </div>
-    <div class="form-row"><label>Lat / Lon</label>
-      <input id="fond-lat" type="text" placeholder="48.8566" style="width:90px">
-      <input id="fond-lon" type="text" placeholder="2.3522" style="width:90px">
-      <label style="width:auto">Zoom</label>
-      <select id="fond-zoom" style="width:70px"><option>15</option><option>16</option><option selected>17</option><option>18</option><option>19</option><option>20</option><option>21</option></select>
-      <label style="width:auto">Taille</label>
-      <select id="fond-taille" style="width:90px"><option value="768">768 px</option><option value="1024" selected>1024 px</option><option value="1536">1536 px</option><option value="2048">2048 px</option></select>
-    </div>
-    <div class="form-row"><label></label><button id="fond-test" type="button">🔍 Tester &amp; prévisualiser les cartes à cet endroit</button></div>
-    <div id="fond-tests"></div>
-    <p class="hint">Cliquez une vignette pour choisir la carte. ✓ = répond vraiment à cet endroit (sinon repli automatique). Les imports DXF/KML/GeoJSON restent <b>vectoriels</b> dans le plan.</p>
-    <div class="form-row"><label>Modèle tuiles</label><input id="fond-template" type="text" placeholder="https://…/{z}/{x}/{y}.png (source « perso »)"></div>
-    <div class="form-row"><label>URL image</label><input id="fond-url" type="text" placeholder="https://… (source « URL »)"></div>
-    <div class="form-row"><label>Fichier</label><input id="fond-file" type="file" accept="image/*,.dxf,.kml,.geojson,.json,.csv,.txt" style="font-size:11px"></div>
-    <div class="form-row"><label>Unités DXF</label>
-      <select id="fond-units" style="width:140px"><option value="1" selected>mètres (m)</option><option value="0.01">centimètres (cm)</option><option value="0.001">millimètres (mm)</option></select>
-      <span class="hint">unité du dessin AutoCAD importé</span>
-    </div>
-    <div class="form-row"><label>Échelle image</label>
-      <input id="fond-mpp" type="number" step="0.001" value="1" style="width:110px"> m/pixel (auto pour OSM/IGN, à régler pour une image perso)
-    </div>
-    <div class="form-row"><label>Opacité</label><input id="fond-opacity" type="number" step="0.1" min="0.1" max="1" value="0.6"></div>
-    <p id="fond-msg" style="color:var(--muted);font-size:12px;min-height:16px"></p>
-    <div class="modal-actions">
-      <button id="fond-go" class="primary">Ajouter le fond de carte</button>
-      <button id="fond-close">Annuler</button>
-    </div>
-    <p class="hint" style="margin-top:8px">Formats acceptés : images (png/jpg/svg…), <b>DXF AutoCAD</b>, <b>KML / GeoJSON</b>, <b>CSV de points levés GPS</b> (lat;lon ou x;y), ou glisser-déposer directement sur le plan. Le fond est placé au centre de l'écran sur le calque « Fond de carte » — réglez l'échelle avec l'outil <b>📐 (2 clics + distance réelle)</b> ou le champ m/pixel. Sources tuilées officielles : © OpenStreetMap · © NGI-IGN Belgium · © Digitaal Vlaanderen · © SPW Wallonie · © IGN.</p>
-  </div>
-</div>
-
-<div id="print-sheet" class="hidden"></div>
-
-<script src="js/library.js"></script>
+<script src="js/geom.js"></script>
+<script src="js/catalog.js"></script>
 <script src="js/store.js"></script>
-<script src="js/labels.js"></script>
-<script src="js/render.js"></script>
-<script src="js/interact.js"></script>
-<script src="js/panel.js"></script>
-<script src="js/export.js"></script>
-<script src="js/fond.js"></script>
-<script src="js/import.js"></script>
-<script src="js/view3d.js"></script>
+<script src="js/view.js"></script>
+<script src="js/tools.js"></script>
+<script src="js/background.js"></script>
+<script src="js/report.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/demo.js"></script>
-<script src="js/main.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
