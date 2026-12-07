@@ -113,6 +113,16 @@
     /* sélection, poignées, prévisualisation outil (repère écran) */
     drawUi() {
       let out = "";
+      const T = FP.tools, ebg = T && T.tool === "bgmove" && FP.bg.get(T.bgId);
+      if (ebg && ebg.kind === "image") {
+        const sp = T.bgCorners(ebg).map(p => this.toScreen(p[0], p[1]));
+        out += `<path d="M${sp.map(p => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L")}Z" fill="none" stroke="#f97316" stroke-width="2" stroke-dasharray="8 4" pointer-events="none"/>`;
+        sp.forEach((p, i) => { out += `<rect class="hdl" data-h="bgscale" data-i="${i}" x="${p[0] - 7}" y="${p[1] - 7}" width="14" height="14" fill="#fff" stroke="#f97316" stroke-width="2.5" style="cursor:nwse-resize"/>`; });
+        const top = [(sp[0][0] + sp[1][0]) / 2, (sp[0][1] + sp[1][1]) / 2], c = this.toScreen(ebg.x, ebg.y);
+        const L = Math.hypot(top[0] - c[0], top[1] - c[1]) || 1, rp = [top[0] + ((top[0] - c[0]) / L) * 30, top[1] + ((top[1] - c[1]) / L) * 30];
+        out += `<line x1="${top[0]}" y1="${top[1]}" x2="${rp[0]}" y2="${rp[1]}" stroke="#f97316" stroke-width="2"/><circle class="hdl" data-h="bgrot" cx="${rp[0]}" cy="${rp[1]}" r="9" fill="#fff" stroke="#f97316" stroke-width="2.5" style="cursor:grab"/>`;
+        out += `<path d="M${c[0] - 8} ${c[1]}H${c[0] + 8}M${c[0]} ${c[1] - 8}V${c[1] + 8}" stroke="#f97316" stroke-width="2" pointer-events="none"/>`;
+      }
       const sel = S.selected();
       sel.forEach(it => {
         const o = G.visOutline(it);

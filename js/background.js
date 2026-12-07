@@ -14,10 +14,10 @@
     osm: { name: "OpenStreetMap (plan)", zmax: 19, attr: "© OpenStreetMap", url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` },
     positron: { name: "Plan clair (CARTO Positron) — idéal impression", zmax: 20, attr: "© OpenStreetMap © CARTO", url: (z, x, y) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png` },
     esri: { name: "Satellite (Esri World Imagery)", zmax: 19, attr: "© Esri, Maxar, Earthstar", url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}` },
-    vlortho: { name: "🇧🇪 Flandre/Bruxelles — orthophoto récente", zmax: 21, attr: "© Digitaal Vlaanderen", url: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}` },
+    vlortho: { name: "🇧🇪 Flandre/Bruxelles — orthophoto récente", zmax: 21, attr: "© Digitaal Vlaanderen", url: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}` },
     vlgrb: { name: "🇧🇪 Flandre — plan GRB (cadastral)", zmax: 21, attr: "© Digitaal Vlaanderen", url: (z, x, y) => `https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=grb_bsk&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}` },
     walortho: { name: "🇧🇪 Wallonie — orthophoto récente (SPW)", zmax: 21, attr: "© SPW", url: wms("https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer", "0") },
-    ngi: { name: "🇧🇪 Belgique — carte topo NGI", zmax: 17, attr: "© NGI-IGN", url: (z, x, y) => `https://www.ngi.be/cartoweb/1.0.0/topo/default/3857/${z}/${y}/${x}.png` },
+    ngi: { name: "🇧🇪 Belgique — carte topo NGI", zmax: 17, attr: "© NGI-IGN", url: (z, x, y) => `https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/${z}/${y}/${x}.png` },
     ignortho: { name: "🇫🇷 France — orthophoto IGN", zmax: 19, attr: "© IGN", url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/jpeg` },
     ignplan: { name: "🇫🇷 France — Plan IGN v2", zmax: 19, attr: "© IGN", url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/png` },
   };
@@ -75,6 +75,13 @@
         if (bg.hidden) return;
         if (bg.kind === "tiles") {
           this.tiles(bg, { x0, y0, x1, y1 }, view.s).forEach(t => want.push({ key: t.key, attrs: { href: t.url, x: t.x, y: t.y, width: t.w + 0.02, height: t.h + 0.02, opacity: bg.opacity, preserveAspectRatio: "none" } }));
+        } else if (bg.kind === "vector" && FP.vector) {
+          FP.vector.list(bg, { x0, y0, x1, y1 }, view.s).forEach(t => {
+            const html = FP.vector.tileMarkup(bg, t, () => view.render());
+            if (html != null) want.push({ key: FP.vector.key(bg, t) + "/" + bg.id, tag: "g", html, attrs: { opacity: bg.opacity, transform: `translate(${bg.ox || 0},${bg.oy || 0})` } });
+          });
+        } else if (bg.kind === "svg") {
+          want.push({ key: "svg/" + bg.id, tag: "g", html: bg.markup, attrs: { opacity: bg.opacity, transform: `translate(${bg.ox || 0},${bg.oy || 0})` } });
         } else if (bg.kind === "image") {
           if (!this.urls[bg.id]) this.urls[bg.id] = this.blobUrl(bg.src);
           want.push({ key: "img/" + bg.id + "/" + bg.src.length, attrs: { href: this.urls[bg.id], x: bg.x - bg.w / 2, y: bg.y - bg.h / 2, width: bg.w, height: bg.h, opacity: bg.opacity, preserveAspectRatio: "none", transform: `rotate(${bg.rot || 0} ${bg.x} ${bg.y})` } });
@@ -86,9 +93,10 @@
       want.forEach(x => {
         let n = have.get(x.key);
         if (!n) {
-          n = document.createElementNS("http://www.w3.org/2000/svg", "image");
+          n = document.createElementNS("http://www.w3.org/2000/svg", x.tag || "image");
           n.dataset.key = x.key;
-          n.addEventListener("error", () => { n.style.display = "none"; });
+          if (x.html != null) n.innerHTML = x.html;
+          else n.addEventListener("error", () => { n.style.display = "none"; });
         }
         Object.entries(x.attrs).forEach(([a, v]) => n.setAttribute(a, v));
         gEl.appendChild(n); // remet dans l'ordre
@@ -104,7 +112,7 @@
       } catch (e) { return dataUrl; }
     },
     attribution() {
-      return [...new Set(S.doc.backgrounds.filter(b => b.kind === "tiles" && !b.hidden).map(b => (PROVIDERS[b.provider] || {}).attr).filter(Boolean))].join(" · ");
+      return [...new Set(S.doc.backgrounds.filter(b => !b.hidden).map(b => b.kind === "tiles" ? (PROVIDERS[b.provider] || {}).attr : b.kind === "vector" ? "© OpenMapTiles © OpenStreetMap" : b.attr).filter(Boolean))].join(" · ");
     },
 
     /* markup autonome (export) : images en data-URL, tuiles chargées et intégrées */
@@ -118,6 +126,8 @@
           const data = await Promise.all(ts.map(t => this.fetchData(t.url)));
           ts.forEach((t, i) => { if (data[i]) out += `<image href="${data[i]}" x="${t.x}" y="${t.y}" width="${t.w + 0.02}" height="${t.h + 0.02}" opacity="${bg.opacity}" preserveAspectRatio="none"/>`; });
         }
+        if (bg.kind === "vector" && FP.vector) out += await FP.vector.exportMarkup(bg, b, pxPerM);
+        if (bg.kind === "svg") out += `<g opacity="${bg.opacity}" transform="translate(${bg.ox || 0},${bg.oy || 0})">${bg.markup}</g>`;
       }
       return out;
     },
@@ -139,8 +149,11 @@
     addMap(provider, lat, lon, opacity) {
       if (!S.doc.geo) S.doc.geo = { lat, lon };
       const p = this.toPlan(lat, lon);
-      S.doc.backgrounds = S.doc.backgrounds.filter(b => b.kind !== "tiles");
-      S.doc.backgrounds.unshift({ id: S.uid(), kind: "tiles", provider, opacity: opacity == null ? 0.85 : opacity, ox: 0, oy: 0, name: PROVIDERS[provider].name });
+      S.doc.backgrounds = S.doc.backgrounds.filter(b => b.kind !== "tiles" && b.kind !== "vector");
+      if (/^vec:/.test(provider)) {
+        const style = provider.slice(4);
+        S.doc.backgrounds.unshift({ id: S.uid(), kind: "vector", style, opacity: opacity == null ? 1 : opacity, ox: 0, oy: 0, name: "Fond vectoriel OSM — " + FP.vector.STYLES[style].name });
+      } else S.doc.backgrounds.unshift({ id: S.uid(), kind: "tiles", provider, opacity: opacity == null ? 0.85 : opacity, ox: 0, oy: 0, name: PROVIDERS[provider].name });
       S.commit();
       FP.view.fit({ x0: p[0] - 120, y0: p[1] - 80, x1: p[0] + 120, y1: p[1] + 80 });
     },
@@ -165,7 +178,7 @@
         S.commit();
         FP.view.fit({ x0: bg.x - bg.w / 2, y0: bg.y - bg.h / 2, x1: bg.x + bg.w / 2, y1: bg.y + bg.h / 2 });
         ui.msg(`Fond « ${file.name} » ajouté (${G.fmt(bg.w, 1)} × ${G.fmt(bg.h, 1)} m). Calibrez-le si besoin.`);
-        if (w === 100) setTimeout(() => { if (confirm("Calibrer ce fond maintenant ?\nCliquez ensuite 2 points dont vous connaissez la distance réelle (ex. une cote du plan, la largeur d'une rue).")) FP.tools.startCalib(bg.id); }, 50);
+        FP.tools.startBgEdit(bg.id);
       } catch (e) {
         ui.msg("Import impossible : " + (e.message || e));
       }
@@ -210,14 +223,15 @@
   B.openDialog = function () {
     const ui = FP.ui;
     const g = S.doc.geo;
-    const provOpts = Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("");
+    const provOpts = `<optgroup label="Vectoriel (net à toutes les échelles, PDF vectoriel)">${Object.entries(FP.vector.STYLES).map(([k, st]) => `<option value="vec:${k}">⬡ Vectoriel OSM — ${esc(st.name)}</option>`).join("")}</optgroup><optgroup label="Images (tuiles)">` + Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("") + "</optgroup>";
     const list = S.doc.backgrounds.map(bg => `
       <div class="bgrow" data-id="${bg.id}">
-        <div class="bgname">${bg.kind === "tiles" ? "🗺" : "🖼"} ${esc(bg.name || bg.provider)}</div>
+        <div class="bgname">${{ tiles: "🗺", vector: "⬡", svg: "🏢" }[bg.kind] || "🖼"} ${esc(bg.name || bg.provider)}</div>
         <label>Opacité <input type="range" min="0.1" max="1" step="0.05" value="${bg.opacity}" data-a="opacity"></label>
         <label class="chk"><input type="checkbox" data-a="hidden" ${bg.hidden ? "" : "checked"}> visible</label>
+        ${bg.kind === "svg" ? `<label class="chk"><input type="checkbox" data-a="snap" ${bg.nosnap ? "" : "checked"}> accroche</label>` : ""}
         ${bg.kind === "image" ? `<label>Largeur (m) <input type="number" step="0.1" value="${G.round(bg.w, 2)}" data-a="w"></label><label>Rotation (°) <input type="number" step="0.5" value="${bg.rot || 0}" data-a="rot"></label><button data-a="calib">📐 Calibrer (2 points)</button>` : ""}
-        <button data-a="move">✥ Déplacer à la souris</button>
+        <button data-a="move">✥ Ajuster sur le plan${bg.kind === "image" ? " (déplacer, redimensionner, tourner)" : " (déplacer)"}</button>
         <button data-a="del" class="danger">Supprimer</button>
       </div>`).join("") || '<p class="muted">Aucun fond pour l\'instant.</p>';
     ui.modal(`
@@ -229,6 +243,8 @@
           <div id="bg-res" class="results"></div>
           <div class="row"><label>Carte</label><select id="bg-prov">${provOpts}</select></div>
           <div class="row"><label>Lat / Lon</label><input id="bg-lat" value="${g ? g.lat.toFixed(6) : ""}" placeholder="50.8466"><input id="bg-lon" value="${g ? g.lon.toFixed(6) : ""}" placeholder="4.3528"><button id="bg-add">Afficher</button></div>
+          <div class="row"><button id="bg-osm" title="Télécharge bâtiments, voiries, trottoirs, clôtures, arbres, bornes incendie de la zone visible et les fige dans le projet (hors-ligne, vectoriel, accroche sur les coins de bâtiments)">🏢 Importer OSM détaillé (zone visible)</button><select id="bg-osm-st">${Object.entries(FP.vector.STYLES).map(([k, st]) => `<option value="${k}" ${k === "nb" ? "selected" : ""}>${esc(st.name)}</option>`).join("")}</select></div>
+          <div id="bg-osm-msg" class="muted"></div>
           <p class="muted">La carte est à l'échelle réelle (1 m du plan = 1 m sur le terrain). Le point d'origine (0,0) du plan est placé sur l'adresse. Les orthophotos belges récentes (Flandre / Bruxelles 15 cm, Wallonie) permettent de dessiner au sol près.</p>
         </section>
         <section>
@@ -241,7 +257,7 @@
       <h3>Fonds actuels</h3>
       <div id="bg-list">${list}</div>`, "wide");
     const $ = id => document.getElementById(id);
-    if (g) $("bg-prov").value = (S.doc.backgrounds.find(b => b.kind === "tiles") || {}).provider || "osm";
+    { const cur = S.doc.backgrounds.find(b => b.kind === "tiles" || b.kind === "vector"); $("bg-prov").value = cur ? (cur.kind === "vector" ? "vec:" + cur.style : cur.provider) : "vec:plan"; }
     const search = async () => {
       const q = $("bg-q").value.trim(); if (!q) return;
       $("bg-res").innerHTML = '<p class="muted">Recherche…</p>';
@@ -263,7 +279,22 @@
     $("bg-go").onclick = search;
     $("bg-q").onkeydown = e => { if (e.key === "Enter") search(); };
     $("bg-add").onclick = add;
-    $("bg-prov").onchange = () => { const t = S.doc.backgrounds.find(b => b.kind === "tiles"); if (t) { t.provider = $("bg-prov").value; t.name = PROVIDERS[t.provider].name; S.commit(); } };
+    $("bg-prov").onchange = () => {
+      const i = S.doc.backgrounds.findIndex(b => b.kind === "tiles" || b.kind === "vector");
+      if (i < 0) return;
+      const t = S.doc.backgrounds[i], v = $("bg-prov").value, base = { id: t.id, ox: t.ox || 0, oy: t.oy || 0, hidden: t.hidden };
+      S.doc.backgrounds[i] = /^vec:/.test(v)
+        ? { ...base, kind: "vector", style: v.slice(4), opacity: 1, name: "Fond vectoriel OSM — " + FP.vector.STYLES[v.slice(4)].name }
+        : { ...base, kind: "tiles", provider: v, opacity: t.kind === "tiles" ? t.opacity : 0.85, name: PROVIDERS[v].name };
+      S.commit(); B.openDialog();
+    };
+    $("bg-osm").onclick = async () => {
+      const v = FP.view, { w, h } = v.size(), [x0, y0] = v.toWorld(0, 0), [x1, y1] = v.toWorld(w, h);
+      $("bg-osm-msg").textContent = "Téléchargement des données OpenStreetMap…";
+      $("bg-osm").disabled = true;
+      try { const bg = await FP.vector.importOsm({ x0, y0, x1, y1 }, $("bg-osm-st").value); ui.msg(bg.name + " ajouté"); B.openDialog(); }
+      catch (e) { $("bg-osm-msg").textContent = "Erreur : " + e.message; $("bg-osm").disabled = false; }
+    };
     $("bg-file").onclick = () => { ui.closeModal(); document.getElementById("file-bg").click(); };
     $("bg-list").querySelectorAll(".bgrow").forEach(row => {
       const bg = B.get(row.dataset.id);
@@ -273,10 +304,11 @@
         el.addEventListener(ev, () => {
           if (a === "opacity") { bg.opacity = +el.value; FP.view.render(); }
           else if (a === "hidden") { bg.hidden = !el.checked; FP.view.render(); }
+          else if (a === "snap") { bg.nosnap = !el.checked; }
           else if (a === "w") { const f = (+el.value) / bg.w; if (f > 0) { bg.w *= f; bg.h *= f; FP.view.render(); } }
           else if (a === "rot") { bg.rot = +el.value || 0; FP.view.render(); }
           else if (a === "calib") { ui.closeModal(); FP.tools.startCalib(bg.id); }
-          else if (a === "move") { ui.closeModal(); FP.tools.setTool("bgmove"); FP.tools.bgId = bg.id; FP.tools.hint("✥ Glissez pour déplacer le fond. Échap pour terminer."); }
+          else if (a === "move") { ui.closeModal(); FP.tools.startBgEdit(bg.id); }
           else if (a === "del") { S.doc.backgrounds = S.doc.backgrounds.filter(b => b !== bg); S.commit(); B.openDialog(); }
         });
         if (ev === "input") el.addEventListener("change", () => S.commit());

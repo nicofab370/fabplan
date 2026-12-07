@@ -13,8 +13,12 @@ Cliquez **Exemple** pour voir un plan complet.
 ## Flux de travail
 
 1. **🗺 Fond de plan**
-   - **Carte en ligne géoréférencée** : cherchez l'adresse. Fonds disponibles : OpenStreetMap, plan clair CARTO (idéal à l'impression), satellite Esri, **orthophotos récentes Flandre/Bruxelles (15 cm) et Wallonie (SPW)**, NGI, IGN France (ortho + plan). Le plan est à l'échelle du terrain et le point 0,0 correspond à l'adresse.
-   - **Plan fourni (PDF ou image)** : PDF d'architecte, export DWG, scan… Si l'échelle du PDF est connue (1:200…), le calage est automatique. Sinon, **Calibrer** : 2 clics + la distance réelle. Le fond peut être déplacé, tourné ou rendu plus transparent. Glisser-déposer du fichier sur le plan accepté.
+   - **Carte en ligne géoréférencée** : cherchez l'adresse. Le plan est à l'échelle du terrain et le point 0,0 correspond à l'adresse.
+     - **Fond vectoriel OSM** (par défaut, tuiles vectorielles OpenFreeMap, monde entier, sans clé) : bâtiments, voiries à leur largeur réelle, eau, parcs, noms de rues, numéros. Net à toutes les échelles et **vectoriel dans le PDF**. Styles « Plan couleur » et « Plan N&B (pompiers / impression) ».
+     - **Import OSM détaillé (figé)** : télécharge la zone visible (bâtiments, voiries, trottoirs, clôtures, arbres, bornes incendie, éclairage, bancs, potelets) et l'enregistre dans le projet : utilisable hors-ligne, et les outils **s'accrochent aux coins et façades des bâtiments**.
+     - Fonds images : OpenStreetMap, plan clair CARTO, satellite Esri, **orthophotos récentes Flandre/Bruxelles (15 cm) et Wallonie (SPW)**, plan GRB, carte topo NGI, IGN France (ortho + plan, France uniquement).
+   - **Plan fourni (PDF ou image)** : PDF d'architecte, export DWG, scan… Si l'échelle du PDF est connue (1:200…), le calage est automatique. Sinon, **Calibrer** : 2 clics + la distance réelle. Glisser-déposer du fichier sur le plan accepté.
+   - **Ajuster le fond importé** (automatique après l'import, ou double-clic sur le fond, ou ✥ dans Calques) : glisser = déplacer, **coins = redimensionner** (proportions gardées, coin opposé fixe), **rond = tourner** (Maj = pas de 15°), barre avec largeur / hauteur / angle exacts, ±90°, opacité, calibrage.
 2. **Glisser-déposer** les éléments depuis la bibliothèque (ou clic = placé au centre). Plus de 70 éléments à leurs dimensions réelles :
    - scènes, ailes, régie FOH, tours delay, écrans LED
    - tentes 3×3 → chapiteaux 20×30, stands, containers, **pieds / lestages**
@@ -25,7 +29,9 @@ Cliquez **Exemple** pour voir un plan complet.
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
 3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
-   - **Barrièrage automatique** autour d'une sélection (avec une marge), **crash barrière en front de scène** en un clic.
+   - **Longueurs fixes** : un panneau Heras fait 3,5 m, point. Le tracé s'adapte aux panneaux (et pas l'inverse) : chaque segment est recalé sur un nombre **entier** d'éléments, en dessinant comme en déplaçant un sommet.
+   - **Chevauchement uniquement manuel** : maintenir **Alt** en dessinant / en déplaçant un sommet donne une longueur libre ; le dernier panneau chevauche alors le précédent (dessiné décalé, « chevauch. x m », plot supplémentaire compté). Un chevauchement non autorisé est signalé en rouge et dans le contrôle ; bouton **« Ajuster en éléments entiers »**.
+   - **Barrièrage automatique** autour d'une sélection (rectangle avec marge, côtés en panneaux entiers), **crash barrière en front de scène** en un clic (modules entiers).
    - **Zones** : zone public (surface × densité = effectif), périmètre, backstage, zone interdite, technique.
    - **Circulations** : allées, **voie pompiers 4 m**, chemins d'évacuation (largeur réelle dessinée), câbles électriques (longueur + mou).
 4. **Mesurer** (📏 Coter, touche M) : les cotes s'accrochent aux coins, bords et centres des objets et **restent sur le plan**. Sélectionnez 2 objets pour voir la distance bord à bord et centre à centre.
@@ -62,7 +68,8 @@ js/catalog.js         bibliothèque d'éléments et leur dessin SVG, quantitatif
 js/store.js           document, historique, sauvegarde
 js/view.js            rendu (zoom, grille, objets, cartes, poignées)
 js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
-js/background.js      fonds : cartes en ligne, images, PDF, calibrage
+js/background.js      fonds : cartes en ligne (tuiles), images, PDF, calibrage
+js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import OSM détaillé (Overpass)
 js/report.js          contrôle sécurité, quantitatif, implantation, PNG, feuille PDF
 js/ui.js              panneaux (bibliothèque, propriétés, calques, projet)
 js/demo.js            plan d'exemple

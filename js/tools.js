@@ -4,6 +4,7 @@
   const FP = (root.FP = root.FP || {});
   const G = FP.G, S = FP.store, V = FP.view;
   const $ = id => document.getElementById(id);
+  const esc = FP.esc;
   const SNAP_PX = 10;
 
   const T = (FP.tools = {
@@ -47,6 +48,10 @@
         cand.forEach(c => { const d = G.dist(c, w); if (d < bd) { bd = d; best = c; } });
       });
       if (best) return { p: best.slice(), how: "obj" };
+      // coins des bâtiments / clôtures d'un import OSM figé
+      const geoms = S.doc.backgrounds.filter(b => b.kind === "svg" && b.geom && !b.hidden && !b.nosnap);
+      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = [c[0] + (b.ox || 0), c[1] + (b.oy || 0)], d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
+      if (best) return { p: best, how: "obj" };
       // accroche sur les bords des objets
       let edge = null; bd = (SNAP_PX * 0.7) / V.s;
       S.doc.items.forEach(it => {
@@ -54,6 +59,7 @@
         const o = G.outline(it);
         G.segs(o.pts, o.closed).forEach(([a, b]) => { const q = G.projSeg(w, a, b), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } });
       });
+      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const o = [b.ox || 0, b.oy || 0], q = G.projSeg(w, [a[0] + o[0], a[1] + o[1]], [c[0] + o[0], c[1] + o[1]]), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
       if (edge) return { p: edge, how: "edge" };
       return { p: noGrid ? w : this.gridSnap(w), how: "grid" };
     },
@@ -68,6 +74,7 @@
       V.svg.classList.toggle("crosshair", t !== "select" && t !== "pan" && t !== "bgmove");
       V.svg.classList.toggle("grab", t === "pan" || t === "bgmove");
       V.overlay = "";
+      if (t !== "bgmove") this.bgBar(null);
       this.hint();
       V.render();
       document.querySelectorAll(".lib-item").forEach(n => n.classList.toggle("on", t === "draw" && n.dataset.type === drawType));
@@ -104,7 +111,15 @@
       if (this.tool === "calib") { this.calibClick(this.snapPoint(w, null, true).p); return; }
       if (this.tool === "bgmove") {
         const bg = FP.bg.get(this.bgId);
-        if (bg) { V.svg.setPointerCapture(e.pointerId); this.drag = { kind: "bgmove", bg, start: w, x: bg.kind === "image" ? bg.x : bg.ox || 0, y: bg.kind === "image" ? bg.y : bg.oy || 0, moved: true }; }
+        if (!bg) return;
+        V.svg.setPointerCapture(e.pointerId);
+        const h = e.target.closest && e.target.closest(".hdl");
+        if (h && h.dataset.h === "bgscale" && bg.kind === "image") {
+          const cs = this.bgCorners(bg), i = +h.dataset.i;
+          this.drag = { kind: "bgscale", bg, anchor: cs[(i + 2) % 4], corner: cs[i], o: { x: bg.x, y: bg.y, w: bg.w, h: bg.h } };
+        } else if (h && h.dataset.h === "bgrot" && bg.kind === "image") {
+          this.drag = { kind: "bgrot", bg, a0: Math.atan2(w[1] - bg.y, w[0] - bg.x), r0: bg.rot || 0 };
+        } else this.drag = { kind: "bgmove", bg, start: w, x: bg.kind === "image" ? bg.x : bg.ox || 0, y: bg.kind === "image" ? bg.y : bg.oy || 0, moved: true };
         return;
       }
 
@@ -172,10 +187,34 @@
         });
         V.render(); FP.ui.refreshSoft(); return;
       }
+      if (d.kind === "bgmove") {
+        const nx = d.x + w[0] - d.start[0], ny = d.y + w[1] - d.start[1];
+        if (d.bg.kind === "image") { d.bg.x = nx; d.bg.y = ny; } else { d.bg.ox = nx; d.bg.oy = ny; }
+        V.render(); this.bgBar(d.bg, true); return;
+      }
+      if (d.kind === "bgscale") {
+        // projection sur la diagonale : homothétie centrée sur le coin opposé, proportions conservées
+        const A = d.anchor, C = d.corner, vx = C[0] - A[0], vy = C[1] - A[1], L2 = vx * vx + vy * vy || 1;
+        const f = Math.max(0.01, ((w[0] - A[0]) * vx + (w[1] - A[1]) * vy) / L2);
+        Object.assign(d.bg, { w: d.o.w * f, h: d.o.h * f, x: A[0] + (d.o.x - A[0]) * f, y: A[1] + (d.o.y - A[1]) * f });
+        d.moved = true; V.render(); this.bgBar(d.bg, true); return;
+      }
+      if (d.kind === "bgrot") {
+        let a = d.r0 + ((Math.atan2(w[1] - d.bg.y, w[0] - d.bg.x) - d.a0) * 180) / Math.PI;
+        a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a * 10) / 10;
+        d.bg.rot = ((a % 360) + 540) % 360 - 180;
+        d.moved = true; V.render(); this.bgBar(d.bg, true); return;
+      }
       if (!it) return;
       if (d.kind === "vertex") {
         let p = this.snapPoint(w, [it.id]).p;
         if (e.shiftKey && it.pts.length > 1) { const prev = it.pts[d.i - 1] || it.pts[d.i + 1]; p = this.constrain(prev, p); }
+        const bd = FP.catalog.get(it.type);
+        if (bd && bd.kind === "barrier" && it.pts.length > 1) {
+          const prev = it.pts[d.i - 1] || (it.closed ? it.pts[it.pts.length - 1] : it.pts[d.i + 1]);
+          if (!e.altKey) p = FP.catalog.fitPanels([prev, p], FP.catalog.modOf(it))[1];
+          else if (!it.props.chevauchement) { it.props.chevauchement = true; FP.ui.msg("Chevauchement manuel activé pour ce tracé"); }
+        }
         it.pts[d.i] = p;
         d.moved = true; V.render(); FP.ui.refreshSoft(); return;
       }
@@ -197,11 +236,6 @@
         a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a * 2) / 2;
         it.rot = ((a % 360) + 360) % 360;
         d.moved = true; V.render(); FP.ui.refreshSoft(); return;
-      }
-      if (d.kind === "bgmove") {
-        const nx = d.x + w[0] - d.start[0], ny = d.y + w[1] - d.start[1];
-        if (d.bg.kind === "image") { d.bg.x = nx; d.bg.y = ny; } else { d.bg.ox = nx; d.bg.oy = ny; }
-        V.render(); return;
       }
       if (d.kind === "card") {
         it.card.dx = d.dx + w[0] - d.start[0]; it.card.dy = d.dy + w[1] - d.start[1];
@@ -234,7 +268,11 @@
     dbl(e) {
       // double-clic sur un objet : ouvre l'onglet propriétés et la carte
       const g = e.target.closest && e.target.closest(".it");
-      if (g) FP.ui.tab("props");
+      if (g) { FP.ui.tab("props"); return; }
+      if (this.tool !== "select") return;
+      const w = V.toWorld(...this.pos(e));
+      const bg = S.doc.backgrounds.slice().reverse().find(b => b.kind === "image" && !b.hidden && G.inside(this.bgLocal(b, w), [[-b.w / 2, -b.h / 2], [b.w / 2, -b.h / 2], [b.w / 2, b.h / 2], [-b.w / 2, b.h / 2]]));
+      if (bg) this.startBgEdit(bg.id);
     },
 
     /* ---------- tracés ---------- */
@@ -247,11 +285,19 @@
       let sn = this.snapPoint(w);
       let p = sn.p;
       if (e && e.shiftKey && this.pts.length) { p = this.constrain(this.pts[this.pts.length - 1], w); sn = { p, how: "angle" }; }
+      // barrières : longueurs en éléments ENTIERS (Heras 3,5 m…) ; Alt = longueur libre -> chevauchement manuel
+      const d = this.tool === "draw" && FP.catalog.get(this.drawType);
+      if (d && d.kind === "barrier" && this.pts.length && !(e && e.altKey)) {
+        const last = this.pts[this.pts.length - 1];
+        // moins d'un demi-élément : pas de nouveau point (évite un panneau parasite au double-clic)
+        sn = G.dist(last, sn.p) < d.module / 2 ? { p: last.slice(), how: "panel" } : { p: FP.catalog.fitPanels([last, sn.p], d.module)[1], how: sn.how === "angle" ? "angle" : "panel" };
+      }
       return sn;
     },
     addPoint(w, e) {
       const d = FP.catalog.get(this.drawType);
       const sn = this.nextPoint(w, e);
+      if (d.kind === "barrier" && e && e.altKey && this.pts.length) this.freeLen = true;
       // fermeture en cliquant sur le premier point
       if (this.pts.length >= 3 && G.dist(this.pts[0], w) * V.s < 12 && d.kind !== "dim" && d.kind !== "cable") { this.finish(true); return; }
       const last = this.pts[this.pts.length - 1];
@@ -266,8 +312,9 @@
       const pts = this.pts.slice();
       this.pts = [];
       V.overlay = "";
+      const free = this.freeLen; this.freeLen = false;
       if (pts.length >= (d.minPts || 2)) {
-        const it = S.addPath(this.drawType, pts, close);
+        const it = S.addPath(this.drawType, pts, close, d.kind === "barrier" && free ? { chevauchement: true } : undefined);
         FP.ui.msg(`${d.name} : ${FP.catalog.summary(it)}`);
         if (d.kind !== "dim") { this.setTool("select"); S.select([it.id]); return; }
       }
@@ -289,7 +336,7 @@
         if (d.kind === "barrier") {
           const mod = d.module;
           const q = FP.catalog.quantities({ type: d.type, pts: all, closed: false, props: { module: mod } });
-          info += ` · total ${G.fmt(tot, 1)} m · ${q.units} ${d.unit}`;
+          info += ` = ${Math.max(1, Math.ceil(L / mod - 0.005))} × ${G.fmt(mod)} m · total ${q.units} ${d.unit}` + (q.overlaps.length ? " · ⚠ chevauchement" : "") + (e && e.altKey ? "" : " · Alt = libre");
         } else if (all.length > 2) info += ` · total ${G.fmt(tot, 1)} m`;
         if (d.kind === "zone" && all.length > 2) info += ` · ${G.fmt(G.area(all), 0)} m²`;
         const ang = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
@@ -303,6 +350,59 @@
       else o += `<circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${d.color || "#f59e0b"}"/>`;
       V.overlay = o;
       V.render();
+    },
+
+    /* ---------- ajustement du fond importé : déplacer / redimensionner / tourner ---------- */
+    bgCorners(bg) { return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => G.rotate([bg.x + (a * bg.w) / 2, bg.y + (b * bg.h) / 2], [bg.x, bg.y], bg.rot || 0)); },
+    bgLocal(bg, w) { const p = G.rotate(w, [bg.x, bg.y], -(bg.rot || 0)); return [p[0] - bg.x, p[1] - bg.y]; },
+    startBgEdit(id) {
+      const bg = FP.bg.get(id); if (!bg) return;
+      S.select([]);
+      this.setTool("bgmove"); this.bgId = id;
+      this.bgBar(bg);
+      this.hint(bg.kind === "image" ? "✥ Glissez le fond pour le déplacer · coins = redimensionner · rond = tourner (Maj = 15°) · Entrée / Échap = terminer" : "✥ Glissez pour déplacer le fond · Entrée / Échap = terminer");
+    },
+    /* barre flottante d'édition du fond (valeurs numériques exactes) */
+    bgBar(bg, soft) {
+      const el = $("bgbar"); if (!el) return;
+      if (!bg) { el.classList.add("hidden"); el.innerHTML = ""; return; }
+      const img = bg.kind === "image";
+      if (soft && el.dataset.id === bg.id) {
+        const set = (a, v) => { const n = el.querySelector(`[data-a="${a}"]`); if (n && document.activeElement !== n) n.value = v; };
+        set("w", G.round(bg.w, 2)); set("h", G.round(bg.h, 2)); set("rot", G.round(bg.rot || 0, 1));
+        return;
+      }
+      el.dataset.id = bg.id;
+      el.innerHTML = `<b>${esc(bg.name || "Fond")}</b>
+        ${img ? `<label>L <input type="number" step="0.1" data-a="w" value="${G.round(bg.w, 2)}"> m</label>
+        <label>H <input type="number" step="0.1" data-a="h" value="${G.round(bg.h, 2)}"> m</label>
+        <label>↻ <input type="number" step="0.5" data-a="rot" value="${G.round(bg.rot || 0, 1)}">°</label>
+        <button data-a="rl" title="-90°">⟲</button><button data-a="rr" title="+90°">⟳</button>
+        <button data-a="calib" title="Cliquer 2 points de distance connue">📐 Calibrer</button>` : ""}
+        <label>Opacité <input type="range" min="0.1" max="1" step="0.05" data-a="opacity" value="${bg.opacity}"></label>
+        <button data-a="done" class="primary">✓ Terminer</button>`;
+      el.classList.remove("hidden");
+      el.querySelectorAll("[data-a]").forEach(n => {
+        const a = n.dataset.a;
+        if (n.tagName === "BUTTON") n.onclick = () => {
+          if (a === "done") { this.setTool("select"); return; }
+          if (a === "calib") { this.bgBar(null); this.startCalib(bg.id); return; }
+          bg.rot = (((bg.rot || 0) + (a === "rr" ? 90 : -90) + 540) % 360) - 180; S.commit(); this.bgBar(bg, true);
+        };
+        else {
+          n.oninput = () => {
+            const v = parseFloat(String(n.value).replace(",", "."));
+            if (a === "opacity") bg.opacity = v;
+            else if (!(v > 0) && a !== "rot") return;
+            else if (a === "w") { const f = v / bg.w; bg.w = v; bg.h *= f; }
+            else if (a === "h") { const f = v / bg.h; bg.h = v; bg.w *= f; }
+            else if (a === "rot") bg.rot = v || 0;
+            V.render(); this.bgBar(bg, true);
+          };
+          n.onchange = () => S.commit();
+          n.onkeydown = ev => ev.stopPropagation();
+        }
+      });
     },
 
     /* ---------- calibrage du fond ---------- */
@@ -357,6 +457,7 @@
         its.forEach(it => { it.id = S.uid(); const d = FP.catalog.get(it.type); it.ref = d && !d.noRef ? S.nextRef(d.ref) : ""; S.translate(it, dx, dy); });
         S.doc.items.push(...its); S.sel = its.map(i => i.id); S.commit(); return;
       }
+      if (this.tool === "bgmove" && (k === "Enter" || k === "Escape")) { this.setTool("select"); return; }
       if (this.tool === "draw" || this.tool === "calib") {
         if (k === "Enter") { this.finish(); return; }
         if (k === "Escape") { this.setTool("select"); return; }

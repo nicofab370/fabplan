@@ -21,8 +21,8 @@
     };
 
     // zones
-    path("perimetre", [[-4, -4], [86, -4], [86, 66], [-4, 66]]);
-    path("zonePublic", [[-3, 23], [85, 23], [85, 65], [-3, 65]], true, { nom: "ZONE PUBLIC", densite: 2, effectif: 2000 });
+    path("perimetre", [[-4, -4], [87, -4], [87, 66], [-4, 66]]);
+    path("zonePublic", [[-3, 23], [86, 23], [86, 65], [-3, 65]], true, { nom: "ZONE PUBLIC", densite: 2, effectif: 2000 });
     path("zoneBack", [[20, 0], [62, 0], [62, 12], [20, 12]], true, { nom: "BACKSTAGE" });
     path("zoneTech", [[66, 2], [82, 2], [82, 14], [66, 14]], true, { nom: "TECHNIQUE / STOCK" });
     // scène
@@ -31,7 +31,7 @@
     add("screen", 26, 18, { rot: 90, w: 4 }); add("screen", 56, 18, { rot: 90, w: 4 });
     add("foh", 41, 44, { props: { distance: 24 } });
     // crash barrière front de scène
-    path("crash", [[34, 20], [33.5, 22.5], [48.5, 22.5], [48, 20]], false, { fonction: "Front de scène (fosse 2,5 m)" });
+    path("crash", [[33.5, 20], [33.5, 23], [48.5, 23], [48.5, 20]], false, { fonction: "Front de scène (fosse 3 m)" });
     // bars et restauration
     const b1 = add("bar", 10, 30, { rot: 90, props: { nom: "BAR 1" } });
     add("bar", 72, 30, { rot: 90, props: { nom: "BAR 2" } });
@@ -50,24 +50,24 @@
     path("cable", [[72, 6], [66, 6], [64, 10], [62, 18]], false, { section: 35, intensite: 125 });
     path("cable", [[62, 18], [62, 24], [44, 24], [44, 44]], false, { section: 6, intensite: 32 });
     add("mat", 4, 30); add("mat", 78, 30); add("mat", 41, 62);
-    // barrièrage de site avec ouvertures (entrée sud, sorties est/ouest)
-    path("heras", [[30, 66], [-4, 66], [-4, 40]], false, { fonction: "Clôture de site" });
-    path("heras", [[-4, 34], [-4, -4], [86, -4], [86, 34]], false, { fonction: "Clôture de site" });
-    path("heras", [[86, 40], [86, 66], [52, 66]], false, { fonction: "Clôture de site" });
-    path("nadar", [[34, 66], [34, 72]], false, { fonction: "Couloirs d'entrée" });
-    path("nadar", [[48, 66], [48, 72]], false, { fonction: "Couloirs d'entrée" });
+    // barrièrage de site avec ouvertures (entrée sud, sorties est/ouest) — Heras 3,5 m : longueurs en panneaux entiers
+    path("heras", [[31, 66], [-4, 66], [-4, 41.5]], false, { fonction: "Clôture de site" });
+    path("heras", [[-4, 34.5], [-4, -4], [87, -4], [87, 34.5]], false, { fonction: "Clôture de site" });
+    path("heras", [[87, 41.5], [87, 66], [52, 66]], false, { fonction: "Clôture de site" });
+    path("nadar", [[34, 66], [34, 73.5]], false, { fonction: "Couloirs d'entrée" });
+    path("nadar", [[48, 66], [48, 73.5]], false, { fonction: "Couloirs d'entrée" });
     add("entree", 41, 68.5, { w: 18, h: 3, props: { nom: "ENTRÉE PUBLIC", couloirs: 3, largeur: 18 } });
     // sorties de secours
-    add("issue", -4, 37, { rot: 90, w: 5, h: 1.2, props: { largeur: 5 } });
-    add("issue", 86, 37, { rot: 270, w: 5, h: 1.2, props: { largeur: 5 } });
+    add("issue", -4, 38, { rot: 90, w: 5, h: 1.2, props: { largeur: 5 } });
+    add("issue", 87, 38, { rot: 270, w: 5, h: 1.2, props: { largeur: 5 } });
     add("issue", 41, 66, { rot: 180, w: 4, h: 1.2, props: { largeur: 4 } });
-    add("baes", -3, 34.3); add("baes", 85, 34.3); add("baes", 38.5, 65);
+    add("baes", -3, 34.3); add("baes", 86, 34.3); add("baes", 38.5, 65);
     // secours
     add("secours", 6, 4, { props: { nom: "POSTE DE SECOURS" } });
     add("dae", 10, 2);
     add("rassemblement", 96, 37);
     add("securite", 45, 62);
-    add("extincteur", 13, 25); add("extincteur", 69, 25); add("extincteur", 48, 12);
+    add("extincteur", 13, 25); add("extincteur", 69, 25); add("extincteur", 48, 9.5);
     add("extincteur", 72, 10); add("extincteur", 21, 54); add("extincteur", 41, 40);
     add("extincteur", 14, 46.5); add("extincteur", 68, 46.5); add("extincteur", 60, 21);
     add("wc", 78, 60); add("wc", 79.5, 60); add("wc", 81, 60);

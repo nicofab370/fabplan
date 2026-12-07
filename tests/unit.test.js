@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "store", "report"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "store", "report", "vector"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -40,18 +40,34 @@ test("géométrie : aire, longueur, enveloppe convexe, distances", () => {
   assert.ok(Math.abs(G.bbox(r.pts).x1 - 1) < 1e-9 && Math.abs(G.bbox(r.pts).y1 - 2) < 1e-9, "rotation");
 });
 
-test("Heras : 3,5 m par panneau, plots = panneaux + 1, colliers", () => {
-  const it = { type: "heras", pts: [[0, 0], [35, 0], [35, 20]], closed: false, props: { module: 3.5 } };
+test("Heras : panneaux de 3,5 m entiers, plots = panneaux + 1, colliers", () => {
+  const it = { type: "heras", pts: [[0, 0], [35, 0], [35, 21]], closed: false, props: {} };
   const q = C.quantities(it);
   assert.strictEqual(q.units, 16); assert.strictEqual(q.feet, 17); assert.strictEqual(q.clamps, 15);
-  it.closed = true; it.pts.push([0, 20]);
+  assert.strictEqual(q.overlaps.length, 0);
+  it.closed = true; it.pts.push([0, 21]);
   const q2 = C.quantities(it);
   assert.strictEqual(q2.feet, q2.units, "fermé : autant de plots que de panneaux");
 });
 
-test("Nadar / crash : module modifiable", () => {
-  assert.strictEqual(C.quantities({ type: "nadar", pts: [[0, 0], [25, 0]], props: { module: 2.5 } }).units, 10);
-  assert.strictEqual(C.quantities({ type: "crash", pts: [[0, 0], [12.4, 0]], props: { module: 1 } }).units, 13);
+test("longueur d'élément FIXE : le module saisi est ignoré pour Heras / Nadar / crash", () => {
+  assert.strictEqual(C.quantities({ type: "heras", pts: [[0, 0], [35, 0]], props: { module: 2 } }).units, 10);
+  assert.strictEqual(C.quantities({ type: "nadar", pts: [[0, 0], [25, 0]], props: { module: 2 } }).units, 10);
+  assert.strictEqual(C.quantities({ type: "crash", pts: [[0, 0], [12, 0]], props: { module: 2 } }).units, 12);
+});
+
+test("longueur non multiple : élément en chevauchement (jamais raccourci) + plot en plus", () => {
+  const q = C.quantities({ type: "heras", pts: [[0, 0], [20, 0]], props: {} });
+  assert.strictEqual(q.units, 6); // 5 × 3,5 = 17,5 + 1 panneau qui chevauche de 1 m
+  assert.strictEqual(q.overlaps.length, 1);
+  assert.ok(Math.abs(q.overlaps[0].m - 1) < 1e-9);
+  assert.strictEqual(q.feet, 8);
+});
+
+test("fitPanels : recale chaque segment en éléments entiers, direction conservée", () => {
+  const pts = C.fitPanels([[0, 0], [20, 0], [20, 9]], 3.5);
+  assert.deepStrictEqual(pts.map(p => p.map(v => Math.round(v * 1000) / 1000)), [[0, 0], [21, 0], [21, 10.5]]);
+  assert.strictEqual(C.quantities({ type: "heras", pts, props: {} }).overlaps.length, 0);
 });
 
 test("zone public : effectif = surface × densité, ou effectif imposé", () => {
@@ -93,6 +109,29 @@ test("sérialisation aller-retour", () => {
   S.reset(); S.load(json);
   assert.strictEqual(S.doc.items.length, 2);
   assert.ok(S.doc.items[0].ref.startsWith("BAR-"));
+});
+
+test("décodeur de tuiles vectorielles (MVT) : couche, propriétés, géométrie polygonale", () => {
+  // mini-encodeur protobuf pour fabriquer une tuile de test
+  const vint = n => { const o = []; while (n > 127) { o.push((n & 127) | 128); n = Math.floor(n / 128); } o.push(n); return o; };
+  const key = (f, t) => vint(f * 8 + t);
+  const ld = (f, bytes) => [...key(f, 2), ...vint(bytes.length), ...bytes];
+  const str = s => [...Buffer.from(s, "utf8")];
+  const zz = n => (n << 1) ^ (n >> 31);
+  // carré 0,0 -> 100,0 -> 100,100 -> 0,100 : MoveTo(1) LineTo(3) ClosePath
+  const geom = [...vint((1 << 3) | 1), ...vint(zz(0)), ...vint(zz(0)), ...vint((3 << 3) | 2), ...vint(zz(100)), ...vint(zz(0)), ...vint(zz(0)), ...vint(zz(100)), ...vint(zz(-100)), ...vint(zz(0)), ...vint((1 << 3) | 7)];
+  const feature = [...ld(2, [0, 0]), ...key(3, 0), 3, ...ld(4, geom)];
+  const value = ld(1, str("yes"));
+  const layer = [...ld(1, str("building")), ...ld(2, feature), ...ld(3, str("building")), ...ld(4, value), ...key(5, 0), ...vint(4096), ...key(15, 0), 2];
+  const tile = new Uint8Array(ld(3, layer));
+  const L = FP.vector.decodeTile(tile);
+  assert.ok(L.building, "couche building");
+  assert.strictEqual(L.building.extent, 4096);
+  const f = L.building.features[0];
+  assert.strictEqual(f.type, 3);
+  assert.strictEqual(f.props.building, "yes");
+  assert.deepStrictEqual(f.geom[0].map(p => p.slice()), [[0, 0], [100, 0], [100, 100], [0, 100]]);
+  assert.strictEqual(f.geom[0].closed, true);
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);
