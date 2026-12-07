@@ -177,5 +177,53 @@ test("décodeur de tuiles vectorielles (MVT) : couche, propriétés, géométrie
   assert.strictEqual(f.geom[0].closed, true);
 });
 
+test("chaises : places × rangs, allée centrale, allées tous les N sièges, allées transversales", () => {
+  const L = C.seatLayout({ props: { places: 20, rangs: 10, siegeL: 0.45, esp: 0.05, alleeC: 1.2, alleeN: 0, alleeX: 5, alleeXW: 1.5 } });
+  assert.strictEqual(L.count, 200);
+  assert.deepStrictEqual(L.segs, [10, 10]);
+  assert.ok(Math.abs(L.W - (20 * 0.45 + 18 * 0.05 + 1.2)) < 1e-9, "largeur " + L.W);
+  assert.ok(Math.abs(L.H - (9 * 0.9 + 1.5 + 0.45)) < 1e-9, "profondeur " + L.H);
+  const N = C.seatLayout({ props: { places: 24, rangs: 1, alleeC: 0, alleeN: 8, alleeW: 1 } });
+  assert.deepStrictEqual(N.segs, [8, 8, 8]);
+});
+
+test("chaises : redimensionner recalcule places et rangs ; quantitatif = nombre de sièges", () => {
+  S.reset();
+  const it = S.add("chairBlock", 0, 0, { props: { places: 10, rangs: 4, alleeC: 0 } });
+  assert.strictEqual(C.quantities(it).seats || C.seatLayout(it).count, 40);
+  C.fitToSize(it, it.w * 2, it.h);
+  assert.ok(it.props.places >= 19 && it.props.places <= 21, "places " + it.props.places);
+  assert.strictEqual(it.props.rangs, 4);
+});
+
+test("tables : grille et nombre de couverts", () => {
+  const L = C.tableLayout({ props: { table: "Ronde Ø1,8 (10 pl.)", colonnes: 3, rangees: 2, espace: 1.5 } });
+  assert.ok(L.W > 3 * 1.8 && L.H > 2 * 1.8);
+});
+
+test("« Mes éléments » : définition personnalisée enregistrée dans le plan et rechargée", () => {
+  S.reset();
+  const d = C.register({ type: "my_test", name: "Food-truck", w: 6, h: 2.4, color: "#ff0000", layer: "inconnu" });
+  assert.strictEqual(d.layer, "structures");
+  assert.ok(C.draw(S.add("my_test", 5, 5)).includes("<rect"));
+  assert.strictEqual(S.doc.customDefs.length, 1);
+  const json = S.serialize();
+  C.unregister("my_test"); assert.ok(!C.get("my_test"));
+  S.load(json);
+  assert.strictEqual(C.get("my_test").name, "Food-truck");
+  assert.strictEqual(C.register({ type: "bar", name: "x" }), null, "un type du catalogue ne peut pas être remplacé");
+});
+
+test("groupes : grouper, sélection du groupe, dissocier, lecture seule", () => {
+  S.reset();
+  const a = S.add("bar", 0, 0), b = S.add("bar", 5, 0), c = S.add("bar", 10, 0);
+  S.group([a.id, b.id], "Bars");
+  assert.deepStrictEqual(S.groupMembers(a.id).sort(), [a.id, b.id].sort());
+  assert.deepStrictEqual(S.groupMembers(c.id), [c.id]);
+  S.ungroup([a.id]);
+  assert.deepStrictEqual(S.groupMembers(b.id), [b.id]);
+  S.readonly = true; assert.ok(S.locked(c)); S.readonly = false; assert.ok(!S.locked(c));
+});
+
 console.log(`\n${passed} OK, ${failed} échec(s)`);
 process.exitCode = failed ? 1 : 0;

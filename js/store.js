@@ -10,6 +10,7 @@
     symbolScale: 2,         // agrandissement visuel des symboles sécurité (lisibilité)
     north: 0,               // angle du nord (degrés, sens horaire, 0 = haut du plan)
     geo: null,              // { lat, lon } : coordonnées du point (0,0) du plan
+    customDefs: [],         // éléments personnalisés (« Mes éléments ») utilisés dans ce plan
     backgrounds: [],        // fonds : { id, kind: 'tiles'|'image', ... }
     items: [],
     layers: {},             // id -> { hidden, locked }
@@ -68,11 +69,13 @@
     add(type, x, y, extra) {
       const d = C().get(type);
       if (!d) return null;
+      const props = Object.assign(JSON.parse(JSON.stringify(d.defaults || {})), (extra && extra.props) || {});
       const it = Object.assign({
         id: this.uid(), type, x, y, rot: 0, w: d.w, h: d.h, color: d.color, layer: d.layer,
         ref: d.noRef ? "" : this.nextRef(d.ref),
-        props: JSON.parse(JSON.stringify(d.defaults || {})),
-      }, extra || {});
+      }, extra || {}, { props });
+      if (d.auto) { if (extra && (extra.w || extra.h) && !(extra.props)) C().fitToSize(it, it.w, it.h); else C().autoSize(it); }
+      if (d.custom && !this.doc.customDefs.some(c => c.type === type)) this.doc.customDefs.push(JSON.parse(JSON.stringify(d.src)));
       if (d.path) { it.closed = !!(d.closed || (extra && extra.closed)); delete it.x; delete it.y; delete it.w; delete it.h; delete it.rot; }
       this.doc.items.push(it);
       this.sel = [it.id];
@@ -91,9 +94,14 @@
       this.commit();
     },
     duplicate(ids) {
+      const remap = {};
       const copies = ids.map(id => this.item(id)).filter(Boolean).map(it => {
         const c = JSON.parse(JSON.stringify(it));
         c.id = this.uid();
+        if (c.group) { // la copie d'un groupe devient un nouveau groupe
+          if (!remap[c.group]) { remap[c.group] = "g" + this.uid(); this.doc.groups = this.doc.groups || {}; this.doc.groups[remap[c.group]] = ((this.doc.groups || {})[c.group] || "Groupe") + " (copie)"; }
+          c.group = remap[c.group];
+        }
         const d = C().get(it.type);
         c.ref = d && !d.noRef ? this.nextRef(d.ref) : "";
         if (c.pts) c.pts = c.pts.map(p => [p[0] + 2, p[1] + 2]); else { c.x += 2; c.y += 2; }
@@ -115,8 +123,24 @@
     },
 
     layerState(id) { return this.doc.layers[id] || (this.doc.layers[id] = { hidden: false, locked: false }); },
-    visible(it) { return !this.layerState(it.layer).hidden; },
-    locked(it) { return !!this.layerState(it.layer).locked || !!it.locked; },
+    visible(it) { return !this.layerState(it.layer).hidden && !it.hidden; },
+    /* groupes : des objets liés qui se sélectionnent et se déplacent ensemble */
+    groupMembers(id) { const it = this.item(id); return it && it.group ? this.doc.items.filter(i => i.group === it.group).map(i => i.id) : [id]; },
+    group(ids, name) {
+      if (ids.length < 2) return null;
+      const g = "g" + this.uid();
+      this.doc.groups = this.doc.groups || {};
+      this.doc.groups[g] = name || "Groupe " + (Object.keys(this.doc.groups).length + 1);
+      ids.forEach(id => { const it = this.item(id); if (it) it.group = g; });
+      this.commit(); return g;
+    },
+    ungroup(ids) {
+      const gs = new Set(ids.map(id => (this.item(id) || {}).group).filter(Boolean));
+      this.doc.items.forEach(i => { if (gs.has(i.group)) delete i.group; });
+      gs.forEach(g => { if (this.doc.groups) delete this.doc.groups[g]; });
+      this.commit();
+    },
+    locked(it) { return this.readonly || !!this.layerState(it.layer).locked || !!it.locked; },
     select(ids) { this.sel = ids.filter(id => this.item(id)); this.emit("sel"); },
 
     /* ---------- persistance ---------- */
@@ -124,12 +148,22 @@
     load(json) {
       const d = typeof json === "string" ? JSON.parse(json) : json;
       if (!d || !Array.isArray(d.items)) throw new Error("Fichier FabPlan invalide");
+      (d.customDefs || []).forEach(cd => C().register(cd));
       this.doc = Object.assign(blankDoc(), d);
+      this.normalize();
       this.sel = []; this.undoStack = []; this.redoStack = [];
       this.commit();
     },
+    /* compatibilité des anciens projets (ex. ancien bloc de chaises défini par sa taille) */
+    normalize() {
+      this.doc.items.forEach(it => {
+        const d = C().get(it.type);
+        if (d && d.auto === "seats" && !(it.props && it.props.places)) { it.props = Object.assign({ siegeL: (+(it.props || {}).pasL || 0.5) - 0.05, esp: 0.05, alleeC: 0 }, it.props || {}); C().fitToSize(it, it.w, it.h); }
+      });
+    },
     reset() { this.doc = blankDoc(); this.sel = []; this.undoStack = []; this.redoStack = []; this.commit(); },
     autosave() {
+      if (this.readonly) return; // plan partagé en lecture seule : ne pas écraser le plan local
       try { root.localStorage && root.localStorage.setItem("fabplan.autosave", this.snapshotFull()); } catch (e) { /* stockage indisponible ou plein */ }
     },
     snapshotFull() { return JSON.stringify(this.doc); },

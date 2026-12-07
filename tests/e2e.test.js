@@ -352,6 +352,93 @@ const SHOTS = process.env.SHOTS;
     assert.ok(Math.abs(b.w - 80) < 0.2, "annuler la saisie " + b.w);
   });
 
+  await test("plan intérieur : une porte posée près d'un mur s'aligne dessus et s'ouvre vers l'intérieur", async () => {
+    const r = await ev(() => {
+      const S = FP.store; S.reset();
+      S.add("mur", 0, 0, { pts: [[0, 0], [20, 0], [20, 10], [0, 10]], closed: true });
+      const p = S.add("porte", 7, 0.4); FP.tools.wallSnap(p);
+      return { x: p.x, y: p.y, rot: p.rot };
+    });
+    assert.ok(Math.abs(r.y) < 0.01 && Math.abs(r.x - 7) < 0.01, "sur le mur " + JSON.stringify(r));
+    // le +y local de la porte pointe vers l'intérieur (y > 0)
+    assert.ok(Math.abs(Math.cos(r.rot * Math.PI / 180) - 1) < 1e-6 || Math.abs(r.rot) < 1e-6, "rotation " + r.rot);
+  });
+
+  await test("chaises : modifier le nombre de places dans les propriétés recalcule le bloc", async () => {
+    await ev(() => { const S = FP.store; S.reset(); S.add("chairBlock", 10, 10, { props: { places: 10, rangs: 3, alleeC: 0 } }); FP.ui.tab("props"); });
+    const w0 = await ev(() => FP.store.doc.items[0].w);
+    await page.fill('#tab-props [data-p="places"]', "20"); await page.press('#tab-props [data-p="places"]', "Enter");
+    await page.waitForTimeout(100);
+    const it = await ev(() => FP.store.doc.items[0]);
+    assert.strictEqual(+it.props.places, 20);
+    assert.ok(it.w > w0 * 1.8, "largeur " + w0 + " -> " + it.w);
+    assert.ok(await ev(() => document.querySelectorAll("#g-items .it").length) === 1);
+  });
+
+  await test("onglet Objets : recherche, sélection, masquer, grouper", async () => {
+    await ev(() => { const S = FP.store; S.reset(); S.add("bar", 0, 0); S.add("bar", 6, 0); S.add("wc", 20, 0); FP.ui.tab("objects"); });
+    assert.strictEqual(await page.locator("#tab-objects .obj").count(), 3);
+    await page.fill("#obj-q", "wc");
+    assert.strictEqual(await page.locator("#tab-objects .obj").count(), 1);
+    await page.fill("#obj-q", "");
+    await page.locator("#tab-objects .obj").first().click();
+    assert.strictEqual(await ev(() => FP.store.sel.length), 1);
+    await page.locator('#tab-objects .obj [data-oa="hide"]').first().click();
+    assert.strictEqual(await ev(() => FP.store.doc.items.filter(i => i.hidden).length), 1);
+    await ev(() => { FP.store.doc.items.forEach(i => { i.hidden = false; }); FP.store.select(FP.store.doc.items.filter(i => i.type === "bar").map(i => i.id)); });
+    await page.locator("#svg").focus(); await page.keyboard.press("Control+g");
+    await ev(() => FP.ui.tab("objects"));
+    assert.strictEqual(await page.locator("#tab-objects .objgrp").count(), 1);
+  });
+
+  await test("Mes éléments : créer un objet personnalisé et le poser", async () => {
+    await ev(() => FP.store.reset());
+    await page.click("#my-new");
+    await page.fill("#my-name", "Food-truck test"); await page.fill("#my-w", "6"); await page.fill("#my-h", "2.5");
+    await page.click("#my-save"); await closeModal();
+    const item = page.locator('.lib-item[title^="Food-truck test"]');
+    assert.strictEqual(await item.count(), 1);
+    await item.click();
+    const it = await ev(() => FP.store.doc.items.find(i => /^my_/.test(i.type)));
+    assert.ok(it && it.w === 6 && it.h === 2.5, JSON.stringify(it));
+    assert.strictEqual(await ev(() => FP.store.doc.customDefs.length), 1);
+    assert.strictEqual(await ev(() => JSON.parse(localStorage.getItem("fabplan.mylib")).length), 1);
+  });
+
+  await test("lien de partage : lecture seule, rien n'est modifiable, « modifier une copie »", async () => {
+    await ev(() => { FP.store.reset(); FP.store.add("bar", 3, 3); FP.store.add("wc", 9, 3); });
+    const r = await ev(() => FP.app.shareLink());
+    assert.ok(/#v=[\w-]+$/.test(r.url));
+    const p2 = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+    const err2 = []; p2.on("pageerror", e => err2.push(e.message));
+    p2.on("dialog", d => d.accept());
+    await p2.goto(r.url); await p2.waitForTimeout(400);
+    assert.strictEqual(await p2.evaluate(() => FP.store.doc.items.length), 2);
+    assert.ok(await p2.evaluate(() => FP.store.readonly && document.body.classList.contains("ro")));
+    assert.ok(!(await p2.isVisible("#left")));
+    await p2.evaluate(() => FP.store.select([FP.store.doc.items[0].id]));
+    await p2.locator("#svg").focus(); await p2.keyboard.press("Delete");
+    assert.strictEqual(await p2.evaluate(() => FP.store.doc.items.length), 2, "suppression bloquée");
+    assert.strictEqual(await p2.evaluate(() => localStorage.getItem("fabplan.autosave") === null || !JSON.parse(localStorage.getItem("fabplan.autosave")).items.some(i => i.type === "wc" && i.x === 9)), true, "le plan local n'est pas écrasé");
+    await p2.click("#ro-copy"); await p2.waitForTimeout(100);
+    assert.ok(await p2.evaluate(() => !FP.store.readonly && !location.hash));
+    assert.deepStrictEqual(err2, []);
+    await p2.close();
+  });
+
+  await test("tactile : pincer à deux doigts zoome", async () => {
+    const s0 = await ev(() => FP.view.s);
+    await ev(() => {
+      const svg = document.getElementById("svg"), r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const P = (type, id, x) => svg.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", clientX: x, clientY: cy, bubbles: true, isPrimary: id === 1, button: 0 }));
+      P("pointerdown", 1, cx - 50); P("pointerdown", 2, cx + 50);
+      P("pointermove", 1, cx - 100); P("pointermove", 2, cx + 100);
+      P("pointerup", 1, cx - 100); P("pointerup", 2, cx + 100);
+    });
+    const s1 = await ev(() => FP.view.s);
+    assert.ok(s1 / s0 > 1.8 && s1 / s0 < 2.2, "zoom ×" + (s1 / s0));
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

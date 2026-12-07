@@ -12,6 +12,7 @@
       const d = FP.catalog.get(type);
       const it = { id: S.uid(), type, x, y, rot: 0, w: d.w, h: d.h, color: d.color, layer: d.layer, ref: d.noRef ? "" : S.nextRef(d.ref), props: JSON.parse(JSON.stringify(d.defaults)) };
       if (o) { Object.assign(it.props, o.props || {}); delete o.props; Object.assign(it, o); }
+      if (d.auto) FP.catalog.autoSize(it);
       items.push(it); return it;
     };
     const path = (type, pts, closed, props) => {
@@ -39,7 +40,7 @@
     add("foodtruck", 26, 57, { props: { nom: "FOODTRUCK 2" } });
     add("tent5x5", 60, 55, { props: { nom: "MERCH" } });
     add("tent3x3", 70, 55, { props: { nom: "INFO" } });
-    add("chairBlock", 41, 53, { w: 12, h: 4.5 });
+    add("chairBlock", 41, 53.5, { props: { places: 22, rangs: 5, alleeC: 1.2, numeros: true } });
     // backstage
     add("tent6x6", 26, 6, { props: { nom: "LOGES" } });
     add("container", 54, 5, { props: { nom: "PRODUCTION" } });

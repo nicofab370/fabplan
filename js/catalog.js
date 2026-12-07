@@ -11,6 +11,8 @@
 
   const LAYERS = [
     { id: "zones", name: "Périmètres & zones", color: "#3b82f6" },
+    { id: "batiment", name: "Bâtiment (murs, poteaux, escaliers)", color: "#1f2937" },
+    { id: "ouvertures", name: "Portes & fenêtres", color: "#92400e" },
     { id: "acces", name: "Accès & circulations", color: "#0891b2" },
     { id: "structures", name: "Scènes & structures", color: "#7c3aed" },
     { id: "bars", name: "Bars & restauration", color: "#db2777" },
@@ -37,7 +39,100 @@
     return `<path d="M${-w} ${-h}L${w} ${h}M${w} ${-h}L${-w} ${h}" stroke="${it.color}" stroke-width="${n3(sw)}" fill="none"/>`;
   }
 
+  /* ---------- gradins / chaises : implantation paramétrique ---------- */
+  const rowName = i => { let s = ""; i++; while (i > 0) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const SEAT_DEF = { places: 20, rangs: 10, siegeL: 0.45, esp: 0.05, siegeP: 0.45, pasP: 0.9, alleeC: 1.2, alleeN: 0, alleeW: 1, alleeX: 0, alleeXW: 1.2, quinconce: false, numeros: true };
+  function seatLayout(it) {
+    const p = Object.assign({}, SEAT_DEF, it.props || {});
+    const n = Math.max(1, Math.round(+p.places || 1)), R = Math.max(1, Math.round(+p.rangs || 1));
+    const sl = Math.max(0.2, +p.siegeL || 0.45), es = Math.max(0, +p.esp || 0), sp = Math.max(0.2, +p.siegeP || 0.45), pas = Math.max(sp, +p.pasP || 0.9);
+    const half = +p.alleeC > 0 && n > 1 ? Math.floor(n / 2) : 0, N = Math.round(+p.alleeN || 0), X = Math.round(+p.alleeX || 0);
+    // positions le long d'un rang + tronçons entre allées
+    const xs = [], segs = []; let x = 0, seg = 0;
+    for (let i = 0; i < n; i++) {
+      xs.push(x + sl / 2); seg++;
+      if (i === n - 1) break;
+      const j = half && i >= half ? i - half : i;
+      if (half && i === half - 1) { x += sl + +p.alleeC; segs.push(seg); seg = 0; }
+      else if (N > 0 && (j + 1) % N === 0) { x += sl + +p.alleeW; segs.push(seg); seg = 0; }
+      else x += sl + es;
+    }
+    segs.push(seg);
+    const W = x + sl, ys = []; let y = 0;
+    for (let r = 0; r < R; r++) { ys.push(y + sp / 2); if (r < R - 1) y += pas + (X > 0 && (r + 1) % X === 0 ? +p.alleeXW : 0); }
+    const H = y + sp, stag = p.quinconce ? (sl + es) / 2 : 0;
+    return { p, n, R, xs, ys, W: W + stag, H, sl, sp, segs, maxSeg: Math.max(...segs), passage: pas - sp, count: n * R, stag };
+  }
+  /* tables : grille de tables + chaises autour */
+  const TABLES = {
+    "Ronde Ø1,5 (8 pl.)": { round: 1.5, places: 8 }, "Ronde Ø1,8 (10 pl.)": { round: 1.8, places: 10 },
+    "Rectangle 1,8 × 0,75 (6 pl.)": { w: 1.8, h: 0.75, places: 6 }, "Rectangle 1,8 × 0,75 (8 pl., bouts)": { w: 1.8, h: 0.75, places: 8 },
+    "Set brasserie 2,2 × 0,5 (8 pl.)": { w: 2.2, h: 0.5, places: 8, bench: true }, "Mange-debout Ø0,8 (4 pl.)": { round: 0.8, places: 4, standing: true },
+  };
+  function tableLayout(it) {
+    const p = it.props || {}, t = TABLES[p.table] || TABLES["Ronde Ø1,8 (10 pl.)"];
+    const tw = t.round || t.w, th = t.round || t.h, ch = t.standing ? 0 : 0.55; // chaise + recul
+    const cw = tw + 2 * ch, chh = th + 2 * ch, e = Math.max(0, +p.espace || 0);
+    const C = Math.max(1, Math.round(+p.colonnes || 1)), R = Math.max(1, Math.round(+p.rangees || 1));
+    const places = Math.max(0, Math.round(+p.places || t.places));
+    return { t, tw, th, cw, chh, C, R, places, W: C * cw + (C - 1) * e, H: R * chh + (R - 1) * e, e, count: C * R, seats: C * R * places };
+  }
+  function seatsAround(t, tw, th, n) {
+    const out = [];
+    if (t.round) { for (let i = 0; i < n; i++) { const a = (i / n) * 2 * Math.PI - Math.PI / 2; out.push([Math.cos(a) * (tw / 2 + 0.28), Math.sin(a) * (tw / 2 + 0.28), (a * 180) / Math.PI + 90]); } return out; }
+    const ends = n % 2 === 0 && n > 6 ? 2 : 0, side = Math.ceil((n - ends) / 2);
+    for (let i = 0; i < side; i++) { const x = -tw / 2 + (i + 0.5) * (tw / side); out.push([x, -th / 2 - 0.28, 0]); if (out.length < n - ends) out.push([x, th / 2 + 0.28, 180]); }
+    if (ends) { out.push([-tw / 2 - 0.28, 0, 270]); out.push([tw / 2 + 0.28, 0, 90]); }
+    return out.slice(0, n);
+  }
+
   const SHAPES = {
+    shapeRect(it) {
+      const p = it.props || {}, round = p.forme === "Ellipse";
+      const f = `fill="${it.color}" fill-opacity="${+p.remplissage >= 0 ? +p.remplissage : 0.15}" stroke="${it.color}" stroke-width="${n3(Math.max(0.03, +p.epaisseur || 0.1))}" ${p.style === "Tirets" ? 'stroke-dasharray="0.6 0.4"' : ""}`;
+      return (round ? `<ellipse rx="${n3(it.w / 2)}" ry="${n3(it.h / 2)}" ${f}/>` : `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" ${f}/>`) + (p.nom ? label(it, p.nom, null, it.color) : "");
+    },
+    /* porte dans un mur : w = largeur de passage, h = épaisseur du mur ; battant dessiné en quart de cercle */
+    door(it) {
+      const w = it.w, h = it.h, p = it.props || {}, dbl = !!p.double, out = p.sens === "Vers l'extérieur" ? -1 : 1, left = p.battant !== "Droite";
+      const col = p.secours ? "#16a34a" : "#92400e", sw = 0.04;
+      let s = `<rect x="${n3(-w / 2)}" y="${n3(-h / 2 - 0.01)}" width="${n3(w)}" height="${n3(h + 0.02)}" fill="#fff"/>`;
+      s += `<line x1="${n3(-w / 2)}" y1="${n3(-h / 2)}" x2="${n3(-w / 2)}" y2="${n3(h / 2)}" stroke="#1f2937" stroke-width="${sw}"/><line x1="${n3(w / 2)}" y1="${n3(-h / 2)}" x2="${n3(w / 2)}" y2="${n3(h / 2)}" stroke="#1f2937" stroke-width="${sw}"/>`;
+      const leaf = (hx, L, dir) => { // charnière en hx, vantail de longueur L, ouvre côté out
+        const y0 = (out * h) / 2, ty = y0 + out * L, ex = hx + dir * L;
+        return `<line x1="${n3(hx)}" y1="${n3(y0)}" x2="${n3(hx)}" y2="${n3(ty)}" stroke="${col}" stroke-width="0.06"/><path d="M${n3(hx)} ${n3(ty)}A${n3(L)} ${n3(L)} 0 0 ${(dir > 0) === (out > 0) ? 0 : 1} ${n3(ex)} ${n3(y0)}" fill="none" stroke="${col}" stroke-width="0.025" stroke-dasharray="0.08 0.05"/>`;
+      };
+      if (dbl) s += leaf(-w / 2, w / 2, 1) + leaf(w / 2, w / 2, -1);
+      else s += left ? leaf(-w / 2, w, 1) : leaf(w / 2, w, -1);
+      if (p.secours) {
+        const ty = -out * (h / 2 + 0.25), flip = Math.cos(((it.rot || 0) * Math.PI) / 180) < -0.01; // texte toujours lisible
+        s += `<text x="0" y="${n3(ty)}" ${flip ? `transform="rotate(180 0 ${n3(ty - 0.1)})"` : ""} text-anchor="middle" font-size="0.3" font-family="Arial" font-weight="700" fill="#16a34a">SORTIE ${G.fmt(+p.largeur || w)} m</text>`;
+      }
+      return s;
+    },
+    window(it) {
+      const w = it.w, h = it.h;
+      return `<rect x="${n3(-w / 2)}" y="${n3(-h / 2 - 0.01)}" width="${n3(w)}" height="${n3(h + 0.02)}" fill="#fff" stroke="#1f2937" stroke-width="0.03"/><line x1="${n3(-w / 2)}" y1="-0.03" x2="${n3(w / 2)}" y2="-0.03" stroke="#0284c7" stroke-width="0.03"/><line x1="${n3(-w / 2)}" y1="0.03" x2="${n3(w / 2)}" y2="0.03" stroke="#0284c7" stroke-width="0.03"/>`;
+    },
+    column(it) {
+      const r = Math.min(it.w, it.h) / 2;
+      return it.props && it.props.forme === "Carré" ? `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="#1f2937"/>` : `<circle r="${n3(r)}" fill="#1f2937"/>`;
+    },
+    stairs(it) {
+      const n = Math.max(2, Math.round(+(it.props || {}).marches || 10)), w = it.w, h = it.h, st = h / n;
+      let s = `<rect x="${n3(-w / 2)}" y="${n3(-h / 2)}" width="${n3(w)}" height="${n3(h)}" fill="#f8fafc" stroke="#1f2937" stroke-width="0.04"/>`;
+      for (let i = 1; i < n; i++) s += `<line x1="${n3(-w / 2)}" y1="${n3(-h / 2 + i * st)}" x2="${n3(w / 2)}" y2="${n3(-h / 2 + i * st)}" stroke="#1f2937" stroke-width="0.02"/>`;
+      const up = (it.props || {}).sens !== "Descend";
+      s += `<path d="M0 ${n3(up ? h / 2 - st / 2 : -h / 2 + st / 2)}V${n3(up ? -h / 2 + st : h / 2 - st)}" stroke="#0f172a" stroke-width="0.05" marker-end="none"/><path d="M${n3(-0.18)} ${n3(up ? -h / 2 + st + 0.25 : h / 2 - st - 0.25)}L0 ${n3(up ? -h / 2 + st : h / 2 - st)}L${n3(0.18)} ${n3(up ? -h / 2 + st + 0.25 : h / 2 - st - 0.25)}" fill="none" stroke="#0f172a" stroke-width="0.05"/>`;
+      return s + `<text x="${n3(w / 2 + 0.1)}" y="0" font-size="0.3" font-family="Arial" fill="#0f172a">${up ? "monte" : "descend"} ${n}×</text>`;
+    },
+    /* élément personnalisé : image (vue de dessus) ou forme simple, à la taille réelle */
+    custom(it, d) {
+      const w = it.w, h = it.h, s = d.src || {};
+      if (s.img) return `<image href="${s.img}" x="${n3(-w / 2)}" y="${n3(-h / 2)}" width="${n3(w)}" height="${n3(h)}" preserveAspectRatio="none"/><rect x="${n3(-w / 2)}" y="${n3(-h / 2)}" width="${n3(w)}" height="${n3(h)}" fill="none" stroke="${it.color}" stroke-width="0.03"/>` + label(it, it.props.nom || "");
+      if (s.forme === "Ellipse") return `<ellipse rx="${n3(w / 2)}" ry="${n3(h / 2)}" fill="${it.color}" fill-opacity="0.3" stroke="${it.color}" stroke-width="0.06"/>` + label(it, it.props.nom || s.short || s.name);
+      return rect(it, { op: 0.3 }) + label(it, it.props.nom || s.short || s.name);
+    },
     box(it, d) { return rect(it, { op: d.op }) + (d.cross ? cross(it) : "") + label(it, d.text || it.props.nom || d.short || d.name); },
     tent(it, d) { return rect(it, { op: 0.35 }) + cross(it) + label(it, (it.props.nom || d.short) + "", null, "#111"); },
     stage(it) {
@@ -73,15 +168,32 @@
       return `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="${it.color}" fill-opacity="0.25" stroke="${it.color}" stroke-width="0.03"/><line x1="${n3(-it.w / 2)}" y1="${n3(-it.h / 2 + 0.05)}" x2="${n3(it.w / 2)}" y2="${n3(-it.h / 2 + 0.05)}" stroke="${it.color}" stroke-width="0.08"/>`;
     },
     chairBlock(it) {
-      const pw = +it.props.pasL || 0.5, pd = +it.props.pasP || 0.9;
-      const nx = Math.max(1, Math.floor(it.w / pw)), ny = Math.max(1, Math.floor(it.h / pd));
-      let s = rect(it, { op: 0.05, dash: "0.3 0.2" });
-      if (nx * ny <= 2500) {
-        for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-          s += `<rect x="${n3(-it.w / 2 + i * pw + 0.05)}" y="${n3(-it.h / 2 + j * pd + 0.05)}" width="${n3(pw - 0.1)}" height="0.42" fill="${it.color}" fill-opacity="0.35"/>`;
+      const L = seatLayout(it), x0 = -L.W / 2, y0 = -L.H / 2;
+      let s = rect(it, { op: 0.03, dash: "0.3 0.2" }), seats = "";
+      const many = L.count > 3000;
+      L.ys.forEach((y, r) => {
+        const off = L.stag && r % 2 ? L.stag : 0;
+        if (!many) L.xs.forEach(x => { seats += `M${n3(x0 + off + x - L.sl / 2 + 0.03)} ${n3(y0 + y - L.sp / 2)}h${n3(L.sl - 0.06)}v${n3(L.sp)}h${n3(-(L.sl - 0.06))}Z`; });
+        if (L.p.numeros && L.R > 1) {
+          const fs = Math.min(0.45, L.sp * 0.9);
+          s += `<text x="${n3(x0 - 0.15)}" y="${n3(y0 + y + fs * 0.35)}" text-anchor="end" font-size="${n3(fs)}" font-family="Arial" font-weight="700" fill="${it.color}">${rowName(r)}</text><text x="${n3(x0 + L.W + 0.15)}" y="${n3(y0 + y + fs * 0.35)}" font-size="${n3(fs)}" font-family="Arial" font-weight="700" fill="${it.color}">${rowName(r)}</text>`;
         }
+      });
+      if (many) s += `<rect x="${n3(x0)}" y="${n3(y0)}" width="${n3(L.W)}" height="${n3(L.H)}" fill="${it.color}" fill-opacity="0.25"/>`;
+      else s += `<path d="${seats}" fill="${it.color}" fill-opacity="0.35" stroke="${it.color}" stroke-width="0.02"/>`;
+      // dossiers (côté opposé à la scène = bas du bloc en repère local)
+      return s + `<g class="lbl">${label({ w: L.W, h: L.H }, L.count + " places", Math.min(1.2, L.W / 9), "#111")}</g>`;
+    },
+    tableGrid(it) {
+      const L = tableLayout(it), x0 = -L.W / 2, y0 = -L.H / 2;
+      let tab = "", ch = "";
+      for (let r = 0; r < L.R; r++) for (let c = 0; c < L.C; c++) {
+        const cx = x0 + c * (L.cw + L.e) + L.cw / 2, cy = y0 + r * (L.chh + L.e) + L.chh / 2;
+        tab += L.t.round ? `<circle cx="${n3(cx)}" cy="${n3(cy)}" r="${n3(L.tw / 2)}"/>` : `<rect x="${n3(cx - L.tw / 2)}" y="${n3(cy - L.th / 2)}" width="${n3(L.tw)}" height="${n3(L.th)}"/>`;
+        if (!L.t.standing) seatsAround(L.t, L.tw, L.th, L.places).forEach(([sx, sy, a]) => { ch += `<rect x="-0.21" y="-0.2" width="0.42" height="0.4" transform="translate(${n3(cx + sx)},${n3(cy + sy)}) rotate(${n3(a)})"/>`; });
       }
-      return s + label(it, nx * ny + " places", Math.min(1.2, it.w / 8), "#111");
+      return `<g fill="${it.color}" fill-opacity="0.35" stroke="${it.color}" stroke-width="0.03">${tab}</g><g fill="none" stroke="${it.color}" stroke-width="0.03">${ch}</g>` +
+        `<g class="lbl">${label({ w: L.W, h: 0.6 }, `${L.count} tables · ${L.seats} places`, Math.min(0.7, L.W / 14), "#111").replace('y="', `y="${n3(L.H / 2 + 0.8)}" data-y="`)}</g>`;
     },
     symbol(it, d) {
       const s = Math.min(it.w, it.h);
@@ -171,6 +283,30 @@
     return `<g transform="translate(${n3(x)},${n3(y)}) rotate(${n3(ang)})"><text class="lbl" y="1.1" text-anchor="middle" font-size="0.55" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="${c}" stroke="#fff" stroke-width="0.12" paint-order="stroke">${ok ? "" : "⚠ "}chevauch. ${G.fmt(over)} m</text></g>`;
   }
 
+  /* flèches de sens de circulation le long d'un tracé (sens unique / double sens) */
+  function flowArrows(it, lw) {
+    const sens = it.props.sens;
+    if (!sens || sens === "Aucun") return "";
+    const a = Math.max(0.6, Math.min(2.5, lw * 0.45)), step = Math.max(8, lw * 4);
+    let s = "";
+    G.segs(it.pts, it.closed).forEach(([p, q]) => {
+      const L = G.dist(p, q); if (L < a * 2) return;
+      const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L, n = Math.max(1, Math.floor(L / step));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) * (L / n);
+        const head = (dir, off) => { const cx = p[0] + ux * t + -uy * off, cy = p[1] + uy * t + ux * off, hx = cx + ux * a * dir, hy = cy + uy * a * dir;
+          return `M${n3(cx - ux * a * dir - uy * a * 0.6)} ${n3(cy - uy * a * dir + ux * a * 0.6)}L${n3(hx)} ${n3(hy)}L${n3(cx - ux * a * dir + uy * a * 0.6)} ${n3(cy - uy * a * dir - ux * a * 0.6)}`; };
+        s += sens === "Double sens" ? head(1, -lw / 4) + head(-1, lw / 4) : head(1, 0);
+      }
+    });
+    return `<path d="${s}" fill="none" stroke="${it.color}" stroke-width="${n3(Math.max(0.12, lw * 0.06))}" stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  /* trait / flèche d'annotation */
+  function arrowHead(a, b, size) {
+    const L = G.dist(a, b) || 1, ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    return `M${n3(b[0] - ux * size - uy * size * 0.5)} ${n3(b[1] - uy * size + ux * size * 0.5)}L${n3(b[0])} ${n3(b[1])}L${n3(b[0] - ux * size + uy * size * 0.5)} ${n3(b[1] - uy * size - ux * size * 0.5)}Z`;
+  }
+
   function lengthTag(it, txt, color) {
     let best = null, bl = -1;
     G.segs(it.pts, it.closed).forEach(([a, b]) => { const l = G.dist(a, b); if (l > bl) { bl = l; best = [a, b]; } });
@@ -227,14 +363,34 @@
       if (d.hatch) s += `<defs><pattern id="h-${it.id}" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.2" stroke="${it.color}" stroke-width="0.1" stroke-opacity="0.55"/></pattern></defs>`;
       s += `<path d="${pathD(it.pts, true)}" fill="${d.hatch ? `url(#h-${it.id})` : it.color}" fill-opacity="${d.hatch ? 1 : d.fill}" stroke="${it.color}" stroke-width="${d.sw}" ${d.dash ? `stroke-dasharray="${d.dash}"` : ""} stroke-linejoin="round"/>`;
       s += `<text class="lbl" x="${n3(c[0])}" y="${n3(c[1])}" text-anchor="${anchor}" font-size="${n3(fs)}" font-weight="700" font-family="Arial,Helvetica,sans-serif" fill="${it.color}" stroke="#fff" stroke-width="${n3(fs * 0.15)}" paint-order="stroke">${esc(it.props.nom || d.name)}</text>`;
-      s += `<text class="lbl" x="${n3(c[0])}" y="${n3(c[1] + fs * 1.1)}" text-anchor="${anchor}" font-size="${n3(fs * 0.65)}" font-family="Arial,Helvetica,sans-serif" fill="${it.color}" stroke="#fff" stroke-width="${n3(fs * 0.12)}" paint-order="stroke">${G.fmt(q.area, 0)} m²${q.capacity ? " · " + q.capacity + " pers." : ""}</text>`;
+      s += `<text class="lbl" x="${n3(c[0])}" y="${n3(c[1] + fs * 1.1)}" text-anchor="${anchor}" font-size="${n3(fs * 0.65)}" font-family="Arial,Helvetica,sans-serif" fill="${it.color}" stroke="#fff" stroke-width="${n3(fs * 0.12)}" paint-order="stroke">${G.fmt(q.area, 0)} m²${q.places != null ? ` · ${q.places} ${d.per.unit}` : ""}${q.capacity ? " · " + q.capacity + " pers." : ""}</text>`;
+      return s;
+    },
+    line(it) {
+      const p = it.props, ep = Math.max(0.02, +p.epaisseur || 0.15), P = it.pts, hs = Math.max(0.4, ep * 4);
+      const dash = p.style === "Tirets" ? `stroke-dasharray="${n3(ep * 6)} ${n3(ep * 4)}"` : p.style === "Pointillés" ? `stroke-dasharray="${n3(ep)} ${n3(ep * 2.5)}" stroke-linecap="round"` : "";
+      let s = `<path d="${pathD(P, it.closed)}" fill="none" stroke="${it.color}" stroke-width="${n3(ep)}" stroke-linejoin="round" stroke-linecap="round" ${dash}/>`;
+      if (!it.closed && P.length > 1 && (p.fleche === "Fin" || p.fleche === "Deux bouts")) s += `<path d="${arrowHead(P[P.length - 2], P[P.length - 1], hs)}" fill="${it.color}"/>`;
+      if (!it.closed && P.length > 1 && p.fleche === "Deux bouts") s += `<path d="${arrowHead(P[1], P[0], hs)}" fill="${it.color}"/>`;
+      if (p.nom) s += lengthTag(it, p.nom, it.color);
+      return s;
+    },
+    wall(it) {
+      const ep = Math.max(0.05, +it.props.epaisseur || 0.2), col = it.props.type === "Cloison légère" ? "#64748b" : "#1f2937";
+      let s = `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${col}" stroke-width="${n3(ep)}" stroke-linejoin="miter" stroke-linecap="square"/>`;
+      // cotes de chaque pan de mur (côté extérieur)
+      G.segs(it.pts, it.closed).forEach(([a, b]) => {
+        const L = G.dist(a, b); if (L < 1) return;
+        let ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI; if (ang > 90 || ang < -90) ang += 180;
+        s += `<g class="lbl" transform="translate(${n3((a[0] + b[0]) / 2)},${n3((a[1] + b[1]) / 2)}) rotate(${n3(ang)})"><text y="${n3(-ep / 2 - 0.12)}" text-anchor="middle" font-size="0.35" font-family="Arial" fill="#475569">${G.fmt(L)} m</text></g>`;
+      });
       return s;
     },
     band(it) {
       const lw = +it.props.largeur || 1;
       const q = FP.catalog.quantities(it);
       return `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${it.color}" stroke-opacity="0.2" stroke-width="${lw}" stroke-linejoin="round"/>` +
-        `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${it.color}" stroke-width="0.1" stroke-dasharray="0.8 0.5"/>` +
+        `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${it.color}" stroke-width="0.1" stroke-dasharray="0.8 0.5"/>` + flowArrows(it, lw) +
         lengthTag(it, `${it.props.nom || ""} — larg. ${G.fmt(lw, 1)} m · ${G.fmt(q.length, 1)} m`);
     },
     cable(it) {
@@ -299,14 +455,35 @@
   def({ type: "frigo", name: "Remorque frigo", cat: "Bars & restauration", layer: "bars", w: 6, h: 2.3, color: "#9f1239", ref: "FRI", shape: "box", short: "FRIGO", props: [nom], defaults: { nom: "REFER" } });
   def({ type: "ticket", name: "Caisse / tickets", cat: "Bars & restauration", layer: "bars", w: 3, h: 3, color: "#f472b6", ref: "TK", shape: "tent", short: "TICKETS", props: [nom], defaults: { nom: "TICKETS" } });
 
+  // Intérieur : murs, ouvertures, structure, salles
+  const INT = "Intérieur (bâtiment)";
+  def({ type: "mur", name: "Mur (tracé)", cat: INT, layer: "batiment", w: 1, h: 1, color: "#1f2937", ref: "MUR", path: true, kind: "wall", minPts: 2,
+    props: [{ key: "epaisseur", label: "Épaisseur (m)", type: "number", step: 0.05 }, { key: "type", label: "Type", type: "select", options: ["Mur porteur", "Cloison légère", "Mur extérieur", "Paroi de tente"] }], defaults: { epaisseur: 0.2, type: "Mur porteur" } });
+  def({ type: "porte", name: "Porte", cat: INT, layer: "ouvertures", w: 0.9, h: 0.2, color: "#92400e", ref: "PO", shape: "door", wallSnap: true, auto: "door",
+    props: [{ key: "largeur", label: "Largeur de passage (m)", type: "number", step: 0.05 }, { key: "double", label: "Double vantail", type: "checkbox" }, { key: "battant", label: "Charnière", type: "select", options: ["Gauche", "Droite"] }, { key: "sens", label: "Ouverture", type: "select", options: ["Vers l'intérieur", "Vers l'extérieur"] }, { key: "secours", label: "Sortie de secours (comptée)", type: "checkbox" }, { key: "antipanique", label: "Barre anti-panique", type: "checkbox" }],
+    defaults: { largeur: 0.9, double: false, battant: "Gauche", sens: "Vers l'intérieur", secours: false, antipanique: false } });
+  def({ type: "porteSecours", name: "Porte de secours (double)", cat: INT, layer: "ouvertures", w: 1.8, h: 0.2, color: "#16a34a", ref: "PS", shape: "door", wallSnap: true, auto: "door",
+    props: [{ key: "largeur", label: "Largeur de passage (m)", type: "number", step: 0.05 }, { key: "double", label: "Double vantail", type: "checkbox" }, { key: "battant", label: "Charnière", type: "select", options: ["Gauche", "Droite"] }, { key: "sens", label: "Ouverture", type: "select", options: ["Vers l'extérieur", "Vers l'intérieur"] }, { key: "secours", label: "Sortie de secours (comptée)", type: "checkbox" }, { key: "antipanique", label: "Barre anti-panique", type: "checkbox" }],
+    defaults: { largeur: 1.8, double: true, battant: "Gauche", sens: "Vers l'extérieur", secours: true, antipanique: true } });
+  def({ type: "fenetre", name: "Fenêtre", cat: INT, layer: "ouvertures", w: 1.2, h: 0.2, color: "#0284c7", ref: "FE", shape: "window", wallSnap: true, props: [], defaults: {} });
+  def({ type: "poteau", name: "Poteau / colonne", cat: INT, layer: "batiment", w: 0.4, h: 0.4, color: "#1f2937", ref: "POT", shape: "column", props: [{ key: "forme", label: "Forme", type: "select", options: ["Rond", "Carré"] }], defaults: { forme: "Rond" } });
+  def({ type: "escalier", name: "Escalier", cat: INT, layer: "batiment", w: 1.2, h: 3, color: "#1f2937", ref: "ESC", shape: "stairs", props: [{ key: "marches", label: "Marches", type: "number" }, { key: "sens", label: "Sens", type: "select", options: ["Monte", "Descend"] }], defaults: { marches: 10, sens: "Monte" } });
+
   // Mobilier
   def({ type: "tableRect", name: "Table 1,8 m", cat: "Mobilier", layer: "mobilier", w: 1.8, h: 0.75, color: "#64748b", ref: "TAB", shape: "table", props: [{ key: "chaises", label: "Avec chaises", type: "checkbox" }], defaults: { chaises: true } });
   def({ type: "tableRound", name: "Table ronde Ø1,8", cat: "Mobilier", layer: "mobilier", w: 2.6, h: 2.6, color: "#64748b", ref: "TR", shape: "roundTable", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 10 } });
   def({ type: "mangedebout", name: "Mange-debout", cat: "Mobilier", layer: "mobilier", w: 0.8, h: 0.8, color: "#64748b", ref: "MD", shape: "roundTable", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 4 } });
   def({ type: "brasserie", name: "Set brasserie", cat: "Mobilier", layer: "mobilier", w: 2.2, h: 1.8, color: "#78716c", ref: "BR", shape: "box", short: "", text: " ", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 8 } });
   def({ type: "chair", name: "Chaise", cat: "Mobilier", layer: "mobilier", w: 0.45, h: 0.45, color: "#475569", noRef: true, shape: "chair", props: [], defaults: {} });
-  def({ type: "chairBlock", name: "Bloc de chaises (auto)", cat: "Mobilier", layer: "mobilier", w: 10, h: 6.3, color: "#475569", ref: "GR", shape: "chairBlock",
-    props: [{ key: "pasL", label: "Largeur par siège (m)", type: "number", step: 0.05 }, { key: "pasP", label: "Pas entre rangs (m)", type: "number", step: 0.05 }], defaults: { pasL: 0.5, pasP: 0.9 } });
+  const NUM = (key, label, step) => ({ key, label, type: "number", step: step || 1 });
+  def({ type: "chairBlock", name: "Gradin / bloc de chaises", cat: "Mobilier", layer: "mobilier", w: 10, h: 6.3, color: "#475569", ref: "GR", shape: "chairBlock", seats: true, auto: "seats",
+    props: [NUM("places", "Sièges par rang"), NUM("rangs", "Nombre de rangs"), NUM("siegeL", "Largeur d'un siège (m)", 0.01), NUM("esp", "Espace entre sièges (m)", 0.01), NUM("siegeP", "Profondeur d'un siège (m)", 0.01), NUM("pasP", "Pas entre rangs (m)", 0.05),
+      NUM("alleeC", "Allée centrale (m, 0 = aucune)", 0.1), NUM("alleeN", "Allée tous les N sièges (0 = non)"), NUM("alleeW", "Largeur de ces allées (m)", 0.1), NUM("alleeX", "Allée transversale tous les N rangs"), NUM("alleeXW", "Largeur allée transversale (m)", 0.1),
+      { key: "quinconce", label: "Rangs en quinconce", type: "checkbox" }, { key: "numeros", label: "Lettres de rang", type: "checkbox" }],
+    defaults: Object.assign({}, SEAT_DEF) });
+  def({ type: "tableGrid", name: "Tables en grille (banquet)", cat: "Mobilier", layer: "mobilier", w: 10, h: 6, color: "#64748b", ref: "TG", shape: "tableGrid", auto: "tables",
+    props: [{ key: "table", label: "Table", type: "select", options: Object.keys(TABLES) }, NUM("places", "Places par table"), NUM("colonnes", "Colonnes"), NUM("rangees", "Rangées"), NUM("espace", "Espace entre tables + chaises (m)", 0.1)],
+    defaults: { table: "Ronde Ø1,8 (10 pl.)", places: 10, colonnes: 4, rangees: 3, espace: 1.2 } });
 
   // Électricité & éclairage
   elec("elec16", "Coffret 16A", 16, 0.6, 0.4, "#fde047");
@@ -379,25 +556,71 @@
   zone({ type: "perimetre", name: "Périmètre de l'événement", color: "#b91c1c", ref: "PER", fill: 0.0, sw: 0.3, dash: "2 0.6 0.4 0.6", defaults: { nom: "PÉRIMÈTRE", usage: "Périmètre événement", densite: 0, effectif: 0 } });
   zone({ type: "zoneBack", name: "Zone backstage / restreinte", color: "#7c3aed", ref: "ZB", sw: 0.15, dash: "0.6 0.3", hatch: true, defaults: { nom: "BACKSTAGE", usage: "Backstage / accès restreint", densite: 0, effectif: 0 } });
   zone({ type: "zoneInterdite", name: "Zone interdite / sécurité", color: "#dc2626", ref: "ZI", sw: 0.15, hatch: true, defaults: { nom: "ZONE INTERDITE", usage: "Interdite au public", densite: 0, effectif: 0 } });
+  zone({ type: "parkingZone", name: "Zone parking (places)", color: "#475569", ref: "PK", fill: 0.1, sw: 0.12, dash: "1 0.5", per: { m2: 25, unit: "places" }, props: [nom, { key: "m2", label: "m² par véhicule (allées comprises)", type: "number" }, { key: "usage", label: "Usage", type: "select", options: ["Public", "Staff / artistes", "PMR", "Livraisons", "Vélos"] }], defaults: { nom: "PARKING", m2: 25, usage: "Public", densite: 0, effectif: 0 } });
+  zone({ type: "camping", name: "Zone camping (tentes)", color: "#15803d", ref: "CP", fill: 0.1, sw: 0.12, per: { m2: 15, pers: 2.5, unit: "tentes" }, props: [nom, { key: "m2", label: "m² par tente (allées comprises)", type: "number" }, { key: "pers", label: "Personnes par tente", type: "number", step: 0.5 }], defaults: { nom: "CAMPING", m2: 15, pers: 2.5, densite: 0, effectif: 0 } });
   zone({ type: "zoneTech", name: "Zone technique / stock", color: "#64748b", ref: "ZT", fill: 0.12, sw: 0.12, defaults: { nom: "STOCK", usage: "Stockage", densite: 0, effectif: 0 } });
+  def({ type: "salle", name: "Salle / pièce (effectif)", cat: INT, layer: "zones", w: 1, h: 1, color: "#0f766e", ref: "SAL", path: true, kind: "zone", closed: true, minPts: 3, fill: 0.06, sw: 0.05, props: zoneProps, defaults: { nom: "SALLE", usage: "Public", densite: 1, effectif: 0 } });
 
   const band = o => def(Object.assign({ cat: "Circulations (tracé)", layer: "acces", w: 1, h: 1, path: true, kind: "band", minPts: 2,
-    props: [nom, { key: "largeur", label: "Largeur libre (m)", type: "number", step: 0.1 }, { key: "usage", label: "Usage", type: "select", options: ["Allée public", "Voie pompiers / engins", "Voie de service", "Cheminement PMR", "Couloir d'évacuation", "File d'attente"] }] }, o));
+    props: [nom, { key: "largeur", label: "Largeur libre (m)", type: "number", step: 0.1 }, { key: "usage", label: "Usage", type: "select", options: ["Allée public", "Voie pompiers / engins", "Voie de service", "Circulation véhicules", "Cheminement PMR", "Couloir d'évacuation", "File d'attente"] }, { key: "sens", label: "Sens de circulation", type: "select", options: ["Aucun", "Sens unique", "Double sens"] }] }, o));
   band({ type: "allee", name: "Allée / circulation", color: "#0891b2", ref: "AL", defaults: { nom: "Allée", largeur: 3, usage: "Allée public" } });
   band({ type: "voiePompiers", name: "Voie pompiers (4 m)", color: "#dc2626", ref: "VP", defaults: { nom: "Voie pompiers", largeur: 4, usage: "Voie pompiers / engins" } });
+  band({ type: "routeVehicules", name: "Circulation véhicules", color: "#334155", ref: "CV", defaults: { nom: "Véhicules", largeur: 3.5, usage: "Circulation véhicules", sens: "Sens unique" } });
+  band({ type: "fluxPublic", name: "Flux public (sens)", color: "#9333ea", ref: "FX", defaults: { nom: "Flux", largeur: 3, usage: "Allée public", sens: "Sens unique" } });
   band({ type: "evac", name: "Chemin d'évacuation", color: "#16a34a", ref: "EV", defaults: { nom: "Évacuation", largeur: 2, usage: "Couloir d'évacuation" } });
   def({ type: "cable", name: "Câble électrique (tracé)", cat: "Électricité", layer: "elec", w: 1, h: 1, color: "#ca8a04", ref: "CAB", path: true, kind: "cable", minPts: 2,
     props: [{ key: "section", label: "Section (mm²)", type: "number" }, { key: "intensite", label: "Intensité (A)", type: "number" }, { key: "pose", label: "Pose", type: "select", options: ["Au sol + passe-câbles", "Aérien (≥ 4,5 m)", "Enterré / fourreau"] }, { key: "marge", label: "Mou (%)", type: "number" }],
     defaults: { section: 16, intensite: 63, pose: "Au sol + passe-câbles", marge: 10 } });
+  const lineProps = [nom, { key: "fleche", label: "Flèche", type: "select", options: ["Aucune", "Fin", "Deux bouts"] }, { key: "style", label: "Style", type: "select", options: ["Plein", "Tirets", "Pointillés"] }, { key: "epaisseur", label: "Épaisseur (m)", type: "number", step: 0.05 }];
+  def({ type: "fleche", name: "Flèche", cat: "Annotations", layer: "annot", w: 1, h: 1, color: "#dc2626", noRef: true, path: true, kind: "line", minPts: 2, props: lineProps, defaults: { nom: "", fleche: "Fin", style: "Plein", epaisseur: 0.25 } });
+  def({ type: "trait", name: "Trait / polyligne", cat: "Annotations", layer: "annot", w: 1, h: 1, color: "#0f172a", noRef: true, path: true, kind: "line", minPts: 2, props: lineProps, defaults: { nom: "", fleche: "Aucune", style: "Plein", epaisseur: 0.1 } });
+  def({ type: "mainlevee", name: "Dessin à main levée", cat: "Annotations", layer: "annot", w: 1, h: 1, color: "#7c3aed", noRef: true, path: true, kind: "line", minPts: 2, freehand: true, props: lineProps, defaults: { nom: "", fleche: "Aucune", style: "Plein", epaisseur: 0.15 } });
+  const shapeProps = [nom, { key: "forme", label: "Forme", type: "select", options: ["Rectangle", "Ellipse"] }, { key: "remplissage", label: "Remplissage (0 à 1)", type: "number", step: 0.05 }, { key: "style", label: "Contour", type: "select", options: ["Plein", "Tirets"] }, { key: "epaisseur", label: "Épaisseur (m)", type: "number", step: 0.05 }];
+  def({ type: "rectangle", name: "Rectangle", cat: "Annotations", layer: "annot", w: 6, h: 4, color: "#0ea5e9", noRef: true, shape: "shapeRect", props: shapeProps, defaults: { nom: "", forme: "Rectangle", remplissage: 0.12, style: "Plein", epaisseur: 0.1 } });
+  def({ type: "ellipse", name: "Cercle / ellipse", cat: "Annotations", layer: "annot", w: 5, h: 5, color: "#f59e0b", noRef: true, shape: "shapeRect", props: shapeProps, defaults: { nom: "", forme: "Ellipse", remplissage: 0.12, style: "Plein", epaisseur: 0.1 } });
   def({ type: "dim", name: "Cote", cat: "Annotations", layer: "annot", w: 1, h: 1, color: "#0f172a", noRef: true, path: true, kind: "dim", minPts: 2, maxPts: 2, hidden: true,
     props: [{ key: "texte", label: "Commentaire", type: "text" }, { key: "taille", label: "Taille texte (m, 0 = auto)", type: "number", step: 0.1 }], defaults: { texte: "", taille: 0 } });
 
   const BY = {};
   T.forEach(d => { BY[d.type] = d; });
+  const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    fitPanels, modOf: it => modOf(it, BY[it.type] || {}),
+    fitPanels, modOf: it => modOf(it, BY[it.type] || {}), seatLayout, tableLayout, TABLES,
+    /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
+    autoSize(it) {
+      const d = BY[it.type]; if (!d || !d.auto) return;
+      if (d.auto === "seats") { it.props = Object.assign({}, SEAT_DEF, it.props); const L = seatLayout(it); it.w = +L.W.toFixed(3); it.h = +L.H.toFixed(3); }
+      if (d.auto === "tables") { const L = tableLayout(it); it.w = +L.W.toFixed(3); it.h = +L.H.toFixed(3); }
+      if (d.auto === "door") it.w = Math.max(0.3, +it.props.largeur || it.w);
+    },
+    /* l'inverse : après un redimensionnement à la souris, nombre de sièges / rangs / tables qui tiennent */
+    fitToSize(it, w, h) {
+      const d = BY[it.type]; if (!d || !d.auto) return;
+      if (d.auto === "door") { it.props.largeur = +w.toFixed(3); it.w = +w.toFixed(3); it.h = h; return; }
+      if (d.auto === "seats") {
+        const p = it.props;
+        for (const [k, dim, get] of [["places", w, () => seatLayout(it).W], ["rangs", h, () => seatLayout(it).H]]) {
+          p[k] = 1; while (p[k] < 400 && get() <= dim + 1e-6) p[k]++; if (get() > dim + 1e-6 && p[k] > 1) p[k]--;
+        }
+      } else {
+        const L = tableLayout(it), p = it.props;
+        p.colonnes = Math.max(1, Math.floor((w + L.e) / (L.cw + L.e) + 1e-6)); p.rangees = Math.max(1, Math.floor((h + L.e) / (L.chh + L.e) + 1e-6));
+      }
+      this.autoSize(it);
+    },
     LAYERS, list: T, by: BY, SHAPES, PATHS, pathD,
+    /* « Mes éléments » : définitions créées par l'utilisateur (nom, taille, couleur, image vue de dessus) */
+    register(o) {
+      if (!o || !o.type || !/^my_/.test(o.type)) return null;
+      const src = { type: o.type, name: String(o.name || "Élément").slice(0, 60), short: String(o.short || "").slice(0, 12), w: Math.max(0.05, +o.w || 1), h: Math.max(0.05, +o.h || 1), color: o.color || "#64748b", layer: BY_LAYER(o.layer), forme: o.forme === "Ellipse" ? "Ellipse" : "Rectangle", img: typeof o.img === "string" && /^data:image\//.test(o.img) ? o.img : "" };
+      const d = { type: src.type, name: src.name, cat: "★ Mes éléments", layer: src.layer, w: src.w, h: src.h, color: src.color, ref: (src.short || src.name).replace(/[^A-Za-z0-9]/g, "").slice(0, 3).toUpperCase() || "X", shape: "custom", custom: true, src, props: [nom], defaults: { nom: "" } };
+      const i = T.findIndex(x => x.type === d.type);
+      if (i >= 0) T[i] = d; else T.push(d);
+      BY[d.type] = d;
+      return d;
+    },
+    unregister(type) { const i = T.findIndex(x => x.type === type && x.custom); if (i >= 0) T.splice(i, 1); delete BY[type]; },
     get: t => BY[t],
 
     /* SVG d'un objet dans le repère monde */
@@ -423,6 +646,11 @@
     quantities(it) {
       const d = BY[it.type];
       const q = {};
+      if (d && d.auto === "seats") { const L = seatLayout(it); return { seats: L.count, rows: L.R, maxSeg: L.maxSeg, passage: L.passage }; }
+      if (d && d.auto === "tables") { const L = tableLayout(it); return { tables: L.count, seats: L.t.standing ? 0 : L.seats, standing: L.t.standing ? L.count * L.places : 0 }; }
+      if (d && (d.type === "tableRound" || d.type === "mangedebout" || d.type === "brasserie")) return { seats: +it.props.places || 0 };
+      if (d && d.type === "tableRect") return { seats: it.props.chaises ? 2 * Math.max(1, Math.floor(it.w / 0.6)) : 0 };
+      if (d && d.type === "chair") return { seats: 1 };
       if (!d || !d.path) return q;
       q.length = G.length(it.pts, it.closed);
       if (d.kind === "barrier") {
@@ -436,6 +664,7 @@
       if (d.kind === "zone") {
         q.area = G.area(it.pts);
         q.capacity = +it.props.effectif > 0 ? +it.props.effectif : Math.floor(q.area * (+it.props.densite || 0));
+        if (d.per) { q.places = Math.floor(q.area / (+it.props.m2 || d.per.m2)); if (d.per.pers) q.capacity = Math.floor(q.places * (+it.props.pers || d.per.pers)); }
       }
       if (d.kind === "band") q.area = q.length * (+it.props.largeur || 0);
       if (d.kind === "cable") q.withSlack = q.length * (1 + (+it.props.marge || 0) / 100);
@@ -448,11 +677,15 @@
       if (!d) return "";
       switch (d.kind) {
         case "barrier": return `${G.fmt(q.length, 1)} m — ${q.units} ${d.unit} de ${G.fmt(q.module)} m` + (q.feet ? ` + ${q.feet} plots` : "") + (q.overlaps.length ? ` — ${q.overlaps.length} chevauchement(s)` : "");
-        case "zone": return `${G.fmt(q.area, 0)} m²` + (q.capacity ? ` — ${q.capacity} pers.` : "");
+        case "zone": return `${G.fmt(q.area, 0)} m²` + (q.places != null ? ` — ${q.places} ${d.per.unit}` : "") + (q.capacity ? ` — ${q.capacity} pers.` : "");
         case "band": return `${G.fmt(q.length, 1)} m × ${G.fmt(+p.largeur, 1)} m`;
         case "cable": return `${Math.ceil(q.withSlack)} m (${p.section} mm², ${p.intensite} A)`;
         case "dim": return `${G.fmt(q.length)} m`;
+        case "line": return `${G.fmt(q.length, 1)} m`;
+        case "wall": return `${G.fmt(q.length, 1)} m de mur, ép. ${G.fmt(+p.epaisseur || 0.2)} m`;
       }
+      if (d.auto === "seats") return `${q.seats} places (${q.rows} rangs × ${p.places}) — passage ${G.fmt(q.passage)} m`;
+      if (d.auto === "tables") return `${q.tables} tables · ${q.seats || q.standing} places`;
       if (d.layer === "elec" && p.intensite) return `${p.intensite} A ${p.tension || ""}`;
       if (it.type === "extincteur") return p.agent;
       if (it.type === "issue") return `${G.fmt(+p.largeur || it.w, 1)} m libres`;

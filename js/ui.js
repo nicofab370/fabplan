@@ -7,12 +7,13 @@
 
   const U = (FP.ui = {
     init() {
+      this.myLib().forEach(o => C().register(o));
       this.renderLibrary();
       $("lib-search").addEventListener("input", () => this.renderLibrary($("lib-search").value));
       document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => this.tab(b.dataset.tab));
       document.querySelector("#modal [data-close]").onclick = () => this.closeModal();
       $("modal").addEventListener("pointerdown", e => { if (e.target.id === "modal") this.closeModal(); });
-      S.on(what => { if (what !== "soft") this.refresh(); });
+      S.on(what => { if (what !== "soft") { this.refresh(); if (C().list.length !== this._libN) this.renderLibrary($("lib-search").value); } });
       this.refresh();
     },
 
@@ -22,7 +23,7 @@
     closeModal() { $("modal").className = "hidden"; $("modal-body").innerHTML = ""; },
     tab(k) {
       document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === k));
-      ["props", "layers", "doc"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== k));
+      ["props", "objects", "layers", "doc"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== k));
       this.refresh();
     },
     focusProp(key) { this.tab("props"); setTimeout(() => { const el = document.querySelector(`#tab-props [data-p="${key}"]`); if (el) { el.focus(); el.select && el.select(); } }, 30); },
@@ -38,16 +39,96 @@
         <div class="lib-cat ${this.closedCats[cat] && !f ? "closed" : ""}"><div class="lib-head" data-cat="${esc(cat)}">${esc(cat)} <span>${ds.length}</span></div>
         <div class="lib-items">${ds.map(d => `<div class="lib-item${d.path ? " path" : ""}" draggable="${!d.path}" data-type="${d.type}" title="${esc(d.name)}${d.path ? " — cliquez puis dessinez le tracé sur le plan" : ` — ${G.fmt(d.w)} × ${G.fmt(d.h)} m — glissez sur le plan ou cliquez`}">${C().icon(d)}<span>${esc(d.name)}</span></div>`).join("")}</div></div>`).join("") || '<p class="muted">Aucun élément.</p>';
       $("library").querySelectorAll(".lib-head").forEach(h => h.onclick = () => { this.closedCats[h.dataset.cat] = !this.closedCats[h.dataset.cat]; h.parentNode.classList.toggle("closed"); });
+      $("library").insertAdjacentHTML("beforeend", '<button id="my-new" style="width:100%;margin:8px 0">＋ Créer mon élément (taille, couleur, image)</button>');
+      $("my-new").onclick = () => this.myDialog();
+      this._libN = C().list.length;
       $("library").querySelectorAll(".lib-item").forEach(n => {
         n.addEventListener("dragstart", e => { e.dataTransfer.setData("text/fabplan-type", n.dataset.type); e.dataTransfer.effectAllowed = "copy"; });
         n.addEventListener("click", () => FP.tools.placeAt(n.dataset.type));
       });
     },
 
+    /* ---------- « Mes éléments » : bibliothèque personnelle (navigateur) + copie dans le plan ---------- */
+    myLib() { try { return JSON.parse(localStorage.getItem("fabplan.mylib") || "[]"); } catch (e) { return []; } },
+    saveMyLib(l) { try { localStorage.setItem("fabplan.mylib", JSON.stringify(l)); } catch (e) { this.msg("Bibliothèque trop volumineuse pour le navigateur (image trop lourde ?)"); } },
+    myDialog(type) {
+      const lib = this.myLib(), cur = (type && (lib.find(o => o.type === type) || (C().get(type) || {}).src)) || { name: "", short: "", w: 2, h: 1, color: "#0ea5e9", layer: "structures", forme: "Rectangle", img: "" };
+      let img = cur.img || "";
+      const layers = C().LAYERS.map(l => `<option value="${l.id}" ${l.id === cur.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("");
+      const list = lib.map(o => `<div class="layer"><span>${C().icon(C().get(o.type) || C().register(o), 28)}</span><span style="flex:1">${esc(o.name)} <span class="muted">${G.fmt(o.w)} × ${G.fmt(o.h)} m</span></span><button data-my-edit="${o.type}">Modifier</button><button data-my-del="${o.type}" class="danger">✕</button></div>`).join("") || '<p class="muted">Aucun élément personnel pour l\'instant.</p>';
+      this.modal(`<h2>★ Mes éléments</h2>
+        <p class="muted">Créez vos propres objets (mobilier, matériel loué, véhicule, structure…) avec leur taille réelle. Ils sont gardés dans ce navigateur et copiés dans chaque plan qui les utilise.</p>
+        <div class="form">
+          <label>Nom</label><input id="my-name" value="${esc(cur.name)}" placeholder="ex. Mange-debout, Food-truck">
+          <label>Texte court</label><input id="my-short" value="${esc(cur.short)}" placeholder="affiché sur le plan (facultatif)">
+          <label>Largeur (m)</label><input id="my-w" type="number" step="0.05" min="0.05" value="${cur.w}">
+          <label>Profondeur (m)</label><input id="my-h" type="number" step="0.05" min="0.05" value="${cur.h}">
+          <label>Forme</label><select id="my-forme"><option ${cur.forme !== "Ellipse" ? "selected" : ""}>Rectangle</option><option ${cur.forme === "Ellipse" ? "selected" : ""}>Ellipse</option></select>
+          <label>Couleur</label><input id="my-color" type="color" value="${cur.color}">
+          <label>Calque</label><select id="my-layer">${layers}</select>
+          <label>Image (vue de dessus)</label><span><input id="my-img" type="file" accept="image/*"> <span id="my-imgok" class="muted">${img ? "image chargée ✓ <button id=\"my-noimg\">retirer</button>" : "facultatif (PNG, JPG, SVG)"}</span></span>
+        </div>
+        <div class="row" style="margin-top:12px"><button id="my-save" class="primary">${type ? "Enregistrer les modifications" : "Ajouter à la bibliothèque"}</button></div>
+        <h3>Ma bibliothèque</h3>${list}
+        <div class="row" style="margin-top:8px"><button id="my-export">Exporter (.json)</button><button id="my-import">Importer…</button><input id="my-file" type="file" accept=".json,application/json" hidden></div>`);
+      const noimg = () => { const b = $("my-noimg"); if (b) b.onclick = () => { img = ""; $("my-imgok").textContent = "image retirée"; }; };
+      noimg();
+      $("my-img").onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        const fr = new FileReader();
+        fr.onload = () => {
+          const im = new Image();
+          im.onload = () => { // réduite à 320 px pour garder le plan léger
+            const k = Math.min(1, 320 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+            cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+            cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+            img = cv.toDataURL("image/png");
+            $("my-imgok").innerHTML = 'image chargée ✓ <button id="my-noimg">retirer</button>'; noimg();
+          };
+          im.src = fr.result;
+        };
+        fr.readAsDataURL(f);
+      };
+      $("my-save").onclick = () => {
+        const name = $("my-name").value.trim();
+        if (!name) { $("my-name").focus(); return; }
+        const o = { type: type || "my_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, short: $("my-short").value.trim(), w: +$("my-w").value || 1, h: +$("my-h").value || 1, forme: $("my-forme").value, color: $("my-color").value, layer: $("my-layer").value, img };
+        const l = this.myLib().filter(x => x.type !== o.type); l.push(o); this.saveMyLib(l);
+        const d = C().register(o);
+        const i = S.doc.customDefs.findIndex(c => c.type === o.type); if (i >= 0) S.doc.customDefs[i] = d.src;
+        S.doc.items.filter(it => it.type === o.type).forEach(it => { it.w = d.w; it.h = d.h; it.color = d.color; });
+        S.commit();
+        this.renderLibrary($("lib-search").value);
+        this.msg(`« ${name} » ${type ? "modifié" : "ajouté dans ★ Mes éléments"}`);
+        this.myDialog();
+      };
+      document.querySelectorAll("[data-my-edit]").forEach(b => b.onclick = () => this.myDialog(b.dataset.myEdit));
+      document.querySelectorAll("[data-my-del]").forEach(b => b.onclick = () => {
+        const t = b.dataset.myDel;
+        if (!confirm("Retirer cet élément de votre bibliothèque ? (les plans qui l'utilisent le gardent)")) return;
+        this.saveMyLib(this.myLib().filter(x => x.type !== t));
+        if (!S.doc.items.some(it => it.type === t)) { C().unregister(t); S.doc.customDefs = S.doc.customDefs.filter(c => c.type !== t); }
+        this.renderLibrary($("lib-search").value); this.myDialog();
+      });
+      $("my-export").onclick = () => FP.app.download("mes-elements.fabplan-lib.json", JSON.stringify(this.myLib(), null, 1), "application/json");
+      $("my-import").onclick = () => $("my-file").click();
+      $("my-file").onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        f.text().then(t => {
+          try {
+            const arr = JSON.parse(t); if (!Array.isArray(arr)) throw new Error("format");
+            const l = this.myLib(); arr.forEach(o => { const d = C().register(o); if (d) { const i = l.findIndex(x => x.type === d.type); if (i >= 0) l[i] = d.src; else l.push(d.src); } });
+            this.saveMyLib(l); this.renderLibrary(); this.myDialog(); this.msg(arr.length + " élément(s) importé(s)");
+          } catch (err) { alert("Fichier de bibliothèque invalide"); }
+        });
+      };
+    },
+
     /* ---------- panneaux de droite ---------- */
     refresh() {
       if (!$("tab-props").classList.contains("hidden")) this.renderProps();
       if (!$("tab-layers").classList.contains("hidden")) this.renderLayers();
+      if (!$("tab-objects").classList.contains("hidden")) this.renderObjects();
       if (!$("tab-doc").classList.contains("hidden")) this.renderDoc();
       $("opt-snap").checked = FP.view.opts.snap;
     },
@@ -120,6 +201,14 @@
       h += `<div class="sect"><label class="chk big"><input type="checkbox" data-card="on" ${c.on ? "checked" : ""}> 🗂 Carte indicative sur le plan</label>
         ${c.on ? `<div class="form">${this.field("Titre", `<input data-card="title" value="${esc(c.title)}">`)}${this.field("Texte", `<textarea data-card="text" rows="4" placeholder="Une info par ligne : responsable, horaires, n° de tel, consignes…">${esc(c.text)}</textarea>`)}${this.field("Couleur", `<input type="color" data-card="color" value="${c.color || "#0f172a"}">`)}${this.field("Taille texte (m)", `<input type="number" step="0.1" data-card="size" value="${c.size || ""}" placeholder="auto">`)}
           <label></label><div><button data-act="cardfill">Remplir avec les infos de l'élément</button></div></div><p class="muted">Glissez la carte sur le plan pour la placer.</p>` : ""}</div>`;
+      // notes, fournisseur, contact (repris dans la liste d'implantation CSV)
+      const nt = it.note || {};
+      h += `<details class="sect" ${nt.texte || nt.fournisseur || nt.contact ? "open" : ""}><summary><b>📝 Notes, fournisseur, contact</b></summary><div class="form">
+        ${this.field("Fournisseur", `<input data-note="fournisseur" value="${esc(nt.fournisseur || "")}" placeholder="Société, n° de devis…">`)}
+        ${this.field("Contact", `<input data-note="contact" value="${esc(nt.contact || "")}" placeholder="Nom, téléphone">`)}
+        ${this.field("Statut", `<select data-note="statut">${["", "À commander", "Commandé", "Livré", "Installé", "Contrôlé"].map(o => `<option ${o === (nt.statut || "") ? "selected" : ""}>${o}</option>`).join("")}</select>`)}
+        ${this.field("Notes", `<textarea data-note="texte" rows="3" placeholder="Consignes, commentaires d'équipe…">${esc(nt.texte || "")}</textarea>`)}
+      </div></details>`;
       // actions
       h += `<div class="sect actions">`;
       if (it.type === "stage") h += `<div class="row"><button data-act="front">🚧 Crash barrière en front de scène</button> fosse <input type="number" id="fosse" value="1.5" step="0.1" style="width:56px"> m</div>`;
@@ -142,11 +231,13 @@
         if (el.type === "number" && !isFinite(v)) return;
         if ((f === "w" || f === "h") && v <= 0) return;
         it[f] = v;
+        if ((f === "w" || f === "h") && C().get(it.type).auto) C().fitToSize(it, it.w, it.h);
         S.commit();
       }));
       box.querySelectorAll("[data-p]").forEach(el => el.addEventListener("change", () => {
         const v = el.type === "checkbox" ? el.checked : el.type === "number" ? parseFloat(el.value) : el.value;
         it.props[el.dataset.p] = el.type === "number" && !isFinite(v) ? 0 : v;
+        C().autoSize(it); // gradins / tables : l'emprise suit les réglages
         S.commit();
       }));
       box.querySelectorAll("[data-card]").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
@@ -156,6 +247,11 @@
         if (el.type === "checkbox") S.commit(); else FP.view.render();
       }));
       box.querySelectorAll("textarea[data-card], input[data-card]").forEach(el => el.addEventListener("change", () => S.commit()));
+      box.querySelectorAll("[data-note]").forEach(el => el.addEventListener("change", () => {
+        it.note = Object.assign({}, it.note, { [el.dataset.note]: el.value });
+        if (!Object.values(it.note).some(Boolean)) delete it.note;
+        S.commit();
+      }));
       const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
       act("rot90", () => { it.rot = ((it.rot || 0) + 90) % 360; S.commit(); });
       act("dup", () => S.duplicate([it.id]));
@@ -191,10 +287,13 @@
       h += `<table class="tbl small">${q.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(FP.report.qtyText(r))}</td></tr>`).join("")}</table>`;
       h += `<div class="sect actions">${this.surroundHtml()}
         <div class="row"><button data-act="align-x">Aligner ↕ (même X)</button><button data-act="align-y">Aligner ↔ (même Y)</button></div>
+        <div class="row"><button data-act="group">🔗 Grouper (Ctrl+G)</button>${its.some(i => i.group) ? '<button data-act="ungroup">Dissocier</button>' : ""}</div>
         <div class="row"><button data-act="dup">⧉ Dupliquer</button><button data-act="del" class="danger">🗑 Supprimer</button></div></div>`;
       box.innerHTML = h;
       const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
       act("surround", () => this.surround(its.map(i => i.id)));
+      act("group", () => { const name = prompt("Nom du groupe ?", "Groupe"); if (name !== null) S.group(its.map(i => i.id), name || undefined); });
+      act("ungroup", () => S.ungroup(its.map(i => i.id)));
       act("dup", () => S.duplicate(its.map(i => i.id)));
       act("del", () => S.remove(its.map(i => i.id)));
       act("dimcc", () => { S.addPath("dim", [G.center(its[0]), G.center(its[1])]); });
@@ -227,6 +326,38 @@
       const pts = loc.map(([x, y]) => G.rotate([s.x + x, s.y + y], [s.x, s.y], s.rot || 0));
       const it = S.addPath("crash", pts, false, { fonction: `Front de scène ${s.ref} (fosse ${G.fmt(D)} m)` });
       this.msg(`Crash barrière : ${C().summary(it)}`);
+    },
+
+    /* ---------- liste des objets (par catégorie et groupe) ---------- */
+    renderObjects() {
+      const box = $("tab-objects"), q = this.objFilter || "";
+      const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const its = S.doc.items.filter(it => it.type !== "dim").filter(it => { const d = C().get(it.type) || {}; return !q || norm([it.ref, d.name, it.props && it.props.nom, (it.note || {}).fournisseur, d.cat].join(" ")).includes(norm(q)); });
+      const groups = S.doc.groups || {}, sel = new Set(S.sel);
+      const row = it => { const d = C().get(it.type) || {}; return `<div class="obj ${sel.has(it.id) ? "on" : ""}" data-o="${it.id}"><span class="sw" style="background:${it.color}"></span><span class="nm"><b>${esc(it.ref || "")}</b> ${esc((it.props && it.props.nom) || d.name)}<i>${esc(C().summary(it))}</i></span><button data-oa="hide" title="Afficher / masquer">${it.hidden ? "🙈" : "👁"}</button><button data-oa="lock" title="Verrouiller">${it.locked ? "🔒" : "🔓"}</button></div>`; };
+      let h = `<input id="obj-q" type="search" placeholder="Rechercher (réf., nom, fournisseur…)" value="${esc(q)}" style="width:100%;margin-bottom:8px">`;
+      const inGroup = {};
+      its.forEach(it => { if (it.group && groups[it.group]) (inGroup[it.group] = inGroup[it.group] || []).push(it); });
+      Object.entries(inGroup).forEach(([g, list]) => { h += `<details open class="objgrp"><summary>🔗 <input data-gname="${g}" value="${esc(groups[g])}" title="Nom du groupe"> <i>${list.length}</i> <button data-gsel="${g}">Sélectionner</button></summary>${list.map(row).join("")}</details>`; });
+      const cats = {};
+      its.filter(it => !(it.group && groups[it.group])).forEach(it => { const c = (C().get(it.type) || {}).cat || "Autres"; (cats[c] = cats[c] || []).push(it); });
+      Object.entries(cats).sort().forEach(([c, list]) => { h += `<details ${q || list.length < 25 ? "open" : ""}><summary><b>${esc(c)}</b> <i>${list.length}</i></summary>${list.map(row).join("")}</details>`; });
+      if (!its.length) h += '<p class="muted">Aucun objet.</p>';
+      h += `<p class="muted">Clic = sélectionner et centrer · Maj+clic = ajouter à la sélection · <b>Ctrl+G</b> = grouper la sélection, <b>Ctrl+Maj+G</b> = dissocier.</p>`;
+      box.innerHTML = h;
+      const inp = $("obj-q");
+      inp.oninput = () => { this.objFilter = inp.value; const pos = inp.selectionStart; this.renderObjects(); const n = $("obj-q"); n.focus(); n.setSelectionRange(pos, pos); };
+      box.querySelectorAll("[data-o]").forEach(r => r.onclick = e => {
+        const it = S.item(r.dataset.o); if (!it) return;
+        const a = e.target.dataset && e.target.dataset.oa;
+        if (a === "hide") { it.hidden = !it.hidden; if (it.hidden) S.sel = S.sel.filter(x => x !== it.id); S.commit(); return; }
+        if (a === "lock") { it.locked = !it.locked; S.commit(); return; }
+        S.select(e.shiftKey ? [...new Set(S.sel.concat(it.id))] : [it.id]);
+        const b = G.itemBBox(it), v = FP.view, c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], sz = v.size();
+        v.x = sz.w / 2 - c[0] * v.s; v.y = sz.h / 2 - c[1] * v.s; v.render();
+      });
+      box.querySelectorAll("[data-gsel]").forEach(b => b.onclick = e => { e.preventDefault(); S.select(S.doc.items.filter(i => i.group === b.dataset.gsel).map(i => i.id)); });
+      box.querySelectorAll("[data-gname]").forEach(i => { i.onclick = e => e.preventDefault(); i.onkeydown = e => e.stopPropagation(); i.onchange = () => { S.doc.groups[i.dataset.gname] = i.value; S.commit(); }; });
     },
 
     /* ---------- calques ---------- */

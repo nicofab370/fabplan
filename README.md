@@ -23,7 +23,8 @@ Cliquez **Exemple** pour voir un plan complet.
    - scènes, ailes, régie FOH, tours delay, écrans LED
    - tentes 3×3 → chapiteaux 20×30, stands, containers, **pieds / lestages**
    - bars, food trucks, cuisines, frigos, caisses
-   - tables, mange-debout, chaises, **blocs de chaises auto** (nombre de places calculé)
+   - tables, mange-debout, chaises
+   - **★ Mes éléments** : vos propres objets (nom, taille, couleur, forme, image vue de dessus), gardés dans le navigateur, copiés dans le plan, exportables / importables
    - armoires 16 → 400 A, groupes électrogènes, raccordement, mâts d'éclairage, **éclairage de secours (BAES)**
    - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards
    - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
@@ -35,6 +36,11 @@ Cliquez **Exemple** pour voir un plan complet.
    - **Barrièrage automatique** autour d'une sélection (rectangle avec marge, côtés en panneaux entiers), **crash barrière en front de scène** en un clic (modules entiers).
    - **Zones** : zone public (surface × densité = effectif), périmètre, backstage, zone interdite, technique.
    - **Circulations** : allées, **voie pompiers 4 m**, chemins d'évacuation (largeur réelle dessinée), câbles électriques (longueur + mou).
+3 bis. **Places assises** (catégorie Places assises) :
+   - **Bloc de chaises / gradin** : nombre de places par rang et de rangs, **largeur de siège, espacement entre sièges, profondeur et pas des rangs**, **allée centrale**, **allée tous les N sièges**, **allées transversales tous les N rangs**, quinconce, lettres de rang et numéros. Redimensionner le bloc à la souris recalcule places et rangs. Le total de places est compté (rapport, PDF) et le contrôle signale les rangs trop longs (> 16 sièges entre allées) et les passages trop étroits (< 35 cm).
+   - **Tables en grille (banquet)** : rondes Ø1,5 / Ø1,8, rectangulaires, sets brasserie, mange-debout ; colonnes × rangées, espace entre tables, chaises dessinées autour, nombre de couverts.
+3 ter. **Plans intérieurs** : **murs** (tracé avec épaisseur), **portes**, **portes de secours** (simples / doubles, largeur comptée dans la capacité d'évacuation), fenêtres, poteaux, escaliers, **salle** (zone avec effectif). Les portes et fenêtres **s'accrochent sur le mur** le plus proche et s'orientent toutes seules.
+3 quater. **Dessin & annotations** : flèches, traits, **main levée**, rectangles, ellipses ; **zone parking** (nombre de places estimé), **camping** (nombre de tentes et de personnes), **circulation véhicules** et **flux public** (flèches de sens).
 4. **Mesurer** (📏 Coter, touche M) : les cotes s'accrochent aux coins, bords et centres des objets et **restent sur le plan**. Sélectionnez 2 objets pour voir la distance bord à bord et centre à centre.
 5. **Cartes indicatives** : sur chaque élément, une bulle d'info (titre + lignes libres : responsable, téléphone, consignes…), reliée à l'objet et déplaçable.
 6. **📋 Rapport**
@@ -57,7 +63,11 @@ Cliquez **Exemple** pour voir un plan complet.
    - **Liste d'implantation** : coordonnées X/Y depuis un **point de référence** physique, + **GPS** si le plan est géoréférencé (CSV / Excel, GPX). C'est ce qui garantit qu'**on implante sur le terrain exactement ce qui est sur le plan**.
 7. **🖨 Plan PDF** : A4 → A0, **échelle normalisée exacte** (1:100, 1:200, 1:250, 1:500…), cartouche (événement, client, auteur, date, indice), nord, échelle graphique, encadré sécurité, **légende avec quantités**, case **visa service prévention / pompiers**. Export en SVG vectoriel possible.
 
-Également : calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
+8. **Onglet Objets** : liste de tous les objets par catégorie et par groupe, recherche (réf., nom, fournisseur), clic = sélectionner et centrer, 👁 masquer et 🔒 verrouiller objet par objet. **Groupes** (Ctrl+G / Ctrl+Maj+G) : un clic sélectionne tout le groupe, nom de groupe modifiable.
+9. **Fiche par objet** (Propriétés → Notes) : fournisseur, contact, statut (à commander, confirmé, livré, installé…), notes, repris dans la liste d'implantation CSV.
+10. **🔗 Partager** : lien de consultation **en lecture seule** (client, prestataires, pompiers). Le plan est compressé dans le lien lui-même, rien n'est envoyé à un serveur. La personne peut naviguer, voir les objets, le rapport, imprimer, et « Modifier une copie » si elle le souhaite. Les fonds importés (images, PDF, OSM figé) ne sont pas inclus ; les cartes en ligne oui.
+
+Également : utilisable au doigt sur tablette (**pincer pour zoomer**), calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
 
 ## Raccourcis
 
@@ -72,6 +82,7 @@ Cliquez **Exemple** pour voir un plan complet.
 | Ctrl+Z / Ctrl+Y / Ctrl+D / Ctrl+C / Ctrl+V | Annuler / rétablir / dupliquer / copier / coller |
 | F | Tout voir |
 | Suppr | Supprimer |
+| Ctrl+G / Ctrl+Maj+G | Grouper / dissocier |
 
 ## Structure
 
