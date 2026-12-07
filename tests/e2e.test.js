@@ -228,6 +228,25 @@ const SHOTS = process.env.SHOTS;
     await page.click("[data-close]");
   });
 
+  await test("capacité max. selon les sorties par pays (onglet Projet) + sanitaires", async () => {
+    await page.click('[data-tab="doc"]');
+    await page.waitForSelector('[data-r="country"]');
+    const capBE = await ev(() => FP.report.totals().exitCap);
+    assert.strictEqual(capBE, 1900, "Belgique : 19 m de sorties -> 1900 pers.");
+    await page.selectOption('[data-r="country"]', "DE");
+    assert.strictEqual(await ev(() => FP.store.doc.rules.country), "DE");
+    const capDE = await ev(() => FP.report.totals().exitCap);
+    assert.ok(capDE > 0 && capDE !== capBE, "règle allemande appliquée " + capDE);
+    await page.selectOption('[data-r="outdoor"]', "0");
+    assert.ok(await ev(() => FP.report.totals().exitCap) < capDE, "en salle, capacité plus faible");
+    // sanitaires : retirer les WC fait apparaître l'avertissement
+    await ev(() => { FP.store.doc.items = FP.store.doc.items.filter(i => i.type !== "wc"); FP.store.commit(); });
+    assert.ok(await ev(() => FP.report.checks().some(c => c.lvl === "warn" && /Sanitaires/.test(c.title))));
+    await ev(() => FP.app.cmd("demo"));
+    assert.strictEqual(await ev(() => FP.rules.opts(FP.store.doc).country), "BE", "nouveau plan : règle belge par défaut");
+    await page.click('[data-tab="props"]');
+  });
+
   await test("le contrôle détecte une sortie bloquée et une voie pompiers obstruée", async () => {
     const r = await ev(() => {
       const S = FP.store;

@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "store", "report", "vector"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "store", "rules", "report", "vector"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -77,16 +77,59 @@ test("zone public : effectif = surface × densité, ou effectif imposé", () => 
   assert.strictEqual(C.quantities(z).capacity, 450);
 });
 
-test("contrôle sécurité : sorties insuffisantes puis conformes", () => {
+test("contrôle sécurité : sorties insuffisantes puis conformes (règle belge par défaut)", () => {
   S.reset();
-  S.addPath("zonePublic", [[0, 0], [50, 0], [50, 40], [0, 40]], true, { densite: 1, effectif: 0 }); // 2000 pers -> 20 UP = 12 m, 3 sorties
+  S.addPath("zonePublic", [[0, 0], [50, 0], [50, 40], [0, 40]], true, { densite: 1, effectif: 0 }); // 2000 pers. -> 20 m, 2 + 3 = 5 sorties
   S.add("issue", 0, 20, { rot: 90, props: { largeur: 4, baes: true, gardee: true } });
   let c = R.checks().find(x => /sorties/.test(x.title));
   assert.strictEqual(c.lvl, "err");
   S.add("issue", 50, 20, { rot: 90, props: { largeur: 4, baes: true, gardee: true } });
   S.add("issue", 25, 40, { props: { largeur: 4, baes: true, gardee: true } });
   c = R.checks().find(x => /sorties/.test(x.title));
+  assert.strictEqual(c.lvl, "err", "3 sorties ne suffisent pas pour 2000 pers. en Belgique");
+  S.add("issue", 10, 40, { props: { largeur: 4, baes: true, gardee: true } });
+  S.add("issue", 40, 40, { props: { largeur: 4, baes: true, gardee: true } });
+  c = R.checks().find(x => /sorties/.test(x.title));
   assert.strictEqual(c.lvl, "ok", c.title + " " + c.detail);
+  // France : 2000 pers. -> 20 UP et 2 + 3 = 5 sorties : conforme aussi
+  S.doc.rules = { country: "FR", outdoor: true };
+  assert.strictEqual(R.checks().find(x => /sorties/.test(x.title)).lvl, "ok");
+});
+
+test("règles par pays : capacité maximale selon les sorties", () => {
+  const cap = (c, ws, extra) => FP.rules.exitCapacity(ws, FP.rules.opts({ rules: Object.assign({ country: c, outdoor: true }, extra || {}) }));
+  // Belgique : 1 cm / pers., 2 sorties -> 499 max, 3 -> 999
+  assert.strictEqual(cap("BE", [3, 3]).cap, 499);
+  assert.strictEqual(cap("BE", [3, 3, 3]).cap, 900);
+  assert.strictEqual(cap("BE", [0.7, 3]).counted, 1, "sortie < 0,80 m non comptée");
+  // France : UP 0,90 / 1,40 / n × 0,60 ; 100 pers. par UP
+  assert.strictEqual(FP.rules.EXIT_RULES.FR.up(0.9), 1);
+  assert.strictEqual(FP.rules.EXIT_RULES.FR.up(1.4), 2);
+  assert.strictEqual(FP.rules.EXIT_RULES.FR.up(1.8), 3);
+  assert.strictEqual(cap("FR", [1.4, 1.4]).cap, 400);
+  assert.strictEqual(cap("FR", [3, 3, 3]).cap, 1000, "3 sorties -> 1000 max");
+  // Allemagne : 0,60 m -> 300 pers. en plein air, 100 en salle ; min 2 sorties
+  assert.strictEqual(cap("DE", [2.4, 2.4]).cap, 2400);
+  assert.strictEqual(cap("DE", [2.4, 2.4], { outdoor: false }).cap, 800);
+  assert.strictEqual(cap("DE", [2.4]).cap, 0);
+  // Royaume-Uni : 82 p/m/min × 8 min, plus grande sortie bloquée
+  assert.strictEqual(cap("UK", [5, 3, 2]).cap, Math.floor(5 * 82 * 8));
+  // Espagne plein air : P/600, plus grande sortie inutilisable
+  assert.strictEqual(cap("ES", [4, 4]).cap, 2400);
+  // Italie plein air : 250 pers. / module de 0,60 m
+  assert.strictEqual(cap("IT", [1.2, 1.2]).cap, 1000);
+  // nombre de sorties requis
+  assert.strictEqual(FP.rules.required(2000, FP.rules.opts({ rules: { country: "BE" } })).exits, 5);
+  assert.strictEqual(FP.rules.required(2000, FP.rules.opts({ rules: { country: "FR" } })).exits, 5);
+});
+
+test("sanitaires : besoins selon l'effectif et équipements comptés", () => {
+  const n = FP.rules.sanitaryNeeds(2000, FP.rules.opts({}));
+  assert.deepStrictEqual([n.wcF, n.wcM, n.urinal, n.taps], [10, 2, 7, 4]);
+  S.reset();
+  S.add("blocsan", 0, 0); S.add("wc", 10, 0, { props: { cabines: 3, pmr: 1 } }); S.add("eau", 20, 0); S.add("urinoir", 30, 0);
+  const h = R.sanitary();
+  assert.deepStrictEqual([h.wc, h.pmr, h.urinal, h.taps, h.handwash], [7, 1, 7, 4, 2]);
 });
 
 test("contrôle sécurité : extincteur à moins de 15 m des risques", () => {

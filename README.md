@@ -25,7 +25,8 @@ Cliquez **Exemple** pour voir un plan complet.
    - bars, food trucks, cuisines, frigos, caisses
    - tables, mange-debout, chaises, **blocs de chaises auto** (nombre de places calculé)
    - armoires 16 → 400 A, groupes électrogènes, raccordement, mâts d'éclairage, **éclairage de secours (BAES)**
-   - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards, sanitaires
+   - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards
+   - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
 3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
@@ -37,7 +38,21 @@ Cliquez **Exemple** pour voir un plan complet.
 4. **Mesurer** (📏 Coter, touche M) : les cotes s'accrochent aux coins, bords et centres des objets et **restent sur le plan**. Sélectionnez 2 objets pour voir la distance bord à bord et centre à centre.
 5. **Cartes indicatives** : sur chaque élément, une bulle d'info (titre + lignes libres : responsable, téléphone, consignes…), reliée à l'objet et déplaçable.
 6. **📋 Rapport**
-   - **Contrôle sécurité** (indicatif) : effectif et unités de passage (0,60 m / 100 pers., 2 sorties dès 50 pers.), distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
+   - **Capacité maximale selon les sorties de secours, par pays** (onglet Projet → Réglementation, plein air / salle) :
+     | Pays | Règle appliquée |
+     |---|---|
+     | 🇧🇪 Belgique (défaut) | AR 7/7/1994 : 1 cm / pers., sortie ≥ 0,80 m, 2 sorties dès 100 pers., 2 + n au-delà de 500 |
+     | 🇫🇷 France | ERP CO 36-38 : UP 0,90 / 1,40 / n × 0,60 m, 100 pers. / UP, + 1 sortie par 500 au-delà de 500 |
+     | 🇩🇪 Allemagne | MVStättV § 7 : 1,20 m / 200 pers. (salle), 1,20 m / 600 pers. (plein air), ≥ 2 issues |
+     | 🇨🇭 Suisse | AEAI / VKF : 0,60 m / 100 pers., sortie ≥ 0,90 m |
+     | 🇬🇧 Royaume-Uni | Purple Guide : 82 pers. / m / min × temps d'évacuation, plus grande sortie supposée bloquée |
+     | 🇪🇸 Espagne | CTE DB-SI 3 : P / 200 (plein air P / 600), plus grande sortie inutilisable |
+     | 🇮🇹 Italie | DM 19/08/1996 : module 0,60 m, 50 pers. (salle) / 250 pers. (plein air) |
+     | ⚙️ Personnalisée | personnes par mètre, largeur minimale, sortie bloquée… selon les prescriptions reçues |
+
+     Le contrôle compare l'effectif de chaque zone public à la capacité de ses sorties et indique le nombre de sorties et la largeur manquants. Chaque sortie affiche sa contribution (ex. « 3 UP → 300 pers. »).
+   - **Sanitaires & eau** : WC (femmes / hommes), urinoirs, WC PMR, robinets d'eau potable, lave-mains requis selon l'effectif (repères Purple Guide, ratios modifiables) comparés à ce qui est sur le plan.
+   - **Contrôle sécurité** (indicatif) : distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
    - **Quantitatif** : panneaux, plots, mètres linéaires, surfaces, nombre d'éléments (export CSV).
    - **Liste d'implantation** : coordonnées X/Y depuis un **point de référence** physique, + **GPS** si le plan est géoréférencé (CSV / Excel, GPX). C'est ce qui garantit qu'**on implante sur le terrain exactement ce qui est sur le plan**.
 7. **🖨 Plan PDF** : A4 → A0, **échelle normalisée exacte** (1:100, 1:200, 1:250, 1:500…), cartouche (événement, client, auteur, date, indice), nord, échelle graphique, encadré sécurité, **légende avec quantités**, case **visa service prévention / pompiers**. Export en SVG vectoriel possible.
@@ -70,6 +85,7 @@ js/view.js            rendu (zoom, grille, objets, cartes, poignées)
 js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
 js/background.js      fonds : cartes en ligne (tuiles), images, PDF, calibrage
 js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import OSM détaillé (Overpass)
+js/rules.js           règles par pays (capacité des sorties) et ratios sanitaires
 js/report.js          contrôle sécurité, quantitatif, implantation, PNG, feuille PDF
 js/ui.js              panneaux (bibliothèque, propriétés, calques, projet)
 js/demo.js            plan d'exemple

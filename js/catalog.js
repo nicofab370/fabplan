@@ -18,6 +18,7 @@
     { id: "barrieres", name: "Barrières", color: "#ea580c" },
     { id: "elec", name: "Électricité & éclairage", color: "#ca8a04" },
     { id: "secu", name: "Sécurité & secours", color: "#16a34a" },
+    { id: "sanit", name: "Sanitaires, eau & déchets", color: "#0284c7" },
     { id: "annot", name: "Cotes & annotations", color: "#334155" },
   ];
 
@@ -334,8 +335,20 @@
   def({ type: "rassemblement", name: "Point de rassemblement", cat: "Sécurité & secours", layer: "secu", w: 2, h: 2, color: "#16a34a", ref: "PR", shape: "symbol", text: "PR", props: [{ key: "capacite", label: "Capacité (pers.)", type: "number" }], defaults: { capacite: 500 } });
   def({ type: "securite", name: "Poste sécurité / stewards", cat: "Sécurité & secours", layer: "secu", w: 1, h: 1, color: "#1d4ed8", ref: "S", shape: "symbol", round: true, text: "S", props: [{ key: "agents", label: "Agents", type: "number" }, { key: "role", label: "Rôle", type: "text" }], defaults: { agents: 2, role: "Contrôle accès" } });
   def({ type: "police", name: "Police / Ambulance (véhicule)", cat: "Sécurité & secours", layer: "secu", w: 5.5, h: 2.2, color: "#1e40af", ref: "VEH", shape: "vehicle", short: "POLICE", props: [nom], defaults: { nom: "POLICE" } });
-  def({ type: "wc", name: "Sanitaires", cat: "Sécurité & secours", layer: "secu", w: 1.2, h: 1.2, color: "#0ea5e9", ref: "WC", shape: "symbol", text: "WC", props: [{ key: "cabines", label: "Cabines", type: "number" }, { key: "pmr", label: "Dont PMR", type: "number" }], defaults: { cabines: 1, pmr: 0 } });
-  def({ type: "urinoir", name: "Urinoir (4 places)", cat: "Sécurité & secours", layer: "secu", w: 1.2, h: 1.2, color: "#38bdf8", ref: "URI", shape: "symbol", round: true, text: "U", props: [], defaults: {} });
+
+  // Sanitaires, eau & déchets (comptés dans le contrôle des ratios sanitaires)
+  const SAN = "Sanitaires, eau & déchets", num = (key, label) => ({ key, label, type: "number" });
+  def({ type: "wc", name: "WC (cabine)", cat: SAN, layer: "sanit", w: 1.2, h: 1.2, color: "#0ea5e9", ref: "WC", shape: "box", short: "WC", props: [num("cabines", "Cabines"), num("pmr", "Dont PMR"), { key: "type", label: "Type", type: "select", options: ["WC chimique", "WC autonome à chasse", "WC raccordé égout", "WC sec"] }], defaults: { cabines: 1, pmr: 0, type: "WC chimique" } });
+  def({ type: "wcpmr", name: "WC PMR", cat: SAN, layer: "sanit", w: 2.2, h: 2.2, color: "#0369a1", ref: "WC", shape: "box", short: "WC PMR", props: [num("cabines", "Cabines")], defaults: { cabines: 1 } });
+  def({ type: "urinoir", name: "Urinoir", cat: SAN, layer: "sanit", w: 1.6, h: 1.6, color: "#0ea5e9", ref: "UR", shape: "box", short: "URINOIR", props: [num("places", "Places"), { key: "type", label: "Type", type: "select", options: ["Urinoir 4 places", "Urinoir 6 places", "Urinoir mural", "Uritrottoir / sec"] }], defaults: { places: 4, type: "Urinoir 4 places" } });
+  def({ type: "blocsan", name: "Bloc sanitaire (container)", cat: SAN, layer: "sanit", w: 6.06, h: 2.44, color: "#0284c7", ref: "SAN", shape: "box", short: "SANITAIRES", props: [nom, num("cabines", "WC (cabines)"), num("pmr", "Dont PMR"), num("urinoirs", "Places urinoir"), num("lavabos", "Lavabos / lave-mains"), num("douches", "Douches")], defaults: { nom: "BLOC SANITAIRE", cabines: 4, pmr: 0, urinoirs: 3, lavabos: 2, douches: 0 } });
+  def({ type: "eau", name: "Point d'eau potable", cat: SAN, layer: "sanit", w: 1, h: 1, color: "#0284c7", ref: "EAU", shape: "symbol", round: true, text: "EAU", props: [num("robinets", "Robinets"), { key: "raccord", label: "Alimentation", type: "select", options: ["Réseau (compteur / borne)", "Citerne / cuve", "Fontaine à eau", "Bouteilles / distribution"] }, { key: "gratuit", label: "Eau gratuite pour le public", type: "checkbox" }], defaults: { robinets: 4, raccord: "Réseau (compteur / borne)", gratuit: true } });
+  def({ type: "lavemains", name: "Lave-mains", cat: SAN, layer: "sanit", w: 1.2, h: 0.6, color: "#0ea5e9", ref: "LM", shape: "box", short: "LAVE-MAINS", props: [num("postes", "Postes")], defaults: { postes: 2 } });
+  def({ type: "douche", name: "Douches", cat: SAN, layer: "sanit", w: 2.4, h: 1.2, color: "#0891b2", ref: "DO", shape: "box", short: "DOUCHES", props: [num("postes", "Postes")], defaults: { postes: 2 } });
+  def({ type: "raccordeau", name: "Raccordement eau / égout", cat: SAN, layer: "sanit", w: 0.8, h: 0.8, color: "#1d4ed8", ref: "RE", shape: "symbol", text: "RE", props: [nom, { key: "type", label: "Type", type: "select", options: ["Borne / compteur eau", "Bouche d'égout", "Fosse / cuve eaux usées", "Vidange"] }], defaults: { nom: "", type: "Borne / compteur eau" } });
+  def({ type: "poubelle", name: "Poubelle", cat: SAN, layer: "sanit", w: 0.7, h: 0.7, color: "#4b5563", ref: "POU", shape: "symbol", round: true, text: "P", props: [{ key: "type", label: "Type", type: "select", options: ["Poubelle 240 L", "Poubelle 120 L", "Tri PMC / verre / résiduel", "Cendrier"] }], defaults: { type: "Poubelle 240 L" } });
+  def({ type: "conteneur", name: "Conteneur déchets", cat: SAN, layer: "sanit", w: 2.4, h: 1.4, color: "#374151", ref: "CD", shape: "box", short: "DÉCHETS", props: [nom, { key: "volume", label: "Volume (m³)", type: "number" }, { key: "flux", label: "Flux", type: "select", options: ["Tout-venant", "PMC", "Verre", "Carton", "Organique", "Huiles usagées"] }], defaults: { nom: "", volume: 1.1, flux: "Tout-venant" } });
+
 
   // Accès
   def({ type: "entree", name: "Entrée / contrôle", cat: "Accès", layer: "acces", w: 6, h: 3, color: "#2563eb", ref: "ENT", shape: "entrance", short: "ENTRÉE",
@@ -443,6 +456,11 @@
       if (d.layer === "elec" && p.intensite) return `${p.intensite} A ${p.tension || ""}`;
       if (it.type === "extincteur") return p.agent;
       if (it.type === "issue") return `${G.fmt(+p.largeur || it.w, 1)} m libres`;
+      if (it.type === "wc" || it.type === "wcpmr") return `${+p.cabines || 0} cabine(s)` + (+p.pmr ? ` dont ${p.pmr} PMR` : "");
+      if (it.type === "blocsan") return `${+p.cabines || 0} WC, ${+p.urinoirs || 0} urinoirs, ${+p.lavabos || 0} lavabos`;
+      if (it.type === "urinoir") return `${+p.places || 0} places`;
+      if (it.type === "eau") return `${+p.robinets || 0} robinet(s)`;
+      if (it.type === "lavemains" || it.type === "douche") return `${+p.postes || 0} poste(s)`;
       return `${G.fmt(it.w, 1)} × ${G.fmt(it.h, 1)} m`;
     },
 
