@@ -101,7 +101,11 @@
         h += this.field("Sommets", `${it.pts.length} — <span class="muted">glissez les carrés sur le plan · ronds = ajouter un point</span>`);
         if (d.kind === "barrier" || d.kind === "band") h += this.field("Tracé fermé", `<input type="checkbox" data-f="closed" ${it.closed ? "checked" : ""}>`);
         h += this.field("Longueur", `<b>${G.fmt(q.length)} m</b>`);
-        if (d.kind === "barrier") h += this.field("Matériel", `<b>${q.units} ${d.unit}</b>${q.feet ? ` + ${q.feet} plots` : ""}${q.clamps ? ` + ${q.clamps} colliers` : ""}`);
+        if (d.kind === "barrier") {
+          h += this.field("Matériel", `<b>${q.units} ${d.unit} de ${G.fmt(q.module)} m</b>${q.feet ? ` + ${q.feet} plots` : ""}${q.clamps ? ` + ${q.clamps} colliers` : ""}`);
+          h += this.field("Éléments", d.fixed ? `<span class="muted">longueur fixe ${G.fmt(q.module)} m — jamais redimensionnés. Tracé en éléments entiers ; <b>Alt</b> en dessinant / en déplaçant un sommet = longueur libre (chevauchement manuel).</span>` : `<span class="muted">longueur réglable ci-dessous</span>`);
+          if (q.overlaps.length) h += `<label></label><div class="${it.props.chevauchement ? "muted" : "warnbox"}">${it.props.chevauchement ? "Chevauchements (manuels)" : "⚠ Chevauchement non autorisé"} : ${q.overlaps.map(o => `segment ${o.seg + 1} → ${G.fmt(o.m)} m`).join(", ")}<br><button data-act="fitpanels">↔ Ajuster en éléments entiers</button></div>`;
+        }
         if (q.area != null) h += this.field("Surface", `<b>${G.fmt(q.area, 1)} m²</b>`);
         if (d.kind === "zone") h += this.field("Effectif", `<b>${q.capacity} pers.</b>`);
       }
@@ -158,6 +162,14 @@
       act("front2", () => S.toFront([it.id], true));
       act("back", () => S.toFront([it.id], false));
       act("front", () => this.stageFront(it, parseFloat($("fosse").value) || 1.5));
+      act("fitpanels", () => {
+        const mod = C().modOf(it);
+        const pts = C().fitPanels(it.pts, mod);
+        it.pts = pts.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]);
+        const q = C().quantities(it);
+        this.msg(q.overlaps.length ? "Ajusté ; reste un chevauchement sur le segment de fermeture (déplacez un sommet)" : "Tracé ajusté en éléments entiers");
+        S.commit();
+      });
       act("surround", () => this.surround([it.id]));
       act("cardfill", () => {
         const c = FP.cards.ensure(it), d = C().get(it.type);
@@ -193,22 +205,26 @@
     /* ---------- automatismes ---------- */
     surround(ids) {
       const type = $("sur-type").value, m = parseFloat($("sur-m").value) || 0;
-      const pts = [];
-      ids.map(id => S.item(id)).filter(Boolean).forEach(it => G.outline(it).pts.forEach(([x, y]) => {
-        if (!m) pts.push([x, y]);
-        else for (let k = 0; k < 16; k++) { const a = (k * Math.PI) / 8; pts.push([x + Math.cos(a) * m, y + Math.sin(a) * m]); }
-      }));
-      if (pts.length < 3) return;
-      // simplifie l'enveloppe : supprime les sommets trop proches (< 1 m)
-      let hull = G.hull(pts);
-      hull = hull.filter((p, i) => i === 0 || G.dist(p, hull[i - 1]) > 1);
-      const it = S.addPath(type, hull, true, { fonction: "Barrièrage autour de " + ids.map(id => (S.item(id) || {}).ref).filter(Boolean).join(", ") });
-      this.msg(`${C().get(type).name} : ${C().summary(it)}`);
+      const its = ids.map(id => S.item(id)).filter(Boolean);
+      if (!its.length) return;
+      const d = C().get(type), mod = d.module;
+      // rectangle orienté comme le 1er objet, marge incluse, côtés arrondis AU-DESSUS en éléments entiers
+      const rot = its[0].pts ? 0 : its[0].rot || 0, c0 = G.center(its[0]);
+      const loc = [];
+      its.forEach(it => G.outline(it).pts.forEach(p => loc.push(G.rotate(p, c0, -rot))));
+      const bb = G.bbox(loc);
+      const W = Math.max(1, Math.ceil((bb.x1 - bb.x0 + 2 * m) / mod - 0.005)) * mod, H = Math.max(1, Math.ceil((bb.y1 - bb.y0 + 2 * m) / mod - 0.005)) * mod;
+      const cx = (bb.x0 + bb.x1) / 2, cy = (bb.y0 + bb.y1) / 2;
+      const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => G.rotate([cx + (sx * W) / 2, cy + (sy * H) / 2], c0, rot));
+      const it = S.addPath(type, pts, true, { fonction: "Barrièrage autour de " + ids.map(id => (S.item(id) || {}).ref).filter(Boolean).join(", ") });
+      this.msg(`${d.name} : ${C().summary(it)} (laissez les ouvertures en supprimant un sommet ou en scindant)`);
     },
     stageFront(s, fosse) {
-      const loc = [[-s.w / 2, s.h / 2], [-s.w / 2 - 0.5, s.h / 2 + fosse], [s.w / 2 + 0.5, s.h / 2 + fosse], [s.w / 2, s.h / 2]];
+      // crash barrières de 1 m : front = nombre entier de modules, retours latéraux = fosse arrondie au module
+      const mod = C().get("crash").module, F = Math.ceil((s.w + 1) / mod - 0.005) * mod, D = Math.max(1, Math.ceil(fosse / mod - 0.005)) * mod;
+      const loc = [[-F / 2, s.h / 2], [-F / 2, s.h / 2 + D], [F / 2, s.h / 2 + D], [F / 2, s.h / 2]];
       const pts = loc.map(([x, y]) => G.rotate([s.x + x, s.y + y], [s.x, s.y], s.rot || 0));
-      const it = S.addPath("crash", pts, false, { fonction: `Front de scène ${s.ref} (fosse ${fosse} m)` });
+      const it = S.addPath("crash", pts, false, { fonction: `Front de scène ${s.ref} (fosse ${G.fmt(D)} m)` });
       this.msg(`Crash barrière : ${C().summary(it)}`);
     },
 
@@ -219,8 +235,9 @@
         const st = S.layerState(l.id), n = S.doc.items.filter(i => i.layer === l.id).length;
         return `<div class="layer"><span class="sw" style="background:${l.color}"></span><span class="nm">${esc(l.name)} <i>${n}</i></span>
           <button data-l="${l.id}" data-a="hidden" title="Afficher / masquer">${st.hidden ? "🙈" : "👁"}</button><button data-l="${l.id}" data-a="locked" title="Verrouiller">${st.locked ? "🔒" : "🔓"}</button></div>`;
-      }).join("") + `<h4>Fonds</h4>` + (S.doc.backgrounds.map(b => `<div class="layer"><span class="nm">${b.kind === "tiles" ? "🗺" : "🖼"} ${esc(b.name || "")}</span></div>`).join("") || '<p class="muted">Aucun</p>') + `<button data-cmd="bg">Gérer les fonds…</button>`;
+      }).join("") + `<h4>Fonds</h4>` + (S.doc.backgrounds.map(b => `<div class="layer"><span class="nm">${{ tiles: "🗺", vector: "⬡", svg: "🏢" }[b.kind] || "🖼"} ${esc(b.name || "")}</span><button data-b="${b.id}" data-a="edit" title="Ajuster : déplacer${b.kind === "image" ? ", redimensionner, tourner" : ""}">✥</button><button data-b="${b.id}" data-a="hidden" title="Afficher / masquer">${b.hidden ? "🙈" : "👁"}</button></div>`).join("") || '<p class="muted">Aucun</p>') + `<button data-cmd="bg">Gérer les fonds…</button>`;
       box.querySelectorAll("[data-l]").forEach(b => b.onclick = () => { const st = S.layerState(b.dataset.l); st[b.dataset.a] = !st[b.dataset.a]; if (st.hidden || st.locked) S.sel = S.sel.filter(id => { const it = S.item(id); return it && !S.layerState(it.layer).hidden; }); S.commit(); });
+      box.querySelectorAll("[data-b]").forEach(b => b.onclick = () => { const bg = FP.bg.get(b.dataset.b); if (!bg) return; if (b.dataset.a === "edit") FP.tools.startBgEdit(bg.id); else { bg.hidden = !bg.hidden; S.commit(); } });
       box.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => FP.app.cmd(b.dataset.cmd));
     },
 

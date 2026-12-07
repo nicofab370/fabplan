@@ -88,6 +88,12 @@
       const shapes = new Map(its.map(i => [i.id, G.outline(i)]));
       const sh = i => shapes.get(i.id);
 
+      // 0. barrières : éléments de longueur fixe, chevauchements non voulus
+      its.filter(i => (C().get(i.type) || {}).kind === "barrier").forEach(b => {
+        const q = C().quantities(b);
+        if (q.overlaps && q.overlaps.length && !b.props.chevauchement) add("warn", `${b.ref || C().get(b.type).name} : longueur non multiple de ${G.fmt(q.module)} m`, `${q.overlaps.length} segment(s) avec élément qui chevauche (${q.overlaps.map(o => G.fmt(o.m) + " m").join(", ")}). Ajustez le tracé en éléments entiers, ou cochez « Chevauchement autorisé ».`, [b.id]);
+      });
+
       // 1. zones public : effectif, unités de passage, distance aux sorties
       const zones = its.filter(i => i.type === "zonePublic");
       if (!zones.length) add("warn", "Aucune zone public tracée", "Tracez la zone accessible au public (outil « Zone public ») pour calculer l'effectif et vérifier les sorties.");

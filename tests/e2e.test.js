@@ -103,9 +103,35 @@ const SHOTS = process.env.SHOTS;
     assert.ok(it, "pas de tracé");
     assert.strictEqual(it.pts.length, 3);
     const q = await ev(() => FP.catalog.quantities(FP.store.doc.items.find(i => i.type === "heras")));
-    assert.strictEqual(q.units, 10 + 6); // 35/3.5=10, 20/3.5 -> 6
+    assert.strictEqual(q.units, 10 + 6); // 35 m = 10 panneaux ; clic à 20 m -> recalé à 21 m = 6 panneaux entiers
     assert.strictEqual(q.feet, 17);
+    assert.deepStrictEqual(it.pts[2], [35, 61], "dernier point recalé sur un panneau entier");
+    assert.strictEqual(q.overlaps.length, 0);
     assert.strictEqual(await ev(() => FP.tools.tool), "select");
+  });
+
+  await test("Heras : Alt = longueur libre -> chevauchement manuel ; bouton « ajuster en éléments entiers »", async () => {
+    const keep = await ev(() => ({ x: FP.view.x, y: FP.view.y, s: FP.view.s }));
+    await ev(() => FP.view.fit({ x0: -10, y0: 70, x1: 40, y1: 90 }));
+    await page.click('.lib-item[data-type="heras"]');
+    let [sx, sy] = await toScreen(0, 80); await page.mouse.click(sx, sy);
+    await page.keyboard.down("Alt");
+    [sx, sy] = await toScreen(20, 80); await page.mouse.click(sx, sy);
+    await page.keyboard.up("Alt");
+    await page.keyboard.press("Enter");
+    const it = await ev(() => FP.store.selected()[0]);
+    assert.strictEqual(it.type, "heras");
+    assert.ok(Math.abs(it.pts[1][0] - 20) < 0.3, "longueur libre " + it.pts[1][0]);
+    assert.strictEqual(it.props.chevauchement, true, "chevauchement marqué comme manuel");
+    let q = await ev(() => FP.catalog.quantities(FP.store.selected()[0]));
+    assert.strictEqual(q.units, 6); assert.strictEqual(q.overlaps.length, 1);
+    assert.ok(await page.locator('#tab-props [data-act="fitpanels"]').count(), "bouton ajuster");
+    await page.click('#tab-props [data-act="fitpanels"]');
+    q = await ev(() => FP.catalog.quantities(FP.store.selected()[0]));
+    assert.strictEqual(q.overlaps.length, 0);
+    assert.ok(Math.abs(q.length - 21) < 0.01, "21 m = 6 panneaux " + q.length);
+    await ev(() => FP.store.remove([FP.store.selected()[0].id]));
+    await page.evaluate(k => { Object.assign(FP.view, k); FP.view.draw(); }, keep);
   });
 
   await test("zone public fermée en cliquant le 1er point : surface + effectif", async () => {
@@ -163,7 +189,8 @@ const SHOTS = process.env.SHOTS;
     const card = page.locator("#g-cards .card").first();
     assert.ok(await card.count(), "carte non dessinée");
     const it0 = await ev(() => FP.store.doc.items.find(i => i.type === "stage").card);
-    const bb = await card.locator("rect").first().boundingBox();
+    await page.waitForTimeout(100); // laisse passer le rendu différé (rAF) qui recrée les cartes
+    const bb = await page.evaluate(() => { const r = document.querySelector("#g-cards .card rect").getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
     await page.mouse.move(bb.x + bb.width / 2, bb.y + 5); await page.mouse.down(); await page.mouse.move(bb.x + bb.width / 2 + 60, bb.y + 45, { steps: 4 }); await page.mouse.up();
     const it1 = await ev(() => FP.store.doc.items.find(i => i.type === "stage").card);
     assert.ok(Math.abs(it1.dx - it0.dx - 6) < 0.01 && Math.abs(it1.dy - it0.dy - 4) < 0.01, `carte ${it0.dx},${it0.dy} → ${it1.dx},${it1.dy}`);
@@ -269,6 +296,41 @@ const SHOTS = process.env.SHOTS;
     await page.mouse.click(ax, ay); await page.mouse.click(bx, by);
     const bg2 = await ev(() => FP.store.doc.backgrounds[0]);
     assert.ok(Math.abs(bg2.w - 50) < 0.01, "largeur après calibrage " + bg2.w);
+  });
+
+  await test("fond importé : déplacer, redimensionner (coin), tourner à la souris + barre", async () => {
+    await ev(() => { FP.tools.setTool("select"); const b = FP.store.doc.backgrounds[0]; Object.assign(b, { x: 0, y: 0, w: 40, h: 20, rot: 0 }); FP.view.s = 8; FP.view.x = 600; FP.view.y = 400; FP.tools.startBgEdit(b.id); });
+    assert.ok(await page.isVisible("#bgbar"), "barre d'édition visible");
+    // déplacer : glisser l'intérieur de 10 m vers la droite
+    let [sx, sy] = await toScreen(5, 5);
+    await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(sx + 40, sy, { steps: 4 }); await page.mouse.move(sx + 80, sy, { steps: 4 }); await page.mouse.up();
+    let b = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(b.x - 10) < 0.01 && Math.abs(b.y) < 0.01, "déplacé " + b.x + "," + b.y);
+    // redimensionner : coin bas-droit (30,10) tiré à (70,30) -> ×2 autour du coin haut-gauche (-10,-10)
+    [sx, sy] = await toScreen(30, 10); const [tx, ty] = await toScreen(70, 30);
+    await page.mouse.move(sx, sy); await page.mouse.down(); await page.mouse.move(tx, ty, { steps: 6 }); await page.mouse.up();
+    b = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(b.w - 80) < 0.2 && Math.abs(b.h - 40) < 0.1, "taille " + b.w + "×" + b.h);
+    assert.ok(Math.abs(b.x - 30) < 0.2 && Math.abs(b.y - 10) < 0.2, "coin opposé fixe " + b.x + "," + b.y);
+    // tourner : poignée ronde au-dessus du bord haut, Maj = pas de 15°
+    await page.waitForTimeout(100);
+    const hp = await page.evaluate(() => { const r = document.querySelector('#g-ui [data-h="bgrot"]').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+    const [cx, cy] = await toScreen(b.x, b.y);
+    await page.mouse.move(hp.x + hp.width / 2, hp.y + hp.height / 2); await page.mouse.down();
+    await page.keyboard.down("Shift");
+    await page.mouse.move(cx + 300, cy - 300, { steps: 6 }); await page.mouse.up();
+    await page.keyboard.up("Shift");
+    b = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.strictEqual(Math.round(b.rot), 45);
+    // valeurs exactes dans la barre
+    await page.fill('#bgbar [data-a="w"]', "120");
+    b = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(b.w - 120) < 0.01 && Math.abs(b.h - 60) < 0.01, "barre largeur " + b.w);
+    await page.click('#bgbar [data-a="done"]');
+    assert.ok(!(await page.isVisible("#bgbar")));
+    await ev(() => FP.store.undo());
+    b = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(b.w - 80) < 0.2, "annuler la saisie " + b.w);
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {

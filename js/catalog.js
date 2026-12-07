@@ -130,17 +130,44 @@
     return (c[0] - mx) * nx + (c[1] - my) * ny > 0 ? -1 : 1;
   }
 
-  /* panneaux répartis par segment : n = ceil(L / module) */
+  /* Éléments de longueur FIXE (Heras 3,5 m, Nadar 2,5 m, crash 1 m) : jamais redimensionnés.
+     Par segment : n = ceil(L / module). Si L n'est pas un multiple, le dernier élément
+     CHEVAUCHE le précédent (recouvrement = n·module − L) — à n'autoriser que manuellement. */
+  const modOf = (it, d) => (d.fixed ? d.module : +it.props.module || d.module);
   function barrierLayout(it, d) {
-    const mod = +it.props.module || d.module;
+    const mod = modOf(it, d);
     const out = [];
-    G.segs(it.pts, it.closed).forEach(([a, b]) => {
+    G.segs(it.pts, it.closed).forEach(([a, b], i) => {
       const L = G.dist(a, b);
       if (L < 1e-6) return;
-      const n = Math.max(1, Math.ceil(L / mod - 1e-6));
-      out.push({ a, b, L, n, step: L / n, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L });
+      const n = Math.max(1, Math.ceil(L / mod - 0.005));
+      const over = n * mod - L > 0.005 ? n * mod - L : 0;
+      const starts = [];
+      for (let k = 0; k < n; k++) starts.push(k === n - 1 && over && n > 1 ? L - mod : k * mod);
+      out.push({ i, a, b, L, n, mod, over, starts, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L });
     });
     return out;
+  }
+  /* recale un tracé en éléments entiers : chaque segment garde sa direction, sa longueur est
+     arrondie au nombre entier d'éléments le plus proche (min. 1). Segment de fermeture laissé tel quel. */
+  function fitPanels(pts, mod, mode) {
+    const out = [pts[0].slice()];
+    for (let i = 1; i < pts.length; i++) {
+      const a = out[i - 1], L = G.dist(pts[i - 1], pts[i]);
+      if (L < 1e-6) { out.push(a.slice()); continue; }
+      const ux = (pts[i][0] - pts[i - 1][0]) / L, uy = (pts[i][1] - pts[i - 1][1]) / L;
+      const k = Math.max(1, mode === "ceil" ? Math.ceil(L / mod - 0.005) : Math.round(L / mod));
+      out.push([a[0] + ux * k * mod, a[1] + uy * k * mod]);
+    }
+    return out;
+  }
+
+  /* repère de chevauchement : orange si autorisé (manuel), rouge sinon */
+  function overTag(it, a, ux, uy, at, over, ang) {
+    const ok = !!it.props.chevauchement, c = ok ? "#d97706" : "#dc2626";
+    const x = a[0] + ux * (at + Math.min(over, 3.5) / 2), y = a[1] + uy * (at + Math.min(over, 3.5) / 2);
+    if (ang > 90 || ang < -90) ang += 180;
+    return `<g transform="translate(${n3(x)},${n3(y)}) rotate(${n3(ang)})"><text class="lbl" y="1.1" text-anchor="middle" font-size="0.55" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="${c}" stroke="#fff" stroke-width="0.12" paint-order="stroke">${ok ? "" : "⚠ "}chevauch. ${G.fmt(over)} m</text></g>`;
   }
 
   function lengthTag(it, txt, color) {
@@ -159,23 +186,31 @@
       const col = it.color;
       let s = "";
       const lay = barrierLayout(it, d);
-      lay.forEach(({ a, b, n, step, ux, uy }) => {
+      lay.forEach(({ a, b, n, L, mod, over, starts, ux, uy }) => {
         const ang = (Math.atan2(uy, ux) * 180) / Math.PI;
         if (d.style === "crash") {
           const sg = sideSign(it, a, b), dep = +it.props.profondeur || 1.2;
-          for (let k = 0; k < n; k++) {
-            s += `<g transform="translate(${n3(a[0] + ux * step * k)},${n3(a[1] + uy * step * k)}) rotate(${n3(ang)})"><rect x="0.02" y="${sg > 0 ? 0 : -dep}" width="${n3(step - 0.04)}" height="${dep}" fill="${col}" fill-opacity="0.2" stroke="${col}" stroke-width="0.04"/><line x1="0" y1="0" x2="${n3(step)}" y2="0" stroke="${col}" stroke-width="0.2"/></g>`;
-          }
+          starts.forEach((st, k) => {
+            const ov = over && k === n - 1 && n > 1;
+            s += `<g transform="translate(${n3(a[0] + ux * st)},${n3(a[1] + uy * st)}) rotate(${n3(ang)})"><rect x="0.02" y="${sg > 0 ? 0 : -dep}" width="${n3(mod - 0.04)}" height="${dep}" fill="${col}" fill-opacity="${ov ? 0.35 : 0.2}" stroke="${col}" stroke-width="0.04" ${ov ? 'stroke-dasharray="0.15 0.1"' : ""}/><line x1="0" y1="0" x2="${n3(mod)}" y2="0" stroke="${col}" stroke-width="0.2"/></g>`;
+          });
+          if (over) s += overTag(it, a, ux, uy, Math.max(0, L - mod), over, ang);
           return;
         }
-        s += `<line x1="${n3(a[0])}" y1="${n3(a[1])}" x2="${n3(b[0])}" y2="${n3(b[1])}" stroke="${col}" stroke-width="${d.style === "cloture" ? 0.1 : 0.16}" ${d.style === "cloture" ? 'stroke-dasharray="0.5 0.25"' : ""}/>`;
-        for (let k = 0; k <= n; k++) {
-          if (k === n && (it.closed || b !== it.pts[it.pts.length - 1])) continue;
-          const x = a[0] + ux * step * k, y = a[1] + uy * step * k;
-          if (d.style === "heras") s += `<rect transform="translate(${n3(x)},${n3(y)}) rotate(${n3(ang)})" x="-0.1" y="-0.3" width="0.2" height="0.6" fill="${col}"/>`;
-          else if (d.style === "nadar") s += `<path d="M${n3(x + uy * 0.35)} ${n3(y - ux * 0.35)}L${n3(x - uy * 0.35)} ${n3(y + ux * 0.35)}" stroke="${col}" stroke-width="0.08"/>`;
-          else s += `<circle cx="${n3(x)}" cy="${n3(y)}" r="0.08" fill="${col}"/>`;
-        }
+        // un trait par élément ; l'élément qui chevauche est décalé pour rester lisible
+        const off = d.style === "heras" ? 0.22 : 0.15;
+        starts.forEach((st, k) => {
+          const ov = over && k === n - 1 && n > 1, nx = -uy * (ov ? off : 0), ny = ux * (ov ? off : 0);
+          const x0 = a[0] + ux * st + nx, y0 = a[1] + uy * st + ny, x1 = x0 + ux * mod, y1 = y0 + uy * mod;
+          s += `<line x1="${n3(x0)}" y1="${n3(y0)}" x2="${n3(x1)}" y2="${n3(y1)}" stroke="${col}" stroke-width="${d.style === "cloture" ? 0.1 : 0.16}" ${d.style === "cloture" ? 'stroke-dasharray="0.5 0.25"' : ""}/>`;
+          [[x0, y0], [x1, y1]].forEach(([x, y], e) => {
+            if (!ov && e === 0 && k > 0) return; // pied partagé
+            if (d.style === "heras") s += `<rect transform="translate(${n3(x)},${n3(y)}) rotate(${n3(ang)})" x="-0.1" y="-0.3" width="0.2" height="0.6" fill="${col}"/>`;
+            else if (d.style === "nadar") s += `<path d="M${n3(x + uy * 0.35)} ${n3(y - ux * 0.35)}L${n3(x - uy * 0.35)} ${n3(y + ux * 0.35)}" stroke="${col}" stroke-width="0.08"/>`;
+            else s += `<circle cx="${n3(x)}" cy="${n3(y)}" r="0.08" fill="${col}"/>`;
+          });
+        });
+        if (over) s += overTag(it, a, ux, uy, Math.max(0, L - mod), over, ang);
       });
       const q = FP.catalog.quantities(it);
       return s + lengthTag(it, `${G.fmt(q.length, 1)} m · ${q.units} ${d.unit}`);
@@ -313,12 +348,14 @@
 
   // Tracés automatiques
   const barrier = o => def(Object.assign({ cat: "Barrières (tracé auto)", layer: "barrieres", w: 1, h: 1, path: true, kind: "barrier", minPts: 2,
-    props: [{ key: "module", label: "Longueur d'un élément (m)", type: "number", step: 0.05 },
+    fixed: o.style !== "cloture",
+    props: [...(o.style === "cloture" ? [{ key: "module", label: "Longueur d'un élément (m)", type: "number", step: 0.05 }] : []),
+      { key: "chevauchement", label: "Chevauchement autorisé", type: "checkbox" },
       ...(o.style === "crash" ? [{ key: "profondeur", label: "Profondeur semelle (m)", type: "number", step: 0.1 }, { key: "cote", label: "Semelle côté", type: "select", options: ["Auto", "Gauche", "Droite"] }] : []),
       { key: "modele", label: "Modèle", type: "select", options: o.models }, { key: "fonction", label: "Fonction", type: "text" }],
   }, o, { defaults: Object.assign({ module: o.module, modele: o.models[0], fonction: o.fonction }, o.style === "crash" ? { profondeur: 1.2, cote: "Auto" } : {}) }));
   barrier({ type: "heras", name: "Heras (3,5 m)", color: "#ea580c", ref: "HER", style: "heras", module: 3.5, unit: "panneaux", models: ["Heras grillagée 3,5×2 m", "Heras opaque", "Heras + bâche", "Heras anti-escalade"], fonction: "Clôture" });
-  barrier({ type: "nadar", name: "Nadar (2,5 m)", color: "#f97316", ref: "NAD", style: "nadar", module: 2.5, unit: "nadars", models: ["Nadar 2,5 m", "Nadar 2 m", "Nadar renforcée"], fonction: "Canalisation" });
+  barrier({ type: "nadar", name: "Nadar (2,5 m)", color: "#f97316", ref: "NAD", style: "nadar", module: 2.5, unit: "nadars", models: ["Nadar 2,5 m", "Nadar renforcée 2,5 m"], fonction: "Canalisation" });
   barrier({ type: "crash", name: "Crash barrière (1 m)", color: "#dc2626", ref: "CRA", style: "crash", module: 1, unit: "modules", models: ["Crash alu 1 m", "Crash acier 1 m", "Mojo"], fonction: "Front de scène" });
   barrier({ type: "ganivelle", name: "Ganivelle / clôture", color: "#a16207", ref: "GAN", style: "cloture", module: 2.5, unit: "éléments", models: ["Ganivelle bois", "Barrière chantier", "Chaîne + poteaux", "Rubalise"], fonction: "Délimitation" });
 
@@ -346,6 +383,7 @@
   T.forEach(d => { BY[d.type] = d; });
 
   FP.catalog = {
+    fitPanels, modOf: it => modOf(it, BY[it.type] || {}),
     LAYERS, list: T, by: BY, SHAPES, PATHS, pathD,
     get: t => BY[t],
 
@@ -377,8 +415,10 @@
       if (d.kind === "barrier") {
         const lay = barrierLayout(it, d);
         q.units = lay.reduce((a, s) => a + s.n, 0);
-        q.module = +it.props.module || d.module;
-        if (d.style === "heras") { q.feet = q.units + (it.closed ? 0 : 1); q.clamps = it.closed ? q.units : Math.max(0, q.units - 1); }
+        q.module = modOf(it, d);
+        q.overlaps = lay.filter(s => s.over).map(s => ({ seg: s.i, m: s.over }));
+        const breaks = lay.filter(s => s.over && s.n > 1).length;
+        if (d.style === "heras") { q.feet = q.units + (it.closed ? 0 : 1) + breaks; q.clamps = Math.max(0, (it.closed ? q.units : q.units - 1) - breaks); }
       }
       if (d.kind === "zone") {
         q.area = G.area(it.pts);
@@ -394,7 +434,7 @@
       const d = BY[it.type], p = it.props || {}, q = this.quantities(it);
       if (!d) return "";
       switch (d.kind) {
-        case "barrier": return `${G.fmt(q.length, 1)} m — ${q.units} ${d.unit}` + (q.feet ? ` + ${q.feet} plots` : "");
+        case "barrier": return `${G.fmt(q.length, 1)} m — ${q.units} ${d.unit} de ${G.fmt(q.module)} m` + (q.feet ? ` + ${q.feet} plots` : "") + (q.overlaps.length ? ` — ${q.overlaps.length} chevauchement(s)` : "");
         case "zone": return `${G.fmt(q.area, 0)} m²` + (q.capacity ? ` — ${q.capacity} pers.` : "");
         case "band": return `${G.fmt(q.length, 1)} m × ${G.fmt(+p.largeur, 1)} m`;
         case "cable": return `${Math.ceil(q.withSlack)} m (${p.section} mm², ${p.intensite} A)`;
