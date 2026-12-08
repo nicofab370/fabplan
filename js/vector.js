@@ -92,10 +92,10 @@
 
   function tileGeo(tx, ty, z, ext) {
     // pixel de tuile -> mètres du plan (sans le décalage ox/oy, appliqué par transform)
-    const g = S.doc.geo, k = FP.bg.k();
+    const g = S.doc.geo, [k, ky] = FP.bg.kxy();
     const mx0 = (R * g.lon * Math.PI) / 180, my0 = R * Math.log(Math.tan(Math.PI / 4 + (g.lat * Math.PI) / 360));
     const size = (2 * HALF) / 2 ** z;
-    return (px, py) => [(-HALF + (tx + px / ext) * size - mx0) * k, -(HALF - (ty + py / ext) * size - my0) * k];
+    return (px, py) => [(-HALF + (tx + px / ext) * size - mx0) * k, -(HALF - (ty + py / ext) * size - my0) * ky];
   }
   const fmt = v => Math.round(v * 100) / 100;
   function ringD(ring, T, close) {
@@ -190,14 +190,14 @@
     /* tuiles visibles (z <= 14, sur-zoom au-delà : c'est du vecteur) */
     list(bg, b, pxPerM) {
       const g = S.doc.geo; if (!g) return [];
-      const k = FP.bg.k();
+      const [k, ky] = FP.bg.kxy();
       const mx0 = (R * g.lon * Math.PI) / 180, my0 = R * Math.log(Math.tan(Math.PI / 4 + (g.lat * Math.PI) / 360));
       const ox = 0, oy = 0; // b est déjà dans le repère local de la carte (FP.bg.localBox)
       let z = Math.min(14, Math.max(2, Math.round(Math.log2((2 * HALF * k * pxPerM) / 512))));
       for (; z >= 2; z--) {
         const size = (2 * HALF) / 2 ** z;
         const tx0 = Math.floor((mx0 + (b.x0 - ox) / k + HALF) / size), tx1 = Math.floor((mx0 + (b.x1 - ox) / k + HALF) / size);
-        const ty0 = Math.floor((HALF - (my0 - (b.y0 - oy) / k)) / size), ty1 = Math.floor((HALF - (my0 - (b.y1 - oy) / k)) / size);
+        const ty0 = Math.floor((HALF - (my0 - (b.y0 - oy) / ky)) / size), ty1 = Math.floor((HALF - (my0 - (b.y1 - oy) / ky)) / size);
         if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 36) continue;
         const out = [];
         for (let x = tx0; x <= tx1; x++) for (let y = ty0; y <= ty1; y++) out.push({ z, x, y });

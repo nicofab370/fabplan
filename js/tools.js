@@ -51,8 +51,8 @@
       });
       if (best) return { p: best.slice(), how: "obj" };
       // coins des bâtiments / clôtures d'un import OSM figé
-      const geoms = S.doc.backgrounds.filter(b => b.kind === "svg" && b.geom && !b.hidden && !b.nosnap);
-      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = FP.bg.geoPt(b, c), d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
+      const geoms = S.doc.backgrounds.filter(b => b.geom && !b.hidden && !b.nosnap);
+      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = FP.bg.snapPt(b, c), d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
       if (best) return { p: best, how: "obj" };
       // accroche sur les bords des objets
       let edge = null; bd = (SNAP_PX * 0.7) / V.s;
@@ -61,7 +61,7 @@
         const o = G.outline(it);
         G.segs(o.pts, o.closed).forEach(([a, b]) => { const q = G.projSeg(w, a, b), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } });
       });
-      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const q = G.projSeg(w, FP.bg.geoPt(b, a), FP.bg.geoPt(b, c)), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
+      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const q = G.projSeg(w, FP.bg.snapPt(b, a), FP.bg.snapPt(b, c)), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
       if (edge) return { p: edge, how: "edge" };
       return { p: noGrid ? w : this.gridSnap(w), how: "grid" };
     },

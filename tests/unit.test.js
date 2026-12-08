@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "store", "rules", "report", "vector"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -223,6 +223,32 @@ test("groupes : grouper, sélection du groupe, dissocier, lecture seule", () => 
   S.ungroup([a.id]);
   assert.deepStrictEqual(S.groupMembers(b.id), [b.id]);
   S.readonly = true; assert.ok(S.locked(c)); S.readonly = false; assert.ok(!S.locked(c));
+});
+
+test("DXF : blocs, splines, ellipses, textes, unités mm, objets égarés ignorés", () => {
+  const fs = require("node:fs");
+  const dxf = FP.dxf.parse(FP.dxf.decode(fs.readFileSync(path.join(__dirname, "fixtures", "plan_salle_mm.dxf")).buffer));
+  assert.strictEqual(dxf.header.$INSUNITS[70], "4");
+  const { prims, count } = FP.dxf.flatten(dxf);
+  assert.strictEqual(count.MOBILIER, 51 * 2, "51 chaises (bloc = carré + cercle)");
+  const big = prims.filter(p => p.layer === "MOBILIER" && p.pts.length === 5).map(p => Math.hypot(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]));
+  assert.ok(big.some(l => Math.abs(l - 900) < 1e-6), "bloc à l'échelle 2");
+  assert.ok(prims.some(p => p.kind === "text" && p.text === "SALLE DES FÊTES"));
+  const ext = FP.dxf.extents(prims);
+  assert.ok(ext.outliers && ext.box.x1 < 200000, "le trait égaré à 1e9 est ignoré");
+  const layers = { MURS: true, MOBILIER: true, HACHURES: true };
+  const r = FP.dxf.toSvg(prims, { k: 0.001, center: [(ext.box.x0 + ext.box.x1) / 2, (ext.box.y0 + ext.box.y1) / 2], layers, mono: true, box: ext.box });
+  assert.ok(r.svg.startsWith("<svg") && r.svg.includes("SALLE DES F"));
+  assert.ok(Math.abs(r.W - 40) < 1e-6 && Math.abs(r.H - 25) < 1e-6, "emprise " + r.W + " × " + r.H + " m");
+  assert.ok(r.geom.length > 50);
+});
+
+test("projections : Lambert 72 -> WGS84 (comparé à PROJ)", () => {
+  const [la, lo] = FP.proj.CRS.BL72.inv(148855.42, 170699.68);
+  assert.ok(Math.abs(la - 50.84670003980049) < 1e-7 && Math.abs(lo - 4.352499958196163) < 1e-7, la + "," + lo);
+  assert.strictEqual(FP.proj.detect({ x0: 148000, x1: 149000, y0: 170000, y1: 171000 }), "BL72");
+  assert.strictEqual(FP.proj.detect({ x0: 652000, x1: 653000, y0: 6862000, y1: 6863000 }), "L93");
+  assert.strictEqual(FP.proj.detect({ x0: 0, x1: 40, y0: 0, y1: 25 }), null);
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);

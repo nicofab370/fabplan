@@ -505,6 +505,45 @@ const SHOTS = process.env.SHOTS;
     await closeModal();
   });
 
+  await test("plan DAO (DXF Lambert 72) : posé exactement sur la carte, calques au choix, accroche aux traits", async () => {
+    await ev(() => { const S = FP.store; S.reset(); S.doc.geo = { lat: 50.8460, lon: 4.3510 }; S.commit(); });
+    await page.setInputFiles("#file-bg", path.join(__dirname, "fixtures", "leve_lambert72.dxf"));
+    await page.waitForSelector("#dx-go");
+    assert.strictEqual(await page.inputValue("#dx-crs"), "BL72", "Lambert 72 détecté");
+    assert.strictEqual(await page.inputValue("#dx-unit"), "6");
+    await page.uncheck('[data-dl="COTATIONS"]');
+    await page.click("#dx-go");
+    const r = await ev(() => {
+      const bg = FP.store.doc.backgrounds[0], corner = FP.bg.toPlan(50.84687988578498, 4.352925880341336);
+      FP.view.opts.snap = true;
+      const sp = FP.tools.snapPoint([corner[0] + 0.2, corner[1] - 0.15]).p;
+      return { kind: bg.kind, crs: bg.cad.crs, corner, sp, svg: atob(bg.src.split(",")[1]) };
+    });
+    assert.strictEqual(r.kind, "image"); assert.strictEqual(r.crs, "BL72");
+    assert.ok(Math.hypot(r.sp[0] - r.corner[0], r.sp[1] - r.corner[1]) < 0.05, "coin du bâtiment à " + Math.hypot(r.sp[0] - r.corner[0], r.sp[1] - r.corner[1]) + " m");
+    assert.ok(r.svg.includes("GRAND-PLACE") && !/stroke="#0891b2"/.test(r.svg));
+    // la carte tourne : le plan DAO suit et reste juste
+    const r2 = await ev(() => { FP.bg.rotateMap(25, true); const c = FP.bg.toPlan(50.84687988578498, 4.352925880341336); return { c, sp: FP.tools.snapPoint([c[0] + 0.1, c[1] + 0.1]).p }; });
+    assert.ok(Math.hypot(r2.sp[0] - r2.c[0], r2.sp[1] - r2.c[1]) < 0.05, "après rotation de la carte");
+  });
+
+  await test("plan DAO local en mm : à l'échelle, posé au centre et ajustable ; DWG = aide à la conversion", async () => {
+    await ev(() => FP.store.reset());
+    await page.setInputFiles("#file-bg", path.join(__dirname, "fixtures", "plan_salle_mm.dxf"));
+    await page.waitForSelector("#dx-go");
+    assert.strictEqual(await page.inputValue("#dx-crs"), "");
+    assert.strictEqual(await page.inputValue("#dx-unit"), "4");
+    await page.click("#dx-go");
+    const bg = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(bg.w - 40) < 1e-6 && Math.abs(bg.h - 25) < 1e-6, "taille " + bg.w + " × " + bg.h);
+    assert.ok(await page.isVisible("#bgbar"), "barre d'ajustement ouverte");
+    await page.keyboard.press("Escape");
+    await page.setInputFiles("#file-bg", { name: "plan.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("AC1032\0\0\0\0") });
+    await page.waitForSelector("#modal-body h2");
+    assert.ok(/DWG/.test(await page.textContent("#modal-body h2")));
+    await closeModal();
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

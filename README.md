@@ -22,6 +22,11 @@ Cliquez **Exemple** pour voir un plan complet.
        - **Pays voisins** : 🇫🇷 IGN ortho + plan · 🇳🇱 luchtfoto PDOK (8 cm) + BRT · 🇩🇪 basemap.de + orthophoto NRW (10 cm) · 🇨🇭 SWISSIMAGE (10 cm) + carte nationale · 🇱🇺 orthophoto + fond de plan · 🇪🇸 PNOA + IGN Base.
      - **Surcouches** (cochées par-dessus le fond, ex. satellite + rues) : rues et routes, noms de lieux, **cadastre France**, rues NGI, **PICC Wallonie** (bordures, bâtiments, mobilier urbain).
      - **Cartes à clé API** (🔑 dans la boîte « Fond de plan ») : Google satellite / plan (Map Tiles API), Mapbox satellite / Streets, MapTiler, Azure Maps (imagerie Bing), Stadia, Thunderforest, Ordnance Survey (UK). Chaque service a une offre gratuite limitée ; la clé est gardée **uniquement dans le navigateur** (jamais dans le projet, le PDF ni le lien de partage — un destinataire sans clé voit le plan sans ce fond). Restreignez la clé à votre domaine dans la console du fournisseur.
+   - **Plan DAO (DXF)** : plan d'architecte, levé de géomètre, plans officiels GRB (Flandre), PICC (Wallonie), UrbIS (Bruxelles)… Import **vectoriel** (lignes, polylignes avec arcs, cercles, ellipses, splines, textes, blocs, cotations), **choix des calques**, gris lisible ou couleurs du DAO, traits nets à tous les zooms. Unités lues dans le fichier (mm, cm, m…).
+     - **Géoréférencé automatiquement** s'il est en **Lambert belge 72**, **Lambert 2008**, **Lambert 93** ou **UTM 31/32** : le plan se pose exactement à sa place sur la carte (conversion vérifiée au millimètre près contre PROJ).
+     - Plan local (sans coordonnées) : posé à l'échelle au centre de l'écran, à déplacer / tourner / calibrer.
+     - Les outils **s'accrochent aux traits du DAO** (murs, bordures…).
+     - **DWG** : format fermé, illisible par un navigateur ; FabPlan explique comment le convertir en DXF (ODA File Converter gratuit, ou « Enregistrer sous DXF » dans le logiciel de l'architecte).
    - **Plan fourni (PDF ou image)** : PDF d'architecte, export DWG, scan… Si l'échelle du PDF est connue (1:200…), le calage est automatique. Sinon, **Calibrer** : 2 clics + la distance réelle. Glisser-déposer du fichier sur le plan accepté.
    - **🧭 Orienter la carte** : fait tourner toute la carte (carte en ligne, fond vectoriel, import OSM figé, plans importés) pour **aligner les rues et bâtiments sur la grille**. Curseur et pas de ±0,1° / 1° / 15°, ou **📐 Aligner sur 2 points** : cliquez le long d'une rue ou d'une façade, ce trait devient horizontal / vertical. Les objets déjà posés tournent avec (ils restent au même endroit sur le terrain, coordonnées GPS inchangées), la flèche du nord du PDF suit, l'accroche aux bâtiments OSM fonctionne toujours. « N ↑ » remet le nord en haut.
    - **Ajuster le fond importé** (automatique après l'import, ou double-clic sur le fond, ou ✥ dans Calques) : glisser = déplacer, **coins = redimensionner** (proportions gardées, coin opposé fixe), **rond = tourner** (Maj = pas de 15°), barre avec largeur / hauteur / angle exacts, ±90°, opacité, calibrage.
@@ -74,6 +79,18 @@ Cliquez **Exemple** pour voir un plan complet.
 10. **🔗 Partager** : lien de consultation **en lecture seule** (client, prestataires, pompiers). Le plan est compressé dans le lien lui-même, rien n'est envoyé à un serveur. La personne peut naviguer, voir les objets, le rapport, imprimer, et « Modifier une copie » si elle le souhaite. Les fonds importés (images, PDF, OSM figé) ne sont pas inclus ; les cartes en ligne oui.
 
 Également : utilisable au doigt sur tablette (**pincer pour zoomer**), calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
+
+### Où trouver un plan DAO du site ?
+
+Comme les architectes :
+- **Le lieu / l'organisateur** : la salle, le parc ou la ville a presque toujours le DWG/DXF du site ou du bâtiment (service technique, régisseur).
+- **Le géomètre** : un levé topographique (DWG en Lambert 72) pour les sites complexes ou les grands événements.
+- **Données officielles gratuites (Belgique), déjà en Lambert 72** :
+  - Flandre : **GRB** (bâtiments, voiries, parcelles) en DWG/DXF sur le « Download Loket » de Digitaal Vlaanderen.
+  - Wallonie : **PICC** (bordures, bâtiments, mobilier urbain, très détaillé) en DXF/DWG sur le Géoportail de Wallonie.
+  - Bruxelles : **UrbIS** en DXF/DWG sur le site de paradigm.brussels (UrbIS Download).
+  - Cadastre : parcelles du SPF Finances (CadGIS).
+- **France** : cadastre en DXF par commune (cadastre.data.gouv.fr), en Lambert 93.
 
 ## Raccourcis
 

@@ -117,13 +117,25 @@
       S.doc.backgrounds.splice(at, 0, { id: S.uid(), kind: "tiles", provider, overlay: true, opacity: 1, ox: base ? base.ox || 0 : 0, oy: base ? base.oy || 0 : 0, name: "Surcouche — " + PROVIDERS[provider].name });
       S.commit(); return true;
     },
-    k() { return Math.cos(((S.doc.geo ? S.doc.geo.lat : 0) * Math.PI) / 180); },
+    /* mètres VRAIS par unité Web Mercator autour de l'origine, sur l'ellipsoïde WGS84 :
+       est-ouest N·cosφ/R, nord-sud M·cosφ/R (≈ 0,2 % d'écart entre les deux en Belgique, ignoré par un simple cos φ) */
+    kxy() {
+      const f = ((S.doc.geo ? S.doc.geo.lat : 0) * Math.PI) / 180, es = 0.0066943799901413165, w = 1 - es * Math.sin(f) ** 2;
+      return [Math.cos(f) / Math.sqrt(w), (Math.cos(f) * (1 - es)) / Math.pow(w, 1.5)];
+    },
+    k() { return this.kxy()[0]; },
     /* ROTATION DE LA CARTE : doc.mapRot (degrés, sens horaire à l'écran) autour du point (0,0) du plan.
        Repère « local » = carte nord en haut ; plan = rotation(local) (+ décalage de recalage du fond). */
     mapRot() { return +S.doc.mapRot || 0; },
     rot(p, deg) { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; },
     isGeo(bg) { return bg.kind === "tiles" || bg.kind === "vector" || bg.kind === "svg"; },
     geoT(bg) { const r = this.mapRot(); return `translate(${bg.ox || 0},${bg.oy || 0})${r ? ` rotate(${r})` : ""}`; },
+    /* point de la géométrie d'accroche d'un fond -> plan (OSM figé : repère de la carte ; DAO : repère de l'image) */
+    snapPt(bg, c) {
+      if (bg.kind !== "image") return this.geoPt(bg, c);
+      const s = bg.w / ((bg.cad && bg.cad.W) || bg.w), q = this.rot([c[0] * s, c[1] * s], bg.rot || 0);
+      return [q[0] + bg.x, q[1] + bg.y];
+    },
     geoPt(bg, c) { const q = this.rot(c, this.mapRot()); return [q[0] + (bg.ox || 0), q[1] + (bg.oy || 0)]; },
     /* rectangle du plan -> rectangle englobant dans le repère local de la carte */
     localBox(bg, b) {
@@ -134,13 +146,13 @@
     toLatLon(x, y) {
       const g = S.doc.geo; if (!g) return null;
       const [lx, ly] = this.rot([x, y], -this.mapRot());
-      const [mx0, my0] = merc(g.lat, g.lon), k = this.k();
-      return unmerc(mx0 + lx / k, my0 - ly / k);
+      const [mx0, my0] = merc(g.lat, g.lon), [kx, ky] = this.kxy();
+      return unmerc(mx0 + lx / kx, my0 - ly / ky);
     },
     toLocal(lat, lon) {
       const g = S.doc.geo; if (!g) return null;
-      const [mx0, my0] = merc(g.lat, g.lon), [mx, my] = merc(lat, lon), k = this.k();
-      return [(mx - mx0) * k, -(my - my0) * k];
+      const [mx0, my0] = merc(g.lat, g.lon), [mx, my] = merc(lat, lon), [kx, ky] = this.kxy();
+      return [(mx - mx0) * kx, -(my - my0) * ky];
     },
     toPlan(lat, lon) { const l = this.toLocal(lat, lon); return l && this.rot(l, this.mapRot()); },
 
@@ -169,11 +181,11 @@
     tiles(bg, b, pxPerM) {
       const g = S.doc.geo, P = PROVIDERS[bg.provider];
       if (!g || !P) return [];
-      const k = this.k(), [mx0, my0] = merc(g.lat, g.lon);
+      const [k, ky] = this.kxy(), [mx0, my0] = merc(g.lat, g.lon);
       const ox = 0, oy = 0; b = this.localBox(bg, b); // tuiles dans le repère local, placées par geoT()
       let z = Math.round(Math.log2((2 * HALF * k * pxPerM) / 256));
       z = Math.max(1, Math.min(P.zmax, z));
-      const toMerc = (x, y) => [mx0 + (x - ox) / k, my0 - (y - oy) / k];
+      const toMerc = (x, y) => [mx0 + (x - ox) / k, my0 - (y - oy) / ky];
       let list;
       for (; z >= 1; z--) {
         const size = (2 * HALF) / 2 ** z;
@@ -183,9 +195,9 @@
         if ((tx1 - tx0 + 1) * (ty1 - ty0 + 1) > 160) continue;
         list = [];
         for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
-          const x = (-HALF + tx * size - mx0) * k + ox, y = -(HALF - ty * size - my0) * k + oy;
+          const x = (-HALF + tx * size - mx0) * k + ox, y = -(HALF - ty * size - my0) * ky + oy;
           const url = P.google ? this.googleUrl(P.google, z, tx, ty) : P.url(z, tx, ty);
-          if (url) list.push({ key: `${bg.id}/${z}/${tx}/${ty}`, url, x, y, w: size * k, h: size * k });
+          if (url) list.push({ key: `${bg.id}/${z}/${tx}/${ty}`, url, x, y, w: size * k, h: size * ky });
         }
         break;
       }
@@ -208,6 +220,10 @@
           });
         } else if (bg.kind === "svg") {
           want.push({ key: "svg/" + bg.id, tag: "g", html: bg.markup, attrs: { opacity: bg.opacity, transform: this.geoT(bg) } });
+        } else if (bg.kind === "image" && bg.cad) {
+          // plan DAO : SVG en ligne, traits « cheveu » nets à tous les zooms (largeur constante à l'écran)
+          const W = bg.cad.W || bg.w, H = bg.pxH || bg.h;
+          want.push({ key: "cad/" + bg.id + "/" + bg.src.length, tag: "g", html: this.cadInner(bg), attrs: { opacity: bg.opacity, transform: `translate(${bg.x},${bg.y}) rotate(${bg.rot || 0}) scale(${bg.w / W},${bg.h / H})` } });
         } else if (bg.kind === "image") {
           if (!this.urls[bg.id]) this.urls[bg.id] = this.blobUrl(bg.src);
           want.push({ key: "img/" + bg.id + "/" + bg.src.length, attrs: { href: this.urls[bg.id], x: bg.x - bg.w / 2, y: bg.y - bg.h / 2, width: bg.w, height: bg.h, opacity: bg.opacity, preserveAspectRatio: "none", transform: `rotate(${bg.rot || 0} ${bg.x} ${bg.y})` } });
@@ -227,6 +243,17 @@
         Object.entries(x.attrs).forEach(([a, v]) => n.setAttribute(a, v));
         gEl.appendChild(n); // remet dans l'ordre
       });
+    },
+    cadInner(bg) {
+      this.cadCache = this.cadCache || {};
+      const key = bg.id + "/" + bg.src.length;
+      if (this.cadCache[key]) return this.cadCache[key];
+      const bin = atob(bg.src.split(",")[1]), u8 = Uint8Array.from(bin, c => c.charCodeAt(0));
+      let svg = new TextDecoder().decode(u8);
+      const W = bg.cad.W || bg.w, H = bg.pxH || bg.h;
+      svg = svg.replace(/^<svg[^>]*?viewBox="([^"]*)"[^>]*>/, (m, vb) => `<svg viewBox="${vb}" x="${-W / 2}" y="${-H / 2}" width="${W}" height="${H}" preserveAspectRatio="none" overflow="visible">`)
+        .replace(/class="cadl"([^>]*?)stroke-width="[^"]*"/g, 'class="cadl"$1stroke-width="1.1" vector-effect="non-scaling-stroke"');
+      return (this.cadCache[key] = svg);
     },
     blobUrl(dataUrl) {
       try {
@@ -287,6 +314,10 @@
     },
     async importFile(file, at) {
       const ui = FP.ui;
+      if (/\.(dxf|dwg)$/i.test(file.name)) {
+        try { await FP.dxf.importFile(file); } catch (e) { ui.msg("Import DAO impossible : " + (e.message || e)); }
+        return;
+      }
       try {
         let src, pxW, pxH, w;
         if (/pdf$/i.test(file.type) || /\.pdf$/i.test(file.name)) {
@@ -360,7 +391,7 @@
         <div class="bgname">${{ tiles: "🗺", vector: "⬡", svg: "🏢" }[bg.kind] || "🖼"} ${esc(bg.name || bg.provider)}</div>
         <label>Opacité <input type="range" min="0.1" max="1" step="0.05" value="${bg.opacity}" data-a="opacity"></label>
         <label class="chk"><input type="checkbox" data-a="hidden" ${bg.hidden ? "" : "checked"}> visible</label>
-        ${bg.kind === "svg" ? `<label class="chk"><input type="checkbox" data-a="snap" ${bg.nosnap ? "" : "checked"}> accroche</label>` : ""}
+        ${bg.geom ? `<label class="chk"><input type="checkbox" data-a="snap" ${bg.nosnap ? "" : "checked"}> accroche</label>` : ""}
         ${bg.kind === "image" ? `<label>Largeur (m) <input type="number" step="0.1" value="${G.round(bg.w, 2)}" data-a="w"></label><label>Rotation (°) <input type="number" step="0.5" value="${bg.rot || 0}" data-a="rot"></label><button data-a="calib">📐 Calibrer (2 points)</button>` : ""}
         <button data-a="move">✥ Ajuster sur le plan${bg.kind === "image" ? " (déplacer, redimensionner, tourner)" : " (déplacer)"}</button>
         ${this.isGeo(bg) ? `<button data-a="orient" title="Tourner toute la carte pour aligner rues et bâtiments sur la grille">🧭 Orienter (${G.fmt(this.mapRot(), 1)}°)</button>` : ""}
@@ -384,9 +415,10 @@
           <p class="muted">La carte est à l'échelle réelle (1 m du plan = 1 m sur le terrain). Le point d'origine (0,0) du plan est placé sur l'adresse. Les orthophotos belges récentes (Flandre / Bruxelles 15 cm, Wallonie) permettent de dessiner au sol près.</p>
         </section>
         <section>
-          <h3>Plan fourni (PDF, image)</h3>
-          <p class="muted">PDF d'architecte / DWG exporté en PDF, plan scanné, capture d'écran… Pour un PDF à échelle connue (ex. 1:200), il est calé automatiquement. Sinon : <b>Calibrer</b> en cliquant 2 points + la distance réelle.</p>
-          <button id="bg-file" class="primary">📄 Importer un PDF / une image…</button>
+          <h3>Plan fourni (DAO, PDF, image)</h3>
+          <p class="muted"><b>DXF</b> (plan d'architecte, levé de géomètre, GRB / PICC / UrbIS…) : importé en <b>vectoriel</b>, calques au choix, et <b>posé automatiquement au bon endroit</b> s'il est en Lambert 72 / 2008, Lambert 93 ou UTM ; les outils s'accrochent à ses traits. Un DWG doit d'abord être enregistré en DXF.</p>
+          <p class="muted">PDF / image : un PDF à échelle connue (ex. 1:200) est calé automatiquement. Sinon : <b>Calibrer</b> en cliquant 2 points + la distance réelle.</p>
+          <button id="bg-file" class="primary">📄 Importer un DXF / PDF / image…</button>
           <p class="muted">Astuce : vous pouvez aussi glisser-déposer le fichier directement sur le plan.</p>
         </section>
       </div>
