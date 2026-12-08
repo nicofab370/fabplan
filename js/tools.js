@@ -6,7 +6,7 @@
   const $ = id => document.getElementById(id);
   const esc = FP.esc;
   const SNAP_PX = 10;
-  const ORTHO_DEG = 6;  // tolérance des alignements prioritaires 0/90/180/270°
+  const ORTHO_DEG = 8;  // tolérance des alignements prioritaires 0/90/180/270°
   const ROT_DEG = 5;    // tolérance d'accroche de la rotation sur 0/90/180/270°
 
   const T = (FP.tools = {
@@ -254,9 +254,15 @@
       if (d.kind === "vertex") {
         let p = this.snapPoint(w, [it.id]).p;
         if (e.shiftKey && it.pts.length > 1) { const prev = it.pts[d.i - 1] || it.pts[d.i + 1]; p = this.constrain(prev, p); }
-        else if (it.pts.length > 1 && V.opts.snap && !e.altKey) {
+        else if (it.pts.length > 1 && !e.altKey) {
           const n = it.pts.length, prev = d.i > 0 ? it.pts[d.i - 1] : it.closed ? it.pts[n - 1] : null, next = d.i < n - 1 ? it.pts[d.i + 1] : it.closed ? it.pts[0] : null;
           const o = this.ortho([prev, next], p, w); if (o) p = o.p;
+          const tr = this.track(o || { p, how: null }, w, it.pts.filter((q, j) => j !== d.i && q !== prev && q !== next), [it.id]); if (tr) p = tr.p;
+          // truss : le coin au sommet précédent (ou suivant pour le 1er point) reste un coin du catalogue
+          if (FP.truss && FP.truss.isTruss(it) && n >= 3) {
+            const [a2, b2] = d.i >= 2 ? [it.pts[d.i - 2], it.pts[d.i - 1]] : d.i === 0 ? [it.pts[2], it.pts[1]] : [null, null];
+            if (a2) { const t = this.trussTurn(a2, b2, p); if (!t.ok) p = t.p; }
+          }
         }
         const bd = FP.catalog.get(it.type);
         if (bd && bd.kind === "barrier" && it.pts.length > 1) {
@@ -353,11 +359,45 @@
       });
       return lx || ly ? { p: q, how: "ortho", lx, ly } : null;
     },
+    /* repérage « en face » : le point s'aligne (même X ou même Y) sur un sommet déjà posé du tracé ou sur un coin
+       d'un objet voisin, à SNAP_PX près à l'écran → carrés et rectangles faciles. own = points du tracé (prioritaires). */
+    track(sn, raw, own, exclude) {
+      const tol = SNAP_PX / V.s, q = sn.p.slice(), guides = [];
+      let lx = !!sn.lx, ly = !!sn.ly;
+      const objs = [];
+      if (V.opts.snap) S.doc.items.forEach(it => {
+        if (!S.visible(it) || (exclude && exclude.includes(it.id))) return;
+        const o = G.outline(it); (it.pts ? o.pts : o.pts.concat([[it.x, it.y]])).forEach(c => objs.push(c));
+      });
+      const gr = this.gridSnap(raw);
+      const pick = (k, list, lim) => { let best = null, bd = lim == null ? tol : Math.min(tol, lim); list.forEach(c => { const d = Math.abs(c[k] - raw[k]); if (d < bd - 1e-9) { bd = d; best = c; } }); return best; };
+      [[0, "lx"], [1, "ly"]].forEach(([k, f]) => {
+        if (f === "lx" ? lx : ly) return;
+        // objets voisins : seulement s'ils sont plus près que la ligne de grille (un clic sur la grille reste sur la grille)
+        const c = pick(k, own) || pick(k, objs, V.opts.snap ? Math.abs(gr[k] - raw[k]) : null);
+        if (!c) return;
+        q[k] = c[k]; guides.push([c, null, k]);
+        if (f === "lx") lx = true; else ly = true;
+      });
+      if (!guides.length) return null;
+      guides.forEach(g => { g[1] = q; });
+      return { p: q, how: sn.how === "ortho" || sn.how === "obj" ? sn.how : "track", lx, ly, guides };
+    },
     /* rotation : 0/90/180/270° prioritaires (à ±ROT_DEG), Maj = pas de 15° */
     snapRot(a, shift) {
       if (shift) return Math.round(a / 15) * 15;
       const k = Math.round(a / 90) * 90;
       return Math.abs(a - k) <= ROT_DEG ? k + 0 : Math.round(a * 2) / 2;
+    },
+
+    /* truss : déviation entre le segment a→b et b→p ramenée à un coin du catalogue (angle intérieur ∈ FP.truss.ANG2) */
+    trussTurn(a, b, p) {
+      const L = G.dist(b, p), a0 = Math.atan2(b[1] - a[1], b[0] - a[0]), a1 = Math.atan2(p[1] - b[1], p[0] - b[0]);
+      let dev = ((((a1 - a0) * 180) / Math.PI + 540) % 360) - 180;
+      const allowed = [].concat(...FP.truss.ANG2.map(x => [180 - x, x - 180]));
+      const k = allowed.reduce((m, x) => (Math.abs(x - dev) < Math.abs(m - dev) ? x : m), allowed[0]);
+      const ok = Math.abs(k - dev) < 0.5, r = a0 + (k * Math.PI) / 180;
+      return { p: ok ? p : [b[0] + L * Math.cos(r), b[1] + L * Math.sin(r)], ok, dev: k };
     },
 
     /* ---------- tracés ---------- */
@@ -370,7 +410,11 @@
       let sn = this.snapPoint(w);
       let p = sn.p;
       if (e && e.shiftKey && this.pts.length) { p = this.constrain(this.pts[this.pts.length - 1], w); sn = { p, how: "angle" }; }
-      else if (this.pts.length && V.opts.snap && !(e && e.altKey)) sn = this.ortho([this.pts[this.pts.length - 1]], sn.p, w) || sn;
+      else if (this.pts.length && !(e && e.altKey)) {
+        sn = this.ortho([this.pts[this.pts.length - 1]], sn.p, w) || sn;
+        // repérage sur les points en face (sauf si le curseur est déjà sur un sommet d'objet)
+        if (sn.how !== "obj") sn = this.track(sn, w, this.pts.slice(0, -1).reverse()) || sn;
+      }
       // barrières : longueurs en éléments ENTIERS (Heras 3,5 m…) ; Alt = longueur libre -> chevauchement manuel
       const d = this.tool === "draw" && FP.catalog.get(this.drawType);
       if (d && d.kind === "barrier" && this.pts.length && !(e && e.altKey)) {
@@ -381,7 +425,13 @@
       // truss : segment = cube + éléments entiers (Alt = longueur libre)
       if (d && d.kind === "truss" && this.pts.length && !(e && e.altKey)) {
         const last = this.pts[this.pts.length - 1];
-        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p), how: sn.how === "angle" || sn.how === "ortho" ? sn.how : "panel" };
+        // coins : le changement de direction se cale sur un angle de coin du catalogue (45/60/90/120/135/180°) ;
+        // l'alignement 0/90/180/270° est gardé s'il donne lui aussi un coin du catalogue
+        if (this.pts.length >= 2) {
+          const prev = this.pts[this.pts.length - 2], t = this.trussTurn(prev, last, sn.p);
+          if (!(sn.how === "ortho" && t.ok)) sn = { p: this.trussTurn(prev, last, w).p, how: "corner" };
+        }
+        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p), how: ["angle", "ortho", "corner"].includes(sn.how) ? sn.how : "panel" };
       }
       return sn;
     },
@@ -431,6 +481,7 @@
           info += ` = ${Math.max(1, Math.ceil(L / mod - 0.005))} × ${G.fmt(mod)} m · total ${q.units} ${d.unit}` + (q.overlaps.length ? " · ⚠ chevauchement" : "") + (e && e.altKey ? "" : " · Alt = libre");
         } else if (d.kind === "truss") {
           const q = FP.catalog.quantities({ type: d.type, pts: all, closed: false, props: Object.assign({}, d.defaults) });
+          if (all.length >= 3) { const t = this.trussTurn(all[all.length - 3], a, b), ia = Math.round(180 - Math.abs(t.dev)); info += t.ok ? (ia < 180 ? ` · coin ${ia}° ✔` : " · droit ✔") : " · ⚠ coin hors catalogue"; }
           info += ` · ${q.pieces} éléments + ${q.cubes} cubes` + (q.short > 0.004 ? ` · ⚠ manque ${G.fmt(q.short)} m` : "") + (e && e.altKey ? "" : " · Alt = libre");
         } else if (all.length > 2) info += ` · total ${G.fmt(tot, 1)} m`;
         if ((d.kind === "zone" || d.kind === "fill") && all.length > 2) info += ` · ${G.fmt(G.area(all), 0)} m²`;
@@ -443,6 +494,8 @@
       const last = sp[sp.length - 1];
       if (sn.how === "obj" || sn.how === "edge") o += `<rect x="${last[0] - 6}" y="${last[1] - 6}" width="12" height="12" fill="none" stroke="#16a34a" stroke-width="2" transform="rotate(${sn.how === "edge" ? 45 : 0} ${last[0]} ${last[1]})"/>`;
       else o += `<circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${d.color || "#f59e0b"}"/>`;
+      // guides de repérage (pointillés bleus jusqu'au point en face)
+      (sn.guides || []).forEach(([c]) => { const g = V.toScreen(c[0], c[1]); o += `<line x1="${g[0]}" y1="${g[1]}" x2="${last[0]}" y2="${last[1]}" stroke="#0ea5e9" stroke-width="1" stroke-dasharray="3 3"/><circle cx="${g[0]}" cy="${g[1]}" r="3" fill="none" stroke="#0ea5e9"/>`; });
       // repère d'alignement orthogonal (ligne pointillée violette jusqu'au point précédent)
       if (sn.how === "ortho" && sp.length > 1) { const pv = sp[sp.length - 2]; o += `<line x1="${pv[0]}" y1="${pv[1]}" x2="${last[0]}" y2="${last[1]}" stroke="#7c3aed" stroke-width="1" stroke-dasharray="2 3"/><text x="${last[0] + 8}" y="${last[1] - 8}" fill="#7c3aed" font-size="12" font-weight="700">${sn.lx ? "⟂" : "∥"}</text>`; }
       V.overlay = o;
@@ -583,7 +636,7 @@
         if ((w.type !== "mur" && !fence) || !S.visible(w)) return;
         G.segs(w.pts, w.closed).forEach(([a, b]) => {
           const q = G.projSeg([it.x, it.y], a, b), dd = G.dist(q, [it.x, it.y]);
-          if (dd < bd) { bd = dd; best = { q, a, b, fence, mod: fence ? FP.catalog.modOf(w) : 0, ep: +w.props.epaisseur || 0.2, c: !fence && w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
+          if (dd < bd) { bd = dd; best = { q, a, b, fence, closed: fence && w.closed && w.pts.length > 2, cen: fence && w.closed ? G.centroid(w.pts) : null, mod: fence ? FP.catalog.modOf(w) : 0, ep: +w.props.epaisseur || 0.2, c: !fence && w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
         });
       });
       if (!best) return false;
@@ -594,7 +647,19 @@
         // mur fermé (bâtiment) : le +y local de l'ouverture pointe vers l'intérieur de la pièce
         const r = (ang * Math.PI) / 180, iy = [-Math.sin(r), Math.cos(r)];
         if ((best.c[0] - best.q[0]) * iy[0] + (best.c[1] - best.q[1]) * iy[1] < 0) ang += 180;
-      } else if (diff(ang + 180) < diff(ang)) ang += 180;
+      } else {
+        // clôture : +y local de l'ouverture vers l'intérieur (clôture fermée) ou vers la zone public qu'elle dessert ;
+        // la flèche des sorties pointe donc vers l'extérieur. Sinon : on garde le sens choisi.
+        const r = (ang * Math.PI) / 180, iy = [-Math.sin(r), Math.cos(r)];
+        let side = 0;
+        if (best.fence && best.closed) side = (best.cen[0] - best.q[0]) * iy[0] + (best.cen[1] - best.q[1]) * iy[1];
+        else if (best.fence && FP.evac) {
+          const zs = S.doc.items.filter(z => FP.evac.PUBLIC.includes(z.type) && z.pts && S.visible(z));
+          const inZ = k => zs.some(z => G.inside([best.q[0] + iy[0] * k, best.q[1] + iy[1] * k], z.pts));
+          side = (inZ(1) ? 1 : 0) - (inZ(-1) ? 1 : 0);
+        }
+        if (side < 0 || (!side && diff(ang + 180) < diff(ang))) ang += 180;
+      }
       if (best.fence && best.mod > 0) {
         // calage sur les panneaux : ouverture centrée sur un panneau (ou un joint) -> le moins d'éléments retirés
         const L = G.dist(best.a, best.b), t = G.dist(best.a, best.q), m = best.mod, wd = +(it.props && it.props.largeur) || it.w;

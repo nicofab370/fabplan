@@ -45,7 +45,9 @@ Cliquez **Exemple** pour voir un plan complet.
    - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
 3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
-   - **Alignements prioritaires 0° / 90° / 180° / 270°** : dès que le segment est à moins de 6° de l'horizontale ou de la verticale, il s'y cale, même si le curseur est accroché à un objet ou à la grille (l'autre coordonnée de l'accroche est gardée). Un trait violet pointillé le signale. C'est aussi vrai quand on déplace un sommet : il s'aligne sur ses voisins, et entre deux voisins on obtient l'angle droit. La poignée de rotation des objets et des fonds se cale sur 0/90/180/270° à ±5°. **Alt** = tracé ou rotation libre.
+   - **Alignements prioritaires 0° / 90° / 180° / 270°** : dès que le segment est à moins de 8° de l'horizontale ou de la verticale, il s'y cale (même avec « Aimanter » décoché), même si le curseur est accroché à un objet ou à la grille (l'autre coordonnée de l'accroche est gardée). Un trait violet pointillé le signale. C'est aussi vrai quand on déplace un sommet : il s'aligne sur ses voisins, et entre deux voisins on obtient l'angle droit. La poignée de rotation des objets et des fonds se cale sur 0/90/180/270° à ±5°. **Alt** = tracé ou rotation libre.
+   - **Repérage « en face » (carrés et rectangles faciles)** : le point se cale sur le même X ou le même Y qu'un sommet déjà posé du tracé (le 1er point en priorité) ou qu'un coin d'objet voisin. Des guides bleus pointillés le montrent. Pour fermer un rectangle, il suffit de viser à peu près le 4e coin. Une ligne de grille plus proche que l'objet reste prioritaire.
+   - **Coins de truss** : en traçant une ligne de truss, chaque changement de direction se cale sur un coin du catalogue (45°, 60°, 90°, 120°, 135° ou droit). L'info-bulle affiche « coin 90° ✔ ». Même chose en déplaçant un sommet. Alt = libre (coin hors catalogue signalé).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
    - **Longueurs fixes** : un panneau Heras fait 3,5 m, point. Le tracé s'adapte aux panneaux (et pas l'inverse) : chaque segment est recalé sur un nombre **entier** d'éléments, en dessinant comme en déplaçant un sommet.
    - **Chevauchement uniquement manuel** : maintenir **Alt** en dessinant / en déplaçant un sommet donne une longueur libre ; le dernier panneau chevauche alors le précédent (dessiné décalé, « chevauch. x m », plot supplémentaire compté). Un chevauchement non autorisé est signalé en rouge et dans le contrôle ; bouton **« Ajuster en éléments entiers »**.
@@ -91,6 +93,7 @@ Cliquez **Exemple** pour voir un plan complet.
    - **Sorties et entrées dans les Heras / Nadar** : déposez une sortie de secours, une sortie, une entrée ou un accès secours sur une ligne de barrières.
      - Elle s'accroche à la ligne, se cale sur les panneaux et devient une **ouverture**.
      - Les panneaux en face sont retirés du quantitatif, et les plots et colliers sont recomptés.
+     - La **flèche traverse l'ouverture et pointe vers l'extérieur** : côté opposé à la zone public desservie, ou à l'intérieur d'une clôture fermée. Bouton « ⇅ Inverser le sens » dans les propriétés.
      - Une sortie dans l'axe de la clôture n'est pas « bloquée ». Une sortie posée en travers l'est toujours.
      - Les entrées ouvrent la clôture mais ne comptent pas comme sorties de secours.
    - **Sanitaires & eau** : WC (femmes / hommes), urinoirs, WC PMR, robinets d'eau potable, lave-mains requis selon l'effectif (repères Purple Guide, ratios modifiables) comparés à ce qui est sur le plan.
@@ -100,6 +103,12 @@ Cliquez **Exemple** pour voir un plan complet.
 7. **🖨 Plan PDF** : A4 → A0, **échelle normalisée exacte** (1:100, 1:200, 1:250, 1:500…), cartouche (événement, client, auteur, date, indice), nord, échelle graphique, encadré sécurité, **légende avec quantités**, case **visa service prévention / pompiers**. Export en SVG vectoriel possible.
 
 8. **Onglet Objets** : liste de tous les objets par catégorie et par groupe, recherche (réf., nom, fournisseur), clic = sélectionner et centrer, 👁 masquer et 🔒 verrouiller objet par objet. **Groupes** (Ctrl+G / Ctrl+Maj+G) : un clic sélectionne tout le groupe, nom de groupe modifiable.
+9. **Aligner / répartir** (sélection de plusieurs éléments, onglet Propriétés) :
+   - **Aligner** les bords gauches, droits, hauts, bas ou les centres. La référence est toute la sélection ou le 1er élément sélectionné ; s'il y a des éléments verrouillés 🔒, ce sont eux.
+   - **Répartir** à espaces égaux ou à entraxes égaux, horizontalement ou verticalement, entre le 1er et le dernier.
+   - **Sur une largeur** : répartir les éléments sur X m. Un message s'affiche s'ils ne tiennent pas.
+   - **Espacement fixe** : X m entre chaque élément.
+   - Un groupe entièrement sélectionné bouge d'un bloc. Tout est annulable (Ctrl+Z).
 9. **Fiche par objet** (Propriétés → Notes) : fournisseur, contact, statut (à commander, confirmé, livré, installé…), notes, repris dans la liste d'implantation CSV.
 10. **🔗 Partager** : lien de consultation **en lecture seule** (client, prestataires, pompiers). Le plan est compressé dans le lien lui-même, rien n'est envoyé à un serveur. La personne peut naviguer, voir les objets, le rapport, imprimer, et « Modifier une copie » si elle le souhaite. Les fonds importés (images, PDF, OSM figé) ne sont pas inclus ; les cartes en ligne oui.
 
