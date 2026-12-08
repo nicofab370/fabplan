@@ -34,11 +34,12 @@
       const cats = {};
       C().list.filter(d => !d.hidden).filter(d => !f || (d.name + " " + d.cat).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(f))
         .forEach(d => (cats[d.cat] = cats[d.cat] || []).push(d));
-      this.closedCats = this.closedCats || {};
+      // démarrage : toutes les catégories repliées (une recherche les ouvre toutes)
+      this.openCats = this.openCats || {};
       $("library").innerHTML = Object.entries(cats).map(([cat, ds]) => `
-        <div class="lib-cat ${this.closedCats[cat] && !f ? "closed" : ""}"><div class="lib-head" data-cat="${esc(cat)}">${esc(cat)} <span>${ds.length}</span></div>
+        <div class="lib-cat ${!this.openCats[cat] && !f ? "closed" : ""}"><div class="lib-head" data-cat="${esc(cat)}">${esc(cat)} <span>${ds.length}</span></div>
         <div class="lib-items">${ds.map(d => `<div class="lib-item${d.path ? " path" : ""}" draggable="${!d.path}" data-type="${d.type}" title="${esc(d.name)}${d.path ? " — cliquez puis dessinez le tracé sur le plan" : ` — ${G.fmt(d.w)} × ${G.fmt(d.h)} m — glissez sur le plan ou cliquez`}">${C().icon(d)}<span>${esc(d.name)}</span></div>`).join("")}</div></div>`).join("") || '<p class="muted">Aucun élément.</p>';
-      $("library").querySelectorAll(".lib-head").forEach(h => h.onclick = () => { this.closedCats[h.dataset.cat] = !this.closedCats[h.dataset.cat]; h.parentNode.classList.toggle("closed"); });
+      $("library").querySelectorAll(".lib-head").forEach(h => h.onclick = () => { this.openCats[h.dataset.cat] = !this.openCats[h.dataset.cat]; h.parentNode.classList.toggle("closed", !this.openCats[h.dataset.cat]); });
       $("library").insertAdjacentHTML("beforeend", '<button id="my-new" style="width:100%;margin:8px 0">＋ Créer mon élément (taille, couleur, image)</button>');
       $("my-new").onclick = () => this.myDialog();
       this._libN = C().list.length;
@@ -420,10 +421,12 @@
       Object.entries(inGroup).forEach(([g, list]) => { h += `<details open class="objgrp"><summary>🔗 <input data-gname="${g}" value="${esc(groups[g])}" title="Nom du groupe"> <i>${list.length}</i> <button data-gsel="${g}">Sélectionner</button></summary>${list.map(row).join("")}</details>`; });
       const cats = {};
       its.filter(it => !(it.group && groups[it.group])).forEach(it => { const c = (C().get(it.type) || {}).cat || "Autres"; (cats[c] = cats[c] || []).push(it); });
-      Object.entries(cats).sort().forEach(([c, list]) => { h += `<details ${q || list.length < 25 ? "open" : ""}><summary><b>${esc(c)}</b> <i>${list.length}</i></summary>${list.map(row).join("")}</details>`; });
+      Object.entries(cats).sort().forEach(([c, list]) => { h += `<details data-ocat="${esc(c)}" ${q || (this.openObj || {})[c] ? "open" : ""}><summary><b>${esc(c)}</b> <i>${list.length}</i></summary>${list.map(row).join("")}</details>`; });
       if (!its.length) h += '<p class="muted">Aucun objet.</p>';
       h += `<p class="muted">Clic = sélectionner et centrer · Maj+clic = ajouter à la sélection · <b>Ctrl+G</b> = grouper la sélection, <b>Ctrl+Maj+G</b> = dissocier.</p>`;
       box.innerHTML = h;
+      this.openObj = this.openObj || {};
+      box.querySelectorAll("details[data-ocat]").forEach(dt => dt.addEventListener("toggle", () => { if (!this.objFilter) this.openObj[dt.dataset.ocat] = dt.open; }));
       const inp = $("obj-q");
       inp.oninput = () => { this.objFilter = inp.value; const pos = inp.selectionStart; this.renderObjects(); const n = $("obj-q"); n.focus(); n.setSelectionRange(pos, pos); };
       box.querySelectorAll("[data-o]").forEach(r => r.onclick = e => {

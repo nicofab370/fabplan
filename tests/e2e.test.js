@@ -33,11 +33,19 @@ const SHOTS = process.env.SHOTS;
   await page.waitForTimeout(300);
 
   console.log("FabPlan — tests navigateur");
+  // les menus démarrent repliés : pour les tests, toutes les catégories (bibliothèque, onglet Objets) sont ouvertes
+  const openAll = () => page.evaluate(() => { FP.ui.openCats = new Proxy({}, { get: () => true }); FP.ui.openObj = new Proxy({}, { get: () => true }); FP.ui.renderLibrary(); });
 
   await test("démarrage sans erreur, bibliothèque remplie", async () => {
     const n = await page.locator(".lib-item").count();
     assert.ok(n > 50, "bibliothèque : " + n);
     assert.deepStrictEqual(errors, []);
+    // tous les menus repliés au démarrage
+    assert.strictEqual(await page.locator(".lib-cat:not(.closed)").count(), 0, "catégories repliées au démarrage");
+    await page.click(".lib-head >> nth=0");
+    assert.strictEqual(await page.locator(".lib-cat:not(.closed)").count(), 1, "un clic ouvre la catégorie");
+    // pour la suite des tests : on ouvre toutes les catégories
+    await openAll();
   });
 
   // vue déterministe : 10 px/m, origine au coin haut-gauche + 100 px
@@ -297,6 +305,7 @@ const SHOTS = process.env.SHOTS;
     await page.reload();
     await page.waitForTimeout(300);
     assert.strictEqual(await ev(() => FP.store.doc.items.length), n);
+    await openAll();
   });
 
   await test("import d'une image de fond + calibrage 2 points", async () => {
@@ -882,6 +891,29 @@ const SHOTS = process.env.SHOTS;
     await page.click('#tab-props [data-act="flipopen"]');
     assert.strictEqual(await page.evaluate(id => FP.store.item(id).rot, r.id), (r.rot + 180) % 360);
     await shot("sortie_fleche");
+  });
+
+  await test("épaisseur des traits : curseur, suivant le zoom, raccourcis [ ], exports inchangés", async () => {
+    await closeModal();
+    const sw = () => page.evaluate(id => { const el = document.querySelector(`#items g[data-id="${id}"] line, g.it[data-id="${id}"] line`); return el ? +el.getAttribute("stroke-width") : null; }, hid);
+    const hid = await ev(() => { FP.tools.setTool("select"); FP.store.select([]); const h = FP.store.addPath("heras", [[1300, 0], [1310.5, 0]]); FP.view.fit({ x0: 1295, y0: -10, x1: 1315, y1: 10 }); return h.id; });
+    await ev(() => FP.view.draw());
+    const base = await sw();
+    // zoom très proche : le trait s'affine (suivant le zoom)
+    await ev(() => { FP.view.fit({ x0: 1303, y0: -0.5, x1: 1304, y1: 0.5 }); FP.view.draw(); });
+    const zoomed = await sw();
+    assert.ok(zoomed < base * 0.5, `affiné au zoom ${base} → ${zoomed}`);
+    await page.uncheck("#opt-strokezoom"); await ev(() => FP.view.draw());
+    const real = 0.16; assert.ok(base < real, "déjà affiné à ce zoom");
+    assert.strictEqual(await sw(), real, "sans suivi du zoom : épaisseur d'origine");
+    await page.fill("#opt-stroke", "0.5"); await page.dispatchEvent("#opt-stroke", "input"); await ev(() => FP.view.draw());
+    assert.ok(Math.abs(await sw() - real / 2) < 1e-6, "curseur 50 %");
+    assert.strictEqual(await page.textContent("#opt-stroke-v"), "50 %");
+    await ev(() => document.activeElement.blur()); await page.keyboard.press("]"); await ev(() => FP.view.draw());
+    assert.ok(Math.abs(await sw() - real * 0.6) < 1e-6, "touche ] = +10 %");
+    // les exports gardent l'épaisseur réelle
+    assert.ok((await ev(() => FP.view.itemsMarkup(false))).includes(`stroke-width="${real}"`));
+    await page.fill("#opt-stroke", "1"); await page.dispatchEvent("#opt-stroke", "input"); await page.check("#opt-strokezoom");
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {
