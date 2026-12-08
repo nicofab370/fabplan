@@ -848,7 +848,7 @@ const SHOTS = process.env.SHOTS;
     const r = await ev(() => { const it = FP.store.doc.items.filter(i => i.type === "trussLine").pop(); const b = FP.truss.bom([it]); return { pts: it.pts, labels: b.joints.map(j => j.label), bad: b.bad.length }; });
     assert.strictEqual(r.bad, 0, JSON.stringify(r));
     assert.ok(r.labels.every(l => !/hors catalogue/.test(l)), JSON.stringify(r.labels));
-    assert.strictEqual(r.labels[1], "Coin 2 directions 90°", JSON.stringify(r.labels));
+    assert.strictEqual(r.labels[1], "Coin 2 dir. 90° — C21", JSON.stringify(r.labels));
     assert.ok(Math.abs(r.pts[1][1] - r.pts[0][1]) < 1e-9 && Math.abs(r.pts[2][0] - r.pts[1][0]) < 1e-9, "segments droits " + JSON.stringify(r.pts));
     await shot("truss_coins");
   });
@@ -889,7 +889,13 @@ const SHOTS = process.env.SHOTS;
     });
     assert.ok(r.dir[0] < -0.99, "flèche vers l'ouest (hors de la zone) " + JSON.stringify(r));
     await page.click('#tab-props [data-act="flipopen"]');
-    assert.strictEqual(await page.evaluate(id => FP.store.item(id).rot, r.id), (r.rot + 180) % 360);
+    // seule la flèche s'inverse : rotation (et texte) inchangés
+    const st = await page.evaluate(id => { const it = FP.store.item(id); return { rot: it.rot, inv: it.props.inverse, svg: FP.catalog.draw(it) }; }, r.id);
+    assert.strictEqual(st.rot, r.rot); assert.strictEqual(st.inv, true); assert.ok(/<path transform="scale\(1,-1\)"/.test(st.svg));
+    // entrée tournée de 180° : la flèche suit, le texte reste à l'endroit
+    const en = await ev(() => { const e = FP.store.add("entree", 1260, 0, { rot: 180 }); const svg = FP.catalog.draw(e); e.props.inverse = true; const svg2 = FP.catalog.draw(e); FP.store.remove([e.id]); return { svg, svg2 }; });
+    assert.ok(/<text transform="rotate\(180\)"/.test(en.svg), "texte redressé");
+    assert.ok(!/scale\(1,-1\)/.test(en.svg) && /scale\(1,-1\)/.test(en.svg2), "flèche inversée seule");
     await shot("sortie_fleche");
   });
 
@@ -914,6 +920,43 @@ const SHOTS = process.env.SHOTS;
     // les exports gardent l'épaisseur réelle
     assert.ok((await ev(() => FP.view.itemsMarkup(false))).includes(`stroke-width="${real}"`));
     await page.fill("#opt-stroke", "1"); await page.dispatchEvent("#opt-stroke", "input"); await page.check("#opt-strokezoom");
+  });
+
+  await test("texte d'un élément déplacé à la souris (objet et zone), remis en place", async () => {
+    await closeModal();
+    const id = await ev(() => { FP.tools.setTool("select"); const b = FP.store.add("bar", 1400, 0, { rot: 90 }); b.props.nom = "BAR TEST"; FP.store.commit(); FP.store.select([b.id]); FP.view.fit({ x0: 1390, y0: -10, x1: 1410, y1: 10 }); FP.view.draw(); return b.id; });
+    const box = await page.evaluate(id => { const t = [...document.querySelectorAll(`.it[data-id="${id}"] text`)].find(x => /BAR TEST/.test(x.textContent)); const r = t.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }, id);
+    await page.mouse.move(box[0], box[1]); await page.mouse.down(); await page.mouse.move(box[0] + 60, box[1] + 40, { steps: 5 }); await page.mouse.up();
+    const it = await page.evaluate(id => FP.store.item(id), id);
+    assert.ok(it.lbl && it.lbl.dx > 0 && it.lbl.dy > 0, JSON.stringify(it.lbl));
+    assert.strictEqual(it.x, 1400, "l'objet n'a pas bougé"); assert.strictEqual(it.y, 0);
+    assert.ok(/<text transform="translate\(/.test(await page.evaluate(id => FP.catalog.draw(FP.store.item(id)), id)));
+    await page.click('#tab-props [data-act="lblreset"]');
+    assert.ok(!(await page.evaluate(id => FP.store.item(id).lbl, id)));
+    // zone : le nom suit le décalage
+    const z = await ev(() => { const z = FP.store.addPath("zonePublic", [[1420, 0], [1440, 0], [1440, 10], [1420, 10]]); const a = FP.catalog.draw(z); z.lbl = { dx: 3, dy: -2 }; const b = FP.catalog.draw(z); return [a, b]; });
+    const xs = z.map(s => +/<text class="lbl" x="([0-9.]+)"/.exec(s)[1]);
+    assert.ok(Math.abs(xs[1] - xs[0] - 3) < 1e-6, JSON.stringify(xs));
+  });
+
+  await test("ouvertures Heras : passage libre au sol entre les plots, largeur requise garantie, alerte si trop étroit", async () => {
+    await closeModal();
+    const r = await ev(() => {
+      const S = FP.store, C = FP.catalog; FP.tools.setTool("select"); S.select([]);
+      const h = S.addPath("heras", [[1500, 0], [1535, 0]]); FP.view.fit({ x0: 1495, y0: -8, x1: 1540, y1: 8 });
+      const e = S.add("issue", 1510, 0.2); e.props.largeur = 3.5; FP.tools.wallSnap(e); S.commit();
+      const q = C.quantities(h), svg = C.draw(h);
+      // sortie forcée sur un seul panneau → trop étroit
+      const e2 = S.add("issue", 1526.25, 0, { rot: 0 }); e2.props.largeur = 3.5; S.commit();
+      const q2 = C.quantities(h), chk = FP.report.checks().filter(c => /ouverture trop étroite/.test(c.title));
+      return { q: q.gaps, removed: q.removed, svg: /m libres/.test(svg), q2: q2.gaps, chk: chk.length };
+    });
+    assert.strictEqual(r.removed, 2, "3,5 m libres demandés → 2 panneaux retirés (plots dans le passage)");
+    assert.ok(r.q[0].ok && Math.abs(r.q[0].free - (7 - 0.23)) < 1e-6, JSON.stringify(r.q));
+    assert.ok(r.svg, "largeur libre affichée sur le plan");
+    assert.ok(r.q2.some(g => !g.ok && Math.abs(g.free - 3.27) < 1e-6), JSON.stringify(r.q2));
+    assert.strictEqual(r.chk, 1, "alerte au rapport");
+    await shot("heras_ouverture");
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {
