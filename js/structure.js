@@ -23,7 +23,7 @@
     side: { name: "Vue de côté (depuis l'est)", p: q => [-q[1], -q[2]], z: q => q[0] },
     iso: { name: "Vue isométrique", p: iso.p, z: iso.z },
   };
-  const center = pt => (pt.k === "piece" ? pt.o.map((v, k) => v + (pt.u[k] * pt.len) / 2) : pt.c);
+  const center = pt => (pt.k === "piece" || pt.k === "leg" ? pt.o.map((v, k) => v + (pt.u[k] * pt.len) / 2) : pt.c);
 
   const ST = (FP.structure = {
     items(onlySel) {

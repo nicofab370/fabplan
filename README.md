@@ -62,7 +62,7 @@ Cliquez **Exemple** pour voir un plan complet.
      | Croix 4 directions | C41 |
      | Croix 5 directions | C55 |
 
-     La référence est écrite **sur le plan** à côté de chaque coin, pour tous les éléments truss (lignes, tours, portiques, grills, et jonctions entre éléments fusionnées). Elle est lisible quel que soit le zoom et reprise dans le PDF. Elle est aussi listée dans les propriétés de la ligne (« Coins / jonctions »). Les cubes d'extrémité et de jonction droite restent génériques.
+     La référence est écrite **sur le plan** à côté de chaque coin, pour tous les éléments truss (lignes, tours, portiques, grills, et jonctions entre éléments fusionnées). Elle est lisible quel que soit le zoom et reprise dans le PDF. Elle est aussi listée dans les propriétés de la ligne (« Coins / jonctions »). Il n'y a pas de cube aux extrémités libres ni aux jonctions droites d'une ligne : ce ne sont pas des pièces.
    - **Coins de truss** : en traçant une ligne de truss, chaque changement de direction se cale sur un coin du catalogue (45°, 60°, 90°, 120°, 135° ou droit). L'info-bulle affiche « coin 90° ✔ ». Même chose en déplaçant un sommet. Alt = libre (coin hors catalogue signalé).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
    - **Longueurs fixes** : un panneau Heras fait 3,5 m, point. Le tracé s'adapte aux panneaux (et pas l'inverse) : chaque segment est recalé sur un nombre **entier** d'éléments, en dessinant comme en déplaçant un sommet.
@@ -145,8 +145,7 @@ Cliquez **Exemple** pour voir un plan complet.
 
    - Un élément droit ne propose que les longueurs de sa série. Une valeur hors catalogue est ramenée à la plus proche.
    - Tours, portiques et grills : on coche les éléments utilisés (ex. pas de 0,5 m en stock). La hauteur et la longueur de poutre sont ramenées à la valeur réalisable la plus proche.
-   - **Coins** : chaque cube est identifié d'après les éléments qui s'y raccordent :
-     - extrémité, jonction droite ;
+   - **Coins** : un coin Global Truss n'est pas un simple cube. C'est une pièce avec des **branches** qui sortent dans chaque direction, d'environ **50 cm hors tout** (ex. F34C21 = 500 × 500 mm ; 25 cm par branche quand deux branches sont opposées, comme dans un T). Les branches sont dessinées sur le plan, en vue 3D et dans l'export Structure (couleur du coin). Chaque coin est identifié d'après les éléments qui s'y raccordent :
      - coin 2 directions à 45°, 60°, 90°, 120° ou 135° ;
      - T 3 directions, croix 4 directions ;
      - coins 3D en tête de tour : portique = coin 2 directions vertical, grill = coin 3 directions.
@@ -155,7 +154,8 @@ Cliquez **Exemple** pour voir un plan complet.
    - Chaque pièce porte sa **référence Global Truss** (F34200 = F34, 2 m ; F44200P), reprise dans la nomenclature et le CSV de l'export Structure.
    - Les anciens plans (section + largeur libres) passent sur la série la plus proche (carré 29/30 → F34, carré 40 → F44P, triangle → F33, échelle → F32).
    - **Élément droit** (horizontal ou vertical), **cube / angle**, **tour** (embase 60 cm, embase lourde 80 cm, cube en tête), **portique** (goal-post), **grill sur 4 tours**, **ligne de truss** tracée au clic.
-   - En traçant une ligne, chaque segment s'accroche sur « cube + éléments entiers ». **Alt** donne une longueur libre ; le manque est alors signalé en rouge.
+   - En traçant une ligne, chaque segment s'accroche sur « branche(s) de coin + éléments entiers ». Une extrémité libre se termine sur un élément droit, sans cube. Quand la ligne tourne, le sommet précédent devient un coin et le segment est recalculé pendant le tracé. **Alt** donne une longueur libre ; le manque est alors signalé en rouge.
+   - Hypothèse : branches de 50 cm hors tout pour toutes les séries et tous les angles (valeur relevée pour F34C21) ; à vérifier sur la fiche du fabricant pour les coins à 45/60/120/135° et la série F44P.
    - Les longueurs sont décomposées avec **les éléments cochés de la série** et le moins de pièces possible : 9,5 m = 4 + 4 + 1,5.
    - Chaque élément a sa **hauteur** (« bas du truss à … m »). Le **code couleur** suit la longueur :
 

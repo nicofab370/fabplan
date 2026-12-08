@@ -181,7 +181,7 @@
       // truss : pièces triées de la plus lointaine à la plus proche
       const parts = [];
       truss.forEach(it => T().worldParts(it).forEach(p => parts.push(p)));
-      const depthOf = p => { const c = p.k === "piece" ? p.o.map((v, k) => v + p.u[k] * p.len / 2) : p.c; const q = P(c); return q ? q[2] : -1e9; };
+      const depthOf = p => { const c = p.k === "piece" || p.k === "leg" ? p.o.map((v, k) => v + p.u[k] * p.len / 2) : p.c; const q = P(c); return q ? q[2] : -1e9; };
       parts.map(p => [depthOf(p), p]).sort((a, b) => b[0] - a[0]).forEach(([, p]) => {
         const L = T().lines(p), isSel = sel.has(p.id), col = isSel ? "#0284c7" : p.col;
         // remplissage léger de l'emprise projetée

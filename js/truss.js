@@ -101,12 +101,39 @@
   }
   /* cube / coin : dirs = directions (3D, unitaires) des éléments qui s'y raccordent → type de coin */
   const cubeP = (xy, z, b, a, dirs) => ({ k: "cube", c: [xy[0], xy[1], z + b / 2], s: b, a, col: CUBE_COL, dirs: dirs || [], serie: build.serie });
+  /* longueur hors tout d'une branche de coin depuis le bord du nœud : 50 cm (catalogue F32/F33/F34) */
+  const legOut = b => Math.max(0.5, b + 0.1);
+  /* nœuds d'une ligne : directions raccordées, coin réel ou non, longueur de chaque branche depuis l'axe du nœud */
+  function lineNodes(P, closed, b) {
+    const n = P.length;
+    return P.map((v, i) => {
+      const nbs = [i > 0 ? P[i - 1] : closed ? P[n - 1] : null, i < n - 1 ? P[i + 1] : closed ? P[0] : null].filter(q => q && G.dist(q, v) >= b + 0.01);
+      const ds = nbs.map(q => { const L = G.dist(q, v); return [(q[0] - v[0]) / L, (q[1] - v[1]) / L]; });
+      const co = ds.length >= 2 ? corner0(ds.map(d => [d[0], d[1], 0])) : { code: "E" };
+      const real = ds.length >= 2 && co.code !== "J";
+      const legs = ds.map(d => !real ? 0 : ds.some(e => d[0] * e[0] + d[1] * e[1] < -0.99) ? legOut(b) / 2 : legOut(b) - b / 2);
+      return { v, ds, real, legs, legTo: q => { if (!real) return 0; const L = G.dist(q, v) || 1, u = [(q[0] - v[0]) / L, (q[1] - v[1]) / L]; const k = ds.findIndex(d => d[0] * u[0] + d[1] * u[1] > 0.999); return k < 0 ? 0 : legs[k]; } };
+    });
+  }
+  /* recale les sommets d'une ligne : chaque segment = branches de coin + éléments du catalogue (longueur réalisable la plus proche) */
+  function fitLine(P, closed, props) {
+    const pr = props || {}, b = widthOf(pr), av = avail(pr);
+    if (P.length < 2) return P;
+    const nodes = lineNodes(P, !!closed, b), out = [P[0].slice()];
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1], c = P[i], L = G.dist(a, c);
+      if (L < 1e-6) { out.push(out[i - 1].slice()); continue; }
+      const ea = nodes[i - 1].legTo(c), eb = nodes[i].legTo(a), mid = Math.max(Math.min(...av), achievable(Math.max(0, L - ea - eb), av)), L2 = ea + mid + eb;
+      out.push([out[i - 1][0] + ((c[0] - a[0]) / L) * L2, out[i - 1][1] + ((c[1] - a[1]) / L) * L2]);
+    }
+    return out;
+  }
   const baseP = (xy, z, s, a) => ({ k: "base", c: [xy[0], xy[1], z], s, a, col: BASE_COL });
 
   /* segments 3D d'une pièce : c = membrures / cadres, d = diagonales */
   function lines(p) {
     const c = [], d = [];
-    if (p.k === "piece") {
+    if (p.k === "piece" || p.k === "leg") {
       const at = (i, s) => { const [a, n] = p.off[i]; return [0, 1, 2].map(k => p.o[k] + p.u[k] * s + p.v[k] * a + p.n[k] * n); };
       p.off.forEach((_, i) => c.push([at(i, 0), at(i, p.len)]));
       const m = p.off.length;
@@ -179,19 +206,23 @@
         Object.assign(info, { X: bx.sum, Y: by.sum, H: zt + b - z0, clear: zt - z0, top: zt + b, short: bx.short + by.short }); break;
       }
       case "line": {
+        /* Coins Global Truss = pièces à BRANCHES (50 cm hors tout par direction, ~25 cm de part et d'autre
+           quand deux branches sont opposées, ex. T35 / C41) : cube du nœud + branches ; les éléments droits partent
+           du bout des branches. Extrémités et jonctions droites : pas de pièce (nœud virtuel), les éléments s'aboutent. */
         const P = it.pts || [], segs = G.segs(P, it.closed), gaps = [];
-        P.forEach((v, i) => {
-          const nb = P[i + 1] || (it.closed ? P[0] : P[i - 1]);
-          const a = nb ? Math.atan2(nb[1] - v[1], nb[0] - v[0]) : 0;
-          const nbs = [i > 0 ? P[i - 1] : it.closed ? P[P.length - 1] : null, i < P.length - 1 ? P[i + 1] : it.closed ? P[0] : null].filter(q => q && G.dist(q, v) >= b + 0.01);
-          out.push(cubeP(v, z0, b, a, nbs.map(q => { const L = G.dist(q, v); return [(q[0] - v[0]) / L, (q[1] - v[1]) / L, 0]; })));
+        const nodes = lineNodes(P, it.closed, b);
+        nodes.forEach(N => {
+          const v = N.v, a = N.ds.length ? Math.atan2(N.ds[0][1], N.ds[0][0]) : 0;
+          out.push(Object.assign(cubeP(v, z0, b, a, N.ds.map(d => [d[0], d[1], 0])), N.real ? {} : { virt: true }));
+          if (N.real) N.ds.forEach((d, k) => { const lp = piece([v[0] + d[0] * b / 2, v[1] + d[1] * b / 2], z0, d, Math.max(0.01, N.legs[k] - b / 2), sec, b, false); out.push(Object.assign(lp, { k: "leg", col: CUBE_COL, ref: "" })); });
         });
-        segs.forEach(([a, c]) => {
+        segs.forEach(([a, c], i) => {
           const L = G.dist(a, c); if (L < b + 0.01) return;
-          const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L, dec = decompose(L - b, av);
-          let s = b / 2;
+          const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L;
+          const ea = nodes[i].legTo(c), eb = nodes[(i + 1) % P.length].legTo(a), dec = decompose(L - ea - eb, av);
+          let s = ea;
           dec.list.forEach(len => { out.push(piece([a[0] + ux * s, a[1] + uy * s], z0, [ux, uy], len, sec, b, false)); s += len; });
-          if (dec.short > 0.004) { gaps.push([[a[0] + ux * s, a[1] + uy * s], [c[0] - ux * b / 2, c[1] - uy * b / 2], dec.short]); info.short += dec.short; }
+          if (dec.short > 0.004) { gaps.push([[a[0] + ux * s, a[1] + uy * s], [c[0] - ux * eb, c[1] - uy * eb], dec.short]); info.short += dec.short; }
         });
         info.gaps = gaps; info.top = z0 + b; break;
       }
@@ -244,11 +275,12 @@
     const J = [];
     items.filter(isTruss).forEach(it => build(it, false).parts.filter(p => p.k === "cube").forEach(c => {
       const j = J.find(o => o.serie === c.serie && Math.abs(o.s - c.s) < 0.01 && Math.hypot(o.c[0] - c.c[0], o.c[1] - c.c[1], o.c[2] - c.c[2]) < c.s * 0.6);
-      if (j) { j.dirs = j.dirs.concat(c.dirs); j.ids.push(it.id); }
-      else J.push({ c: c.c, s: c.s, serie: c.serie, dirs: c.dirs.slice(), ids: [it.id] });
+      if (j) { j.dirs = j.dirs.concat(c.dirs); j.ids.push(it.id); j.virt = j.virt && !!c.virt; }
+      else J.push({ c: c.c, s: c.s, serie: c.serie, dirs: c.dirs.slice(), ids: [it.id], virt: !!c.virt });
     }));
     J.forEach(j => Object.assign(j, corner(j.dirs)));
-    return J;
+    // nœuds virtuels (bout de ligne, jonction droite) : aucune pièce, sauf s'ils forment un coin avec un autre élément
+    return J.filter(j => !(j.virt && ["E", "B", "J"].includes(j.code)));
   }
   function nearestLen(L, list) { return list.reduce((a, l) => (Math.abs(l - L) < Math.abs(a - L) ? l : a), list[0]); }
   const isTruss = it => !!(it && C.by[it.type] && C.by[it.type].truss);
@@ -260,6 +292,7 @@
     parts.forEach(pt => {
       let key, kg, row;
       if (pt.k === "piece") { key = `P|${pt.sec}|${cm(pt.b)}|${cm(pt.len)}|${pt.serie || ""}`; kg = pt.len * kgm(pt.sec, pt.b, pt.serie); q.length += pt.len; q.pieces++; row = { k: "piece", sec: pt.sec, b: pt.b, len: pt.len, col: pt.col, serie: pt.serie, ref: pt.ref }; }
+      else if (pt.k === "leg" || pt.virt) return; // branches : comprises dans la pièce de coin ; nœud virtuel : rien
       else if (pt.k === "cube") {
         const co = corner(pt.dirs || []);
         key = `C|${cm(pt.s)}|${info.serie}|${co.label}`; kg = cubeKg(pt.s); q.cubes++; if (!co.ok) q.badCorners = (q.badCorners || 0) + 1;
@@ -352,7 +385,7 @@
     }).join("");
   }
   const topProj = p => [p[0], p[1]];
-  const topDepth = pt => (pt.k === "piece" ? pt.o[2] + (pt.vert ? pt.len : 0) : pt.c[2] + (pt.k === "cube" ? pt.s / 2 : 0));
+  const topDepth = pt => (pt.k === "piece" || pt.k === "leg" ? pt.o[2] + (pt.vert ? pt.len : 0) : pt.c[2] + (pt.k === "cube" ? pt.s / 2 : 0));
   const txt = (x, y, t, fs, col, anchor) => `<text class="lbl" x="${n3(x)}" y="${n3(y)}" text-anchor="${anchor || "middle"}" font-size="${n3(fs)}" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${n3(fs * 0.2)}" paint-order="stroke">${esc(t)}</text>`;
 
   /* objet (repère local) */
@@ -374,7 +407,7 @@
   }
   /* tracé (repère monde) */
   function pathDraw(it) {
-    const { parts, info } = build(it, false), p = it.props || {};
+    const { parts: all, info } = build(it, false), p = it.props || {}, parts = all.filter(pt => !pt.virt);
     let s = svg(parts, topProj, topDepth, {});
     parts.filter(pt => pt.k === "cube" && !corner(pt.dirs).ok).forEach(pt => { s += `<circle cx="${n3(pt.c[0])}" cy="${n3(pt.c[1])}" r="${n3(pt.s * 1.4)}" fill="none" stroke="#f97316" stroke-width="0.1" stroke-dasharray="0.12 0.08"/>`; });
     (info.gaps || []).forEach(([a, b]) => { s += `<path d="M${n3(a[0])} ${n3(a[1])}L${n3(b[0])} ${n3(b[1])}" stroke="#dc2626" stroke-width="0.12" stroke-dasharray="0.1 0.08"/>`; });
@@ -414,7 +447,7 @@
   }
 
   /* toutes les pièces en coordonnées monde (vue 3D, export) */
-  function worldParts(it) { return build(it, false).parts.map(p => Object.assign(p, { id: it.id })); }
+  function worldParts(it) { return build(it, false).parts.filter(p => !p.virt).map(p => Object.assign(p, { id: it.id })); }
   /* hauteur du dessus d'un élément (accroches verticales en vue de face / de côté) */
   const topOf = it => build(it, true).info.top || 0;
 
@@ -455,13 +488,16 @@
   C.summary = function (it) { return isTruss(it) ? summary(it) : oSum.call(this, it); };
 
   /* accroche du tracé : longueur de segment = cube + somme d'éléments (pas = plus petit élément dispo) */
-  function snapSeg(type, last, p, props) {
-    const d = C.by[type], pr = Object.assign({}, d.defaults, props || {}), b = widthOf(pr), st = Math.min(...avail(pr));
-    const L = G.dist(last, p); if (L < 1e-6) return p;
-    const L2 = b + Math.max(1, Math.round((L - b) / st)) * st;
-    return [last[0] + ((p[0] - last[0]) / L) * L2, last[1] + ((p[1] - last[1]) / L) * L2];
+  function snapSeg(type, last, p, props, prev) {
+    const d = C.by[type], pr = Object.assign({}, d.defaults, props || {});
+    if (G.dist(last, p) < 1e-6) return p;
+    // le sommet précédent devient un coin (branches) si le tracé tourne ; le nouveau point est une extrémité
+    const pts = (prev ? [prev] : []).concat([last, p]);
+    // longueur du dernier segment recalé, reportée depuis le sommet tel qu'il est (direction conservée)
+    const f = fitLine(pts, false, pr), a = f[f.length - 2], c = f[f.length - 1];
+    return [last[0] + c[0] - a[0], last[1] + c[1] - a[1]];
   }
 
-  FP.truss = { corner, cornerRef, OFF_LABEL, joints, jointLabels, jointSvg, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
+  FP.truss = { corner, cornerRef, OFF_LABEL, joints, jointLabels, jointSvg, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, fitLine, lineNodes, legOut, footprint, kgm, cubeKg, plateKg, wLabel };
   if (typeof module !== "undefined") module.exports = FP.truss;
 })(typeof window !== "undefined" ? window : globalThis);
