@@ -10,14 +10,17 @@
     opts: { grid: true, snap: true, labels: true, cards: true, stroke: 1, strokeZoom: true },
     /* épaisseur des traits à l'écran : réglage utilisateur × facteur de zoom.
        Les épaisseurs sont en mètres : sans correction, un trait grossit avec le zoom. En mode « suivant le zoom »,
-       au-delà de 1:190 (20 px/m) les traits s'affinent (∝ zoom^-0,6). Les exports PDF / PNG ne sont pas concernés. */
+       au-delà de 1:190 (20 px/m) les traits s'affinent (∝ zoom^-0,6). Les exports PDF / PNG ne sont pas concernés,
+       ni les largeurs physiques (bande d'un chemin, d'une allée, d'une voie, épaisseur d'un mur). */
     strokeK() {
       const z = this.opts.strokeZoom && this.s > 20 ? Math.pow(20 / this.s, 0.6) : 1;
       return Math.max(0.05, (+this.opts.stroke || 1) * z);
     },
     thin(svg, k) {
       if (Math.abs(k - 1) < 1e-3) return svg;
-      return svg.replace(/stroke-width="([0-9.eE+-]+)"/g, (m, v) => `stroke-width="${+(+v * k).toPrecision(4)}"`);
+      // les largeurs physiques (chemins, allées, voies, murs : data-realw) gardent leur largeur réelle en mètres
+      const sw = t => t.replace(/stroke-width="([0-9.eE+-]+)"/g, (m, v) => `stroke-width="${+(+v * k).toPrecision(4)}"`);
+      return svg.replace(/<[^>]*stroke-width="[^>]*>/g, t => (t.includes("data-realw") ? t : sw(t)));
     },
     overlay: "",                  // markup temporaire de l'outil courant (écran)
 
