@@ -837,6 +837,24 @@ const SHOTS = process.env.SHOTS;
     await shot("aligner_repartir");
   });
 
+  await test("polygone : supprimer un point (clic droit, Alt+clic, Suppr), minimum 3 points", async () => {
+    await closeModal();
+    const id = await ev(() => { FP.tools.setTool("select"); const S = FP.store; const z = S.addPath("zonePublic", [[1200, 0], [1210, 0], [1212, 5], [1210, 10], [1200, 10]]); S.commit(); S.select([z.id]); FP.view.fit({ x0: 1195, y0: -5, x1: 1220, y1: 15 }); return z.id; });
+    const n = () => page.evaluate(id => FP.store.item(id).pts.length, id);
+    let [x, y] = await toScreen(1212, 5); await page.mouse.click(x, y, { button: "right" });
+    assert.strictEqual(await n(), 4, "clic droit");
+    [x, y] = await toScreen(1210, 10); await page.keyboard.down("Alt"); await page.mouse.click(x, y); await page.keyboard.up("Alt");
+    assert.strictEqual(await n(), 3, "Alt+clic");
+    [x, y] = await toScreen(1210, 0); await page.mouse.click(x, y); await page.keyboard.press("Delete");
+    assert.strictEqual(await n(), 3, "minimum 3 points, l'élément reste");
+    assert.ok(/au moins 3 points/.test(await page.textContent("body")));
+    await page.keyboard.press("Control+z");
+    assert.strictEqual(await n(), 4, "annulable");
+    [x, y] = await toScreen(1200, 10); await page.mouse.click(x, y); await page.keyboard.press("Delete");
+    assert.strictEqual(await n(), 3, "Suppr sur le point sélectionné");
+    assert.ok(await page.evaluate(id => !!FP.store.item(id), id), "l'élément n'est pas supprimé");
+  });
+
   await test("truss tracé à la souris : coins toujours dans le catalogue (90° calé, 75° → 60°/90°), aucun coin hors catalogue", async () => {
     await closeModal();
     await ev(() => { FP.store.select([]); FP.view.opts.snap = true; FP.view.fit({ x0: 1000, y0: -5, x1: 1040, y1: 30 }); FP.tools.setTool("draw", "trussLine"); });

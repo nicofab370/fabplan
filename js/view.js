@@ -157,7 +157,8 @@
           });
         }
         if (it.pts) {
-          sp.forEach((p, i) => { out += `<rect class="hdl" data-h="vertex" data-i="${i}" x="${p[0] - 5}" y="${p[1] - 5}" width="10" height="10" fill="#fff" stroke="#0ea5e9" stroke-width="2"/>`; });
+          const hv = FP.tools && FP.tools.hotV && FP.tools.hotV.id === it.id ? FP.tools.hotV.i : -1;
+          sp.forEach((p, i) => { out += `<rect class="hdl" data-h="vertex" data-i="${i}" x="${p[0] - 5}" y="${p[1] - 5}" width="10" height="10" fill="${i === hv ? "#0ea5e9" : "#fff"}" stroke="#0ea5e9" stroke-width="2"><title>Glisser pour déplacer · clic droit, Alt+clic ou Suppr pour supprimer le point</title></rect>`; });
           G.segs(sp, o.closed).forEach(([a, b], i) => {
             if (G.dist(a, b) < 30) return;
             out += `<circle class="hdl" data-h="mid" data-i="${i}" cx="${(a[0] + b[0]) / 2}" cy="${(a[1] + b[1]) / 2}" r="4.5" fill="#0ea5e9" fill-opacity="0.5" stroke="#fff"/>`;
