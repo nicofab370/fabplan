@@ -774,6 +774,36 @@ const SHOTS = process.env.SHOTS;
     await shot("truss_catalogue");
   });
 
+  await test("alignements 0/90/180/270° prioritaires (tracé, sommet, rotation), Alt = libre", async () => {
+    await closeModal();
+    const r = await ev(() => {
+      const T = FP.tools; FP.view.opts.snap = true; FP.store.select([]);
+      FP.view.fit({ x0: 795, y0: -10, x1: 830, y1: 15 });
+      T.setTool("draw", "zonePublic"); T.pts = [[800.3, 0.2]];
+      const h = T.nextPoint([812.37, 0.9]);        // ≈ 3° : horizontale
+      const v = T.nextPoint([800.9, 9.6]);         // ≈ 86° : verticale
+      const free = T.nextPoint([812.37, 0.9], { altKey: true });
+      const diag = T.nextPoint([810, 7]);          // 35° : pas d'alignement
+      T.cancelDraw(); T.setTool("select");
+      // sommet entre deux voisins : X de l'un, Y de l'autre (angle droit)
+      const z = FP.store.addPath("zonePublic", [[800, 0], [820, 0], [820, 10]]);
+      const rot = [T.snapRot(93.5), T.snapRot(176), T.snapRot(272), T.snapRot(41), T.snapRot(41, true), T.snapRot(-3)];
+      return { h, v, free, diag, o: T.ortho([z.pts[0], z.pts[2]], [819.6, 0.4], [819.6, 0.4]), rot };
+    });
+    assert.strictEqual(r.h.how, "ortho"); assert.ok(Math.abs(r.h.p[1] - 0.2) < 1e-9, "Y aligné " + r.h.p);
+    assert.strictEqual(r.v.how, "ortho"); assert.ok(Math.abs(r.v.p[0] - 800.3) < 1e-9, "X aligné " + r.v.p);
+    assert.notStrictEqual(r.free.how, "ortho"); assert.notStrictEqual(r.diag.how, "ortho");
+    assert.deepStrictEqual(r.o.p, [820, 0]);
+    assert.deepStrictEqual(r.rot, [90, 180, 270, 41, 45, 0]);
+    // rotation à la souris : la poignée se cale sur 90° sans Maj
+    const id = await ev(() => { const s = FP.store.add("container", 840, 0); FP.store.select([s.id]); FP.view.fit({ x0: 830, y0: -10, x1: 850, y1: 10 }); return s.id; });
+    const h = page.locator('.hdl[data-h="rotate"]'); const b = await h.boundingBox();
+    const c = await page.evaluate(id => { const it = FP.store.item(id), r = FP.view.svg.getBoundingClientRect(), p = FP.view.toScreen(it.x, it.y); return [p[0] + r.left, p[1] + r.top]; }, id);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
+    await page.mouse.move(c[0] + 100, c[1] + 6, { steps: 5 }); await page.mouse.up();
+    assert.strictEqual(await page.evaluate(id => FP.store.item(id).rot, id), 90);
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });
