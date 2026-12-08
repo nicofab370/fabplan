@@ -38,6 +38,7 @@
       if (d.kind === "band") return `${r.n} · ${G.fmt(r.length, 1)} m`;
       if (d.kind === "cable") return `${r.n} câble(s) · ${Math.ceil(r.length)} m (mou compris)`;
       if (d.kind === "dim") return `${r.n} cote(s)`;
+      if (d.kind === "fill" && !r.tables) return `${r.n} zone(s) · ${r.seats} chaises`;
       if (r.tables) return `${r.n} bloc(s) · ${r.tables} tables · ${r.seats} chaises`;
       if (d.auto === "seats") return `${r.n} bloc(s) · ${r.seats} sièges`;
       return `${r.n}`;

@@ -204,6 +204,13 @@
           }
         }
       }
+      if (d.kind === "fill") {
+        const L = FP.fill.layout(it);
+        h += this.field("Remplissage", `<b>${L.s.tables ? `${L.count} tables · ${L.seats} places` : `${L.count} places`}</b> en ${L.rows.length} rang(s)`);
+        h += this.field("Tourner les rangs", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillrot" data-d="-15">⟲ 15°</button><button data-act="fillrot" data-d="-1">⟲ 1°</button><button data-act="fillrot" data-d="1">⟳ 1°</button><button data-act="fillrot" data-d="15">⟳ 15°</button></span>`);
+        h += this.field("", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillside" title="Rangs parallèles au plus long côté">∥ Plus long côté</button><button data-act="fillflip" title="Retourner : les chaises regardent de l'autre côté">⇅ Retourner</button></span>`);
+        h += this.field("", `<button data-act="fillopt" title="Essaie toutes les orientations et garde celle qui donne le plus de places">🎯 Optimiser (max. places)</button>`);
+      }
       if (C().OPEN_TYPES.includes(it.type)) {
         const fences = S.doc.items.filter(b => (C().get(b.type) || {}).kind === "barrier" && !C().get(b.type).ramp && C().openingsOf(b).some(o => o.e === it));
         h += this.field("Clôture", fences.length ? fences.map(b => `ouverture dans <b>${esc(b.ref || C().get(b.type).name)}</b>`).join(", ") + ` <span class="muted">(éléments retirés automatiquement)</span>` : `<span class="muted">posez-la sur une ligne de Heras / Nadar : elle s'y accroche et ouvre la clôture</span>`);
@@ -286,6 +293,11 @@
         S.commit();
       });
       act("surround", () => this.surround([it.id]));
+      const setAng = a => { it.props.angle = +((((a % 360) + 360) % 360).toFixed(2)); S.commit(); };
+      box.querySelectorAll('[data-act="fillrot"]').forEach(b => { b.onclick = () => setAng((+it.props.angle || 0) + +b.dataset.d); });
+      act("fillside", () => setAng(FP.fill.longestSide(it)));
+      act("fillflip", () => setAng((+it.props.angle || 0) + 180));
+      act("fillopt", () => { const before = FP.fill.layout(it).count, b = FP.fill.optimise(it); setAng(b.ang + ((((+it.props.angle || 0) % 360) + 360) % 360 >= 180 ? 180 : 0)); this.msg(`Orientation ${G.fmt(b.ang, 0)}° : ${b.count} ${b.s.tables ? "tables" : "places"} (avant : ${before})`); });
       act("ramps", () => { const m = FP.cables.placeMissing(x => x.cable === it || x.band === it); this.msg(`${m.length} passe-câble(s) posé(s) aux croisements`); });
       act("cardfill", () => {
         const c = FP.cards.ensure(it), d = C().get(it.type);

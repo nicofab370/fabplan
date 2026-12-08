@@ -643,6 +643,31 @@ const SHOTS = process.env.SHOTS;
     await shot("passe_cable");
   });
 
+  await test("chaises dans un polygone : tracé au clic, remplissage, rotation (boutons + R), optimisation", async () => {
+    await closeModal();
+    await ev(() => { FP.tools.setTool("select"); FP.store.select([]); FP.view.opts.snap = false; FP.view.fit({ x0: 495, y0: -5, x1: 530, y1: 20 }); });
+    await page.click('.lib-item[data-type="chairFill"]');
+    for (const [x, y] of [[500, 0], [525, 0], [525, 15], [510, 15], [500, 8], [500, 0]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
+    await ev(() => { FP.view.opts.snap = true; });
+    const it = await ev(() => FP.store.doc.items.filter(i => i.type === "chairFill").pop());
+    assert.ok(it && it.closed && it.pts.length === 5, "polygone mal fermé");
+    await ev(() => { const i = FP.store.doc.items.filter(i => i.type === "chairFill").pop(); FP.tools.setTool("select"); FP.store.select([i.id]); });
+    const n0 = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).seats, it.id);
+    assert.ok(n0 > 400, "places " + n0);
+    assert.ok(/Remplissage/.test(await page.textContent("#tab-props")));
+    await page.click('[data-act="fillrot"][data-d="15"]');
+    assert.strictEqual(await page.evaluate(id => FP.store.item(id).props.angle, it.id), 15);
+    await page.keyboard.press("r");
+    assert.strictEqual(await page.evaluate(id => FP.store.item(id).props.angle, it.id), 30);
+    const n30 = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).seats, it.id);
+    await page.click('[data-act="fillopt"]');
+    const nOpt = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).seats, it.id);
+    assert.ok(nOpt >= n30 && nOpt >= n0, `optimisé ${nOpt} (0° : ${n0}, 30° : ${n30})`);
+    await page.click('[data-act="fillflip"]');
+    assert.strictEqual(await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).seats, it.id), nOpt, "retourner ne change pas le nombre");
+    await shot("remplissage_polygone");
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

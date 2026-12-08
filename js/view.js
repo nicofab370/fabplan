@@ -75,7 +75,7 @@
         let hit = "";
         if (interactive) {
           if (it.pts) {
-            hit = d.kind === "zone"
+            hit = d.kind === "zone" || d.kind === "fill"
               ? `<path d="${FP.catalog.pathD(it.pts, true)}" fill="transparent" stroke="transparent" stroke-width="${hw}"/>`
               : `<path d="${FP.catalog.pathD(it.pts, it.closed)}" fill="none" stroke="transparent" stroke-width="${Math.max(hw, d.kind === "band" ? +it.props.largeur || 0 : 0)}"/>`;
           } else {

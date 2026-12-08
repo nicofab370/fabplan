@@ -84,7 +84,7 @@ body.ro [data-cmd=maprot] { display: none !important; }
 .ph { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
 .ph svg { flex: none; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .summary { color: var(--muted); font-size: 12px; }
-.form { display: grid; grid-template-columns: 118px 1fr; gap: 6px 8px; align-items: center; }
+.form { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
 .form > label { color: var(--muted); font-size: 12px; }
 .form input:not([type=checkbox]):not([type=color]), .form select, .form textarea { width: 100%; }
 .pair { display: flex; gap: 4px; } .pair input { width: 50%; }
