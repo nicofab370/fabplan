@@ -209,6 +209,7 @@
         h += this.field("Remplissage", `<b>${L.s.tables ? `${L.count} tables · ${L.seats} places` : `${L.count} places`}</b> en ${L.rows.length} rang(s)`);
         h += this.field("Tourner les rangs", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillrot" data-d="-15">⟲ 15°</button><button data-act="fillrot" data-d="-1">⟲ 1°</button><button data-act="fillrot" data-d="1">⟳ 1°</button><button data-act="fillrot" data-d="15">⟳ 15°</button></span>`);
         h += this.field("", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillside" title="Rangs parallèles au plus long côté">∥ Plus long côté</button><button data-act="fillflip" title="Retourner : les chaises regardent de l'autre côté">⇅ Retourner</button></span>`);
+        h += this.field("Allées", `${L.aisles.length ? L.aisles.map(id => { const b = S.item(id); return `<b>${esc(b.ref || b.props.nom || "allée")}</b> (${G.fmt(+b.props.largeur || 0, 1)} m)`; }).join(", ") + "<br>" : `<span class="muted">aucune — tracez-les sur le plan : les places dessous sont retirées</span><br>`}<button data-act="fillaisle">✏ Tracer une allée</button>`);
         h += this.field("", `<button data-act="fillopt" title="Essaie toutes les orientations et garde celle qui donne le plus de places">🎯 Optimiser (max. places)</button>`);
       }
       if (C().OPEN_TYPES.includes(it.type)) {
@@ -295,6 +296,7 @@
       act("surround", () => this.surround([it.id]));
       const setAng = a => { it.props.angle = +((((a % 360) + 360) % 360).toFixed(2)); S.commit(); };
       box.querySelectorAll('[data-act="fillrot"]').forEach(b => { b.onclick = () => setAng((+it.props.angle || 0) + +b.dataset.d); });
+      act("fillaisle", () => { FP.tools.placeAt("alleeSieges"); this.msg("Cliquez les points de l'allée sur les chaises, double-clic pour finir (largeur réglable ensuite)"); });
       act("fillside", () => setAng(FP.fill.longestSide(it)));
       act("fillflip", () => setAng((+it.props.angle || 0) + 180));
       act("fillopt", () => { const before = FP.fill.layout(it).count, b = FP.fill.optimise(it); setAng(b.ang + ((((+it.props.angle || 0) % 360) + 360) % 360 >= 180 ? 180 : 0)); this.msg(`Orientation ${G.fmt(b.ang, 0)}° : ${b.count} ${b.s.tables ? "tables" : "places"} (avant : ${before})`); });

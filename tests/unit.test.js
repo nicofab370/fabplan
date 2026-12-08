@@ -388,6 +388,32 @@ test("chaises / tables dans un polygone : remplissage maximal, rotation, optimis
   assert.ok(!/_fill/.test(JSON.stringify(S.doc)));
 });
 
+test("allées tracées dans les chaises / tables : les places dessous sont retirées", () => {
+  S.reset();
+  const z = S.addPath("chairFill", [[0, 0], [20, 0], [20, 10], [0, 10]]);
+  assert.strictEqual(C.quantities(z).seats, 380);
+  const al = S.addPath("alleeSieges", [[10, -2], [10, 12]]);
+  assert.strictEqual(al.props.largeur, 1.2);
+  // 2 × 8,9 m libres par rang → 2 × 17 sièges × 10 rangs
+  assert.strictEqual(C.quantities(z).seats, 340);
+  FP.fill.places(z).forEach(p => assert.ok(Math.abs(p.x - 10) >= 0.6 + 0.225 - 1e-6, "siège dans l'allée : " + p.x));
+  assert.deepStrictEqual(FP.fill.layout(z).aisles, [al.id]);
+  // allée transversale (une allée normale marche aussi) : un ou deux rangs en moins
+  const tr = S.addPath("allee", [[-2, 5], [22, 5]]); tr.props.largeur = 1.5;
+  const q = C.quantities(z); assert.ok(q.rows === 8 || q.rows === 9, "rangs " + q.rows);
+  FP.fill.places(z).forEach(p => assert.ok(Math.abs(p.y - 5) >= 0.75 + 0.225 - 1e-6, "siège dans l'allée transversale : " + p.y));
+  // en biais, avec une orientation des rangs quelconque : aucun siège sur l'allée
+  S.remove([tr.id]); al.pts = [[2, -1], [18, 11]]; z.props.angle = 20;
+  const pl = FP.fill.places(z);
+  assert.ok(pl.length > 250);
+  pl.forEach(p => { const d = G.distSeg ? G.distSeg([p.x, p.y], al.pts[0], al.pts[1]) : G.dist([p.x, p.y], G.projSeg([p.x, p.y], al.pts[0], al.pts[1])); assert.ok(d >= 0.6 - 1e-6, "siège sur l'allée en biais " + d); });
+  // déplacer l'allée hors de la zone : toutes les places reviennent ; tables aussi
+  al.pts = [[40, 0], [40, 10]]; z.props.angle = 0; assert.strictEqual(C.quantities(z).seats, 380);
+  const t = S.addPath("tableFill", [[0, 40], [30, 40], [30, 44], [0, 44]]); const n = C.quantities(t).tables;
+  S.addPath("alleeSieges", [[15, 38], [15, 46]]); assert.ok(C.quantities(t).tables < n);
+  assert.ok(!/_fill|_cor/.test(JSON.stringify(S.doc)));
+});
+
 test("évacuation : zones voisines (bar collé à la zone public qui a les sorties)", () => {
   S.reset();
   const a = S.addPath("zonePublic", [[0, 0], [30, 0], [30, 20], [0, 20]]); Object.assign(a.props, { nom: "PLAINE", densite: 1 });
