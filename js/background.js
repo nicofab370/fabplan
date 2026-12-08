@@ -365,6 +365,35 @@
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
       return { src: cv.toDataURL("image/jpeg", 0.88), pxW: cv.width, pxH: cv.height, mmW: (v1.width * 25.4) / 72, mmH: (v1.height * 25.4) / 72 };
     },
+    /* transformation la plus proche (moindres carrés) qui amène les points src sur dst :
+       translation + rotation + échelle uniforme (s'il faut juste déplacer : trans = true) */
+    fitSim(src, dst, trans) {
+      const n = Math.min(src.length, dst.length), m = P => [P.slice(0, n).reduce((t, p) => t + p[0], 0) / n, P.slice(0, n).reduce((t, p) => t + p[1], 0) / n];
+      const cs = m(src), cd = m(dst);
+      let a = 0, b = 0, q = 0;
+      for (let i = 0; i < n; i++) {
+        const x = src[i][0] - cs[0], y = src[i][1] - cs[1], u = dst[i][0] - cd[0], v = dst[i][1] - cd[1];
+        a += x * u + y * v; b += x * v - y * u; q += x * x + y * y;
+      }
+      const s = trans || !(q > 1e-12) ? 1 : Math.hypot(a, b) / q, th = trans || !(q > 1e-12) ? 0 : Math.atan2(b, a), c = Math.cos(th), sn = Math.sin(th);
+      const map = p => { const x = p[0] - cs[0], y = p[1] - cs[1]; return [cd[0] + s * (x * c - y * sn), cd[1] + s * (x * sn + y * c)]; };
+      const res = Math.max(0, ...src.slice(0, n).map((p, i) => G.dist(map(p), dst[i])));
+      return { s, deg: (th * 180) / Math.PI, map, res, dx: cd[0] - cs[0], dy: cd[1] - cs[1] };
+    },
+    /* cale le fond id : ses 3 points src (cliqués sur lui) viennent sur les 3 mêmes points dst (cliqués sur l'autre fond).
+       Image / plan importé : déplacement + rotation + échelle. Carte géoréférencée : déplacement seul. */
+    fit3(id, src, dst) {
+      const bg = this.get(id);
+      if (!bg || src.length < 2 || dst.length < src.length) return null;
+      const img = bg.kind === "image", T = this.fitSim(src, dst, !img);
+      if (img) {
+        const c = T.map([bg.x, bg.y]);
+        bg.x = c[0]; bg.y = c[1]; bg.w *= T.s; bg.h *= T.s;
+        bg.rot = +((((((bg.rot || 0) + T.deg) % 360) + 540) % 360) - 180).toFixed(4);
+      } else { bg.ox = (bg.ox || 0) + T.dx; bg.oy = (bg.oy || 0) + T.dy; }
+      S.commit();
+      return { img, s: T.s, deg: T.deg, res: T.res };
+    },
     rescale(id, f, anchor) {
       const bg = S.doc.backgrounds.find(b => b.id === id);
       if (!bg) return;
@@ -393,6 +422,7 @@
         <label class="chk"><input type="checkbox" data-a="hidden" ${bg.hidden ? "" : "checked"}> visible</label>
         ${bg.geom ? `<label class="chk"><input type="checkbox" data-a="snap" ${bg.nosnap ? "" : "checked"}> accroche</label>` : ""}
         ${bg.kind === "image" ? `<label>Largeur (m) <input type="number" step="0.1" value="${G.round(bg.w, 2)}" data-a="w"></label><label>Rotation (°) <input type="number" step="0.5" value="${bg.rot || 0}" data-a="rot"></label><button data-a="calib">📐 Calibrer (2 points)</button>` : ""}
+        <button data-a="fit3" title="Cliquer 3 points sur ce fond, puis les 3 mêmes points sur l'autre fond">🎯 Caler sur un autre fond (3 points)</button>
         <button data-a="move">✥ Ajuster sur le plan${bg.kind === "image" ? " (déplacer, redimensionner, tourner)" : " (déplacer)"}</button>
         ${this.isGeo(bg) ? `<button data-a="orient" title="Tourner toute la carte pour aligner rues et bâtiments sur la grille">🧭 Orienter (${G.fmt(this.mapRot(), 1)}°)</button>` : ""}
         <button data-a="del" class="danger">Supprimer</button>
@@ -488,6 +518,7 @@
           else if (a === "rot") { bg.rot = +el.value || 0; FP.view.render(); }
           else if (a === "calib") { ui.closeModal(); FP.tools.startCalib(bg.id); }
           else if (a === "move") { ui.closeModal(); FP.tools.startBgEdit(bg.id); }
+          else if (a === "fit3") { ui.closeModal(); FP.tools.startFit3(bg.id); }
           else if (a === "orient") { ui.closeModal(); FP.tools.rotBar(true); }
           else if (a === "del") { S.doc.backgrounds = S.doc.backgrounds.filter(b => b !== bg); S.commit(); B.openDialog(); }
         });

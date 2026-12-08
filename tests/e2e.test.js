@@ -843,6 +843,32 @@ const SHOTS = process.env.SHOTS;
     await shot("aligner_repartir");
   });
 
+  await test("caler un fond sur un autre : 3 points sur l'un puis les 3 mêmes sur l'autre (rotation, échelle, déplacement)", async () => {
+    await closeModal();
+    const id = await ev(() => {
+      const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+      const bg = { id: FP.store.uid(), kind: "image", name: "Plan test", src: png, x: 1500, y: 0, w: 20, h: 10, rot: 0, opacity: 0.9, pxW: 1, pxH: 1 };
+      FP.store.doc.backgrounds.push(bg); FP.store.commit(); FP.view.fit({ x0: 1480, y0: -20, x1: 1530, y1: 25 }); FP.view.opts.snap = false; return bg.id;
+    });
+    // transformation attendue : rotation 10°, échelle 1,5, déplacement (+4, +3) autour du centre du fond
+    const T = p => { const a = Math.PI / 18, x = (p[0] - 1500) * 1.5, y = p[1] * 1.5; return [1504 + x * Math.cos(a) - y * Math.sin(a), 3 + x * Math.sin(a) + y * Math.cos(a)]; };
+    const src = [[1492, -4], [1508, -4], [1506, 4]], dst = src.map(T);
+    await page.evaluate(id => FP.tools.startFit3(id), id);
+    assert.ok(/Étape 1\/2/.test(await page.textContent("#hint")));
+    for (const p of src) { const [x, y] = await toScreen(...p); await page.mouse.click(x, y); }
+    assert.ok(/Étape 2\/2/.test(await page.textContent("#hint")));
+    assert.ok(await page.evaluate(id => FP.bg.get(id).opacity <= 0.35, id), "fond à caler estompé à l'étape 2");
+    for (const p of dst) { const [x, y] = await toScreen(...p); await page.mouse.click(x, y); }
+    const bg = await page.evaluate(id => FP.bg.get(id), id);
+    const tol = 0.15;
+    assert.ok(Math.abs(bg.rot - 10) < 0.5 && Math.abs(bg.w - 30) < tol * 2 && Math.abs(bg.x - 1504) < tol && Math.abs(bg.y - 3) < tol, JSON.stringify({ x: bg.x, y: bg.y, w: bg.w, rot: bg.rot }));
+    assert.strictEqual(bg.opacity, 0.9, "opacité rendue");
+    assert.ok(/Fond calé sur 3 points/.test(await page.textContent("body")));
+    await page.keyboard.press("Control+z");
+    assert.strictEqual(await page.evaluate(id => FP.bg.get(id).w, id), 20, "annulable");
+    await ev(() => { FP.store.doc.backgrounds = FP.store.doc.backgrounds.filter(b => b.name !== "Plan test"); FP.store.commit(); });
+  });
+
   await test("polygone : supprimer un point (clic droit, Alt+clic, Suppr), minimum 3 points", async () => {
     await closeModal();
     const id = await ev(() => { FP.tools.setTool("select"); const S = FP.store; const z = S.addPath("zonePublic", [[1200, 0], [1210, 0], [1212, 5], [1210, 10], [1200, 10]]); S.commit(); S.select([z.id]); FP.view.fit({ x0: 1195, y0: -5, x1: 1220, y1: 15 }); return z.id; });
