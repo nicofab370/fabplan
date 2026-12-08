@@ -17,11 +17,11 @@
       const rows = {};
       items.forEach(it => {
         const d = def(it); if (!d.name) return;
-        const r = rows[it.type] || (rows[it.type] = { type: it.type, name: d.name, cat: d.cat, n: 0, length: 0, units: 0, feet: 0, clamps: 0, area: 0, capacity: 0 });
+        const r = rows[it.type] || (rows[it.type] = { type: it.type, name: d.name, cat: d.cat, n: 0, length: 0, units: 0, feet: 0, clamps: 0, stays: 0, feetKg: 0, area: 0, capacity: 0 });
         r.n++;
         const q = C().quantities(it);
         r.length += q.withSlack || q.length || 0;
-        r.units += q.units || 0; r.feet += q.feet || 0; r.clamps += q.clamps || 0;
+        r.units += q.units || 0; r.feet += q.feet || 0; r.clamps += q.clamps || 0; r.stays += q.stays || 0; r.feetKg += q.feetKg || 0;
         r.area += q.area || 0; r.capacity += q.capacity || 0; r.weight = (r.weight || 0) + (q.weight || 0); r.pieces = (r.pieces || 0) + (q.pieces || 0); r.cubes = (r.cubes || 0) + (q.cubes || 0); r.modules = (r.modules || 0) + (q.modules || 0); r.ends = (r.ends || 0) + (q.ends || 0);
         r.seats = (r.seats || 0) + (q.seats || 0); r.tables = (r.tables || 0) + (q.tables || 0); r.benches = (r.benches || 0) + (q.benches || 0); r.places = (r.places || 0) + (q.places || 0);
       });
@@ -32,7 +32,7 @@
       if (d.auto === "cableramp") return `${r.n} passage(s) · ${r.modules} modules${r.ends ? ` + ${r.ends} embouts` : ""} · ≈ ${Math.round(r.weight)} kg`;
       if (d.truss) return `${r.n} · ${r.pieces} élément(s) = ${G.fmt(r.length, 1)} m${r.cubes ? ` · ${r.cubes} coins / cubes` : ""} · ≈ ${Math.round(r.weight)} kg (détail : 🏗 Structure)`;
       if (d.ramp) return `${r.units} ${d.unit} de ${G.fmt(d.module)} m${r.ends ? ` + ${r.ends} embouts` : ""} · ${G.fmt(r.length, 1)} m · ≈ ${Math.round(r.weight)} kg`;
-      if (d.kind === "barrier") return `${r.units} ${d.unit}${r.feet ? ` · ${r.feet} plots` : ""}${r.clamps ? ` · ${r.clamps} colliers` : ""} · ${G.fmt(r.length, 1)} m`;
+      if (d.kind === "barrier") return `${r.units} ${d.unit}${r.feet ? ` · ${r.feet} plots` : ""}${r.clamps ? ` · ${r.clamps} colliers` : ""}${r.stays ? ` · ${r.stays} étais (+ ${r.stays} plots)` : ""}${r.feetKg ? ` · ≈ ${G.fmt(r.feetKg, 0)} kg de plots` : ""} · ${G.fmt(r.length, 1)} m`;
       if (d.kind === "zone") return `${r.n} zone(s) · ${G.fmt(r.area, 0)} m²${d.per ? ` · ${r.places} ${d.per.unit}` : ""}${r.capacity ? ` · ${r.capacity} pers.` : ""}`;
       if (d.kind === "line") return `${r.n}`;
       if (d.kind === "band") return `${r.n} · ${G.fmt(r.length, 1)} m`;

@@ -662,6 +662,22 @@ test("aligner / répartir : bords, centres, espaces égaux, entraxes, largeur im
   assert.deepStrictEqual(p.pts[0], [0, 60]);
 });
 
+test("Heras : plots détaillés (1 par jonction, fusion aux angles), type de plot, étais, lest", () => {
+  S.reset();
+  const h = S.addPath("heras", [[0, 0], [10.5, 0], [10.5, 7]]);
+  let q = C.quantities(h);
+  assert.strictEqual(q.units, 5); assert.strictEqual(q.feet, 6); assert.strictEqual(q.clamps, 4); assert.strictEqual(q.stays, 0);
+  assert.strictEqual(q.feetKg, 6 * 33);
+  const svg = C.PATHS.barrier(h, C.get("heras"));
+  assert.strictEqual((svg.match(/class="plot"/g) || []).length, 6, "un plot par jonction, angle fusionné");
+  assert.strictEqual((svg.match(/class="collier"/g) || []).length, 4);
+  h.props.plot = Object.keys(C.HERAS_PLOTS)[1]; h.props.etais = "1 tous les 2 panneaux";
+  q = C.quantities(h);
+  assert.strictEqual(q.stays, 2); assert.strictEqual(q.feetKg, (6 + 2) * 25); assert.strictEqual(q.plot, "caoutchouc");
+  assert.strictEqual((C.PATHS.barrier(h, C.get("heras")).match(/class="etai"/g) || []).length, 2);
+  assert.ok(/2 étais/.test(R.qtyText(R.quantities([h])[0])), R.qtyText(R.quantities([h])[0]));
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n${passed} OK, ${failed} échec(s)`);
   process.exitCode = failed ? 1 : 0;
