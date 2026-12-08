@@ -6,6 +6,8 @@
   const $ = id => document.getElementById(id);
   const esc = FP.esc;
   const SNAP_PX = 10;
+  const ORTHO_DEG = 6;  // tolérance des alignements prioritaires 0/90/180/270°
+  const ROT_DEG = 5;    // tolérance d'accroche de la rotation sur 0/90/180/270°
 
   const T = (FP.tools = {
     tool: "select",
@@ -89,7 +91,7 @@
         if (this.tool === "draw") {
           const d = FP.catalog.get(this.drawType);
           m = d.kind === "dim" ? "📏 Cliquez 2 points (accroche aux coins/bords des objets) — la cote reste sur le plan. Échap pour quitter."
-            : `✏️ ${d.name} : cliquez les points du tracé · double-clic / Entrée / clic droit = terminer · clic sur le 1er point = fermer · Maj = angles 15° · Retour arrière = annuler le dernier point · Échap = annuler`;
+            : `✏️ ${d.name} : cliquez les points du tracé · double-clic / Entrée / clic droit = terminer · clic sur le 1er point = fermer · 0/90/180/270° prioritaires (Alt = libre) · Maj = angles 15° · Retour arrière = annuler le dernier point · Échap = annuler`;
         } else if (this.tool === "text") m = "T Cliquez sur le plan pour poser un texte.";
         else if (this.tool === "calib") m = "📐 Calibrage du fond : cliquez 2 points dont vous connaissez la distance réelle.";
         else if (this.tool === "align") m = "🧭 Cliquez 2 points le long d'une rue, d'une façade ou d'une clôture : la carte tourne pour que ce trait suive la grille. Échap = annuler.";
@@ -244,7 +246,7 @@
       }
       if (d.kind === "bgrot") {
         let a = d.r0 + ((Math.atan2(w[1] - d.bg.y, w[0] - d.bg.x) - d.a0) * 180) / Math.PI;
-        a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a * 10) / 10;
+        a = e.altKey ? Math.round(a * 10) / 10 : e.shiftKey ? Math.round(a / 15) * 15 : (Math.abs(a - Math.round(a / 90) * 90) <= ROT_DEG ? Math.round(a / 90) * 90 : Math.round(a * 10) / 10);
         d.bg.rot = ((a % 360) + 540) % 360 - 180;
         d.moved = true; V.render(); this.bgBar(d.bg, true); return;
       }
@@ -252,6 +254,10 @@
       if (d.kind === "vertex") {
         let p = this.snapPoint(w, [it.id]).p;
         if (e.shiftKey && it.pts.length > 1) { const prev = it.pts[d.i - 1] || it.pts[d.i + 1]; p = this.constrain(prev, p); }
+        else if (it.pts.length > 1 && V.opts.snap && !e.altKey) {
+          const n = it.pts.length, prev = d.i > 0 ? it.pts[d.i - 1] : it.closed ? it.pts[n - 1] : null, next = d.i < n - 1 ? it.pts[d.i + 1] : it.closed ? it.pts[0] : null;
+          const o = this.ortho([prev, next], p, w); if (o) p = o.p;
+        }
         const bd = FP.catalog.get(it.type);
         if (bd && bd.kind === "barrier" && it.pts.length > 1) {
           const prev = it.pts[d.i - 1] || (it.closed ? it.pts[it.pts.length - 1] : it.pts[d.i + 1]);
@@ -282,7 +288,7 @@
       }
       if (d.kind === "rotate") {
         let a = (Math.atan2(w[1] - it.y, w[0] - it.x) * 180) / Math.PI + 90;
-        a = e.shiftKey ? Math.round(a / 15) * 15 : Math.round(a * 2) / 2;
+        a = e.altKey ? Math.round(a * 2) / 2 : this.snapRot(a, e.shiftKey);
         it.rot = ((a % 360) + 360) % 360;
         d.moved = true; V.render(); FP.ui.refreshSoft(); return;
       }
@@ -332,6 +338,28 @@
       if (bg) this.startBgEdit(bg.id);
     },
 
+    /* alignements prioritaires 0°/90°/180°/270° : si la direction (curseur brut) depuis un point de référence
+       est à moins de ORTHO_DEG d'un axe, le point s'aligne sur cet axe — même s'il était accroché à un objet ou à la grille
+       (on garde alors l'autre coordonnée de l'accroche). Avec 2 références (sommet entre 2 voisins) : X de l'un, Y de l'autre. */
+    ortho(refs, p, raw) {
+      const tol = Math.tan((ORTHO_DEG * Math.PI) / 180), q = p.slice();
+      let lx = false, ly = false;
+      refs.forEach(a => {
+        if (!a) return;
+        const dx = raw[0] - a[0], dy = raw[1] - a[1];
+        if (Math.hypot(dx, dy) * V.s < 8) return;
+        if (!ly && Math.abs(dy) <= Math.abs(dx) * tol) { q[1] = a[1]; ly = true; }
+        else if (!lx && Math.abs(dx) <= Math.abs(dy) * tol) { q[0] = a[0]; lx = true; }
+      });
+      return lx || ly ? { p: q, how: "ortho", lx, ly } : null;
+    },
+    /* rotation : 0/90/180/270° prioritaires (à ±ROT_DEG), Maj = pas de 15° */
+    snapRot(a, shift) {
+      if (shift) return Math.round(a / 15) * 15;
+      const k = Math.round(a / 90) * 90;
+      return Math.abs(a - k) <= ROT_DEG ? k + 0 : Math.round(a * 2) / 2;
+    },
+
     /* ---------- tracés ---------- */
     constrain(a, p) {
       const L = G.dist(a, p);
@@ -342,17 +370,18 @@
       let sn = this.snapPoint(w);
       let p = sn.p;
       if (e && e.shiftKey && this.pts.length) { p = this.constrain(this.pts[this.pts.length - 1], w); sn = { p, how: "angle" }; }
+      else if (this.pts.length && V.opts.snap && !(e && e.altKey)) sn = this.ortho([this.pts[this.pts.length - 1]], sn.p, w) || sn;
       // barrières : longueurs en éléments ENTIERS (Heras 3,5 m…) ; Alt = longueur libre -> chevauchement manuel
       const d = this.tool === "draw" && FP.catalog.get(this.drawType);
       if (d && d.kind === "barrier" && this.pts.length && !(e && e.altKey)) {
         const last = this.pts[this.pts.length - 1];
         // moins d'un demi-élément : pas de nouveau point (évite un panneau parasite au double-clic)
-        sn = G.dist(last, sn.p) < d.module / 2 ? { p: last.slice(), how: "panel" } : { p: FP.catalog.fitPanels([last, sn.p], d.module)[1], how: sn.how === "angle" ? "angle" : "panel" };
+        sn = G.dist(last, sn.p) < d.module / 2 ? { p: last.slice(), how: "panel" } : { p: FP.catalog.fitPanels([last, sn.p], d.module)[1], how: sn.how === "angle" || sn.how === "ortho" ? sn.how : "panel" };
       }
       // truss : segment = cube + éléments entiers (Alt = longueur libre)
       if (d && d.kind === "truss" && this.pts.length && !(e && e.altKey)) {
         const last = this.pts[this.pts.length - 1];
-        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p), how: sn.how === "angle" ? "angle" : "panel" };
+        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p), how: sn.how === "angle" || sn.how === "ortho" ? sn.how : "panel" };
       }
       return sn;
     },
@@ -414,6 +443,8 @@
       const last = sp[sp.length - 1];
       if (sn.how === "obj" || sn.how === "edge") o += `<rect x="${last[0] - 6}" y="${last[1] - 6}" width="12" height="12" fill="none" stroke="#16a34a" stroke-width="2" transform="rotate(${sn.how === "edge" ? 45 : 0} ${last[0]} ${last[1]})"/>`;
       else o += `<circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${d.color || "#f59e0b"}"/>`;
+      // repère d'alignement orthogonal (ligne pointillée violette jusqu'au point précédent)
+      if (sn.how === "ortho" && sp.length > 1) { const pv = sp[sp.length - 2]; o += `<line x1="${pv[0]}" y1="${pv[1]}" x2="${last[0]}" y2="${last[1]}" stroke="#7c3aed" stroke-width="1" stroke-dasharray="2 3"/><text x="${last[0] + 8}" y="${last[1] - 8}" fill="#7c3aed" font-size="12" font-weight="700">${sn.lx ? "⟂" : "∥"}</text>`; }
       V.overlay = o;
       V.render();
     },
