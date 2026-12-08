@@ -26,6 +26,7 @@
       svg.addEventListener("wheel", e => { e.preventDefault(); const [sx, sy] = this.pos(e); V.zoomAt(sx, sy, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
       svg.addEventListener("contextmenu", e => { e.preventDefault(); if (this.tool === "draw") this.finish(); });
       window.addEventListener("keydown", e => this.key(e));
+      S.on(w => { if (this.rotOpen && w !== "soft" && !(document.activeElement && /^rot-/.test(document.activeElement.id))) this.rotBar(true); });
       window.addEventListener("keyup", e => { if (e.code === "Space") { this.space = false; svg.classList.remove("grab"); } });
       // glisser-déposer depuis la bibliothèque ou des fichiers
       const stage = $("stage");
@@ -51,7 +52,7 @@
       if (best) return { p: best.slice(), how: "obj" };
       // coins des bâtiments / clôtures d'un import OSM figé
       const geoms = S.doc.backgrounds.filter(b => b.kind === "svg" && b.geom && !b.hidden && !b.nosnap);
-      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = [c[0] + (b.ox || 0), c[1] + (b.oy || 0)], d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
+      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = FP.bg.geoPt(b, c), d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
       if (best) return { p: best, how: "obj" };
       // accroche sur les bords des objets
       let edge = null; bd = (SNAP_PX * 0.7) / V.s;
@@ -60,7 +61,7 @@
         const o = G.outline(it);
         G.segs(o.pts, o.closed).forEach(([a, b]) => { const q = G.projSeg(w, a, b), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } });
       });
-      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const o = [b.ox || 0, b.oy || 0], q = G.projSeg(w, [a[0] + o[0], a[1] + o[1]], [c[0] + o[0], c[1] + o[1]]), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
+      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const q = G.projSeg(w, FP.bg.geoPt(b, a), FP.bg.geoPt(b, c)), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
       if (edge) return { p: edge, how: "edge" };
       return { p: noGrid ? w : this.gridSnap(w), how: "grid" };
     },
@@ -91,6 +92,7 @@
             : `✏️ ${d.name} : cliquez les points du tracé · double-clic / Entrée / clic droit = terminer · clic sur le 1er point = fermer · Maj = angles 15° · Retour arrière = annuler le dernier point · Échap = annuler`;
         } else if (this.tool === "text") m = "T Cliquez sur le plan pour poser un texte.";
         else if (this.tool === "calib") m = "📐 Calibrage du fond : cliquez 2 points dont vous connaissez la distance réelle.";
+        else if (this.tool === "align") m = "🧭 Cliquez 2 points le long d'une rue, d'une façade ou d'une clôture : la carte tourne pour que ce trait suive la grille. Échap = annuler.";
         else if (this.tool === "pan") m = "✋ Glissez pour déplacer la vue.";
       }
       h.textContent = m || "";
@@ -141,6 +143,7 @@
       if (this.tool === "free") { this.capture(e); this.drag = { kind: "free", pts: [w] }; return; }
       if (this.tool === "text") { S.add("text", ...this.gridSnap(w)); this.setTool("select"); FP.ui.focusProp("texte"); return; }
       if (this.tool === "calib") { this.calibClick(this.snapPoint(w, null, true).p); return; }
+      if (this.tool === "align") { this.alignClick(this.snapPoint(w, null, true).p); return; }
       if (this.tool === "bgmove") {
         const bg = FP.bg.get(this.bgId);
         if (!bg) return;
@@ -192,7 +195,7 @@
       const w = V.toWorld(sx, sy);
       this.mouse = w;
       $("st-pos").textContent = `x ${G.fmt(w[0])} m · y ${G.fmt(w[1])} m`;
-      if (this.tool === "draw" || this.tool === "calib") { this.preview(w, e); if (!this.drag) return; }
+      if (this.tool === "draw" || this.tool === "calib" || this.tool === "align") { this.preview(w, e); if (!this.drag) return; }
       const d = this.drag;
       if (!d) return;
       if (d.kind === "pan") { V.x = d.x + sx - d.sx; V.y = d.y + sy - d.sy; V.render(); return; }
@@ -376,9 +379,10 @@
     },
     cancelDraw() { this.pts = []; V.overlay = ""; V.render(); },
     preview(w, e) {
-      const d = this.tool === "calib" ? { kind: "dim", name: "Calibrage" } : FP.catalog.get(this.drawType);
-      const pts = this.tool === "calib" ? (this.calib || []) : this.pts;
-      const sn = this.tool === "calib" ? this.snapPoint(w, null, true) : this.nextPoint(w, e);
+      const cal = this.tool === "calib" || this.tool === "align";
+      const d = cal ? { kind: "dim", name: "Calibrage", color: this.tool === "align" ? "#0ea5e9" : undefined } : FP.catalog.get(this.drawType);
+      const pts = cal ? (this.calib || []) : this.pts;
+      const sn = cal ? this.snapPoint(w, null, true) : this.nextPoint(w, e);
       const all = pts.concat([sn.p]);
       const sp = all.map(p => V.toScreen(p[0], p[1]));
       let o = "";
@@ -460,6 +464,51 @@
     },
 
     /* ---------- calibrage du fond ---------- */
+    /* ---------- orientation de la carte ---------- */
+    startAlign() { this.setTool("align"); this.calib = []; this.hint(); },
+    alignClick(p) {
+      this.calib.push(p);
+      if (this.calib.length < 2) { this.preview(p); return; }
+      const [a, b] = this.calib;
+      this.setTool("select");
+      if (G.dist(a, b) < 1e-6) return;
+      const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      const delta = Math.round(ang / 90) * 90 - ang; // vers l'horizontale ou la verticale la plus proche
+      FP.bg.rotateMap(delta, this.rotItems());
+      FP.ui.msg(`Carte tournée de ${G.fmt(delta, 1)}° — le trait suit maintenant la grille.`);
+      this.rotBar(true);
+    },
+    rotItems() { const c = $("rot-items"); return c ? c.checked : this.rotWithItems !== false; },
+    rotBar(open) {
+      const el = $("rotbar"); if (!el) return;
+      this.rotOpen = !!open;
+      el.classList.toggle("hidden", !open);
+      document.querySelectorAll('[data-cmd="maprot"]').forEach(b => b.classList.toggle("on", !!open));
+      if (!open) { el.innerHTML = ""; return; }
+      const r = FP.bg.mapRot(), hasGeo = S.doc.backgrounds.length > 0, n = S.doc.items.length;
+      el.innerHTML = `<b>🧭 Orientation de la carte</b>
+        <button data-r="-15" title="-15°">⟲ 15°</button><button data-r="-1">-1°</button><button data-r="-0.1">-0,1°</button>
+        <input type="range" min="-180" max="180" step="0.5" id="rot-range" value="${r}">
+        <input type="number" step="0.1" id="rot-val" value="${G.round(r, 2)}">°
+        <button data-r="0.1">+0,1°</button><button data-r="1">+1°</button><button data-r="15" title="+15°">15° ⟳</button>
+        <button id="rot-align" class="accent" title="Cliquez 2 points le long d'une rue ou d'une façade">📐 Aligner sur 2 points</button>
+        <button id="rot-north" title="Remettre le nord en haut">N ↑</button>
+        <label class="chk" title="Les objets déjà posés tournent avec la carte et restent à leur place sur le terrain"><input type="checkbox" id="rot-items" ${this.rotWithItems === false ? "" : "checked"}> objets avec (${n})</label>
+        <button id="rot-done" class="primary">✓</button>
+        ${hasGeo ? "" : '<span class="muted">Aucun fond : placez d\'abord une carte (🗺 Fond de plan).</span>'}`;
+      const apply = target => { const d = target - FP.bg.mapRot(); if (Math.abs(d) > 1e-9) FP.bg.rotateMap(d, this.rotItems()); this.rotBar(true); };
+      el.querySelectorAll("[data-r]").forEach(b => b.onclick = () => apply(FP.bg.mapRot() + +b.dataset.r));
+      const rng = $("rot-range"), val = $("rot-val");
+      // glisser le curseur : aperçu fluide puis un seul pas d'annulation
+      rng.oninput = () => { const d = +rng.value - FP.bg.mapRot(); FP.bg.rotateMap(d, this.rotItems(), true); val.value = G.round(FP.bg.mapRot(), 2); };
+      rng.onchange = () => S.commit();
+      val.onchange = () => apply(parseFloat(String(val.value).replace(",", ".")) || 0);
+      val.onkeydown = e => e.stopPropagation();
+      $("rot-items").onchange = e => { this.rotWithItems = e.target.checked; };
+      $("rot-align").onclick = () => this.startAlign();
+      $("rot-north").onclick = () => apply(0);
+      $("rot-done").onclick = () => this.rotBar(false);
+    },
     startCalib(bgId) { this.setTool("calib"); this.calibBg = bgId; this.calib = []; this.hint(); },
     calibClick(p) {
       this.calib.push(p);
@@ -541,6 +590,7 @@
         S.doc.items.push(...its); S.sel = its.map(i => i.id); S.commit(); return;
       }
       if ((this.tool === "bgmove" || this.tool === "free") && (k === "Enter" || k === "Escape")) { this.setTool("select"); return; }
+      if (this.tool === "align" && k === "Escape") { this.setTool("select"); return; }
       if (this.tool === "draw" || this.tool === "calib") {
         if (k === "Enter") { this.finish(); return; }
         if (k === "Escape") { this.setTool("select"); return; }

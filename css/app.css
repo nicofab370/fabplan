@@ -67,6 +67,9 @@ body.ro #tab-props, body.ro #tab-doc { opacity: .9; }
 #hint { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); max-width: 80%; background: rgba(15, 23, 42, .9); color: #fff; padding: 7px 12px; border-radius: 8px; font-size: 12px; pointer-events: none; }
 #bgbar { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: 94%; background: #fff; border: 2px solid #f97316; padding: 6px 10px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.15); font-size: 12px; z-index: 4; }
 #bgbar input[type=number] { width: 72px; }
+#rotbar { position: absolute; left: 50%; top: 48px; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; max-width: 94%; background: #fff; border: 2px solid #0ea5e9; padding: 6px 10px; border-radius: 10px; box-shadow: 0 4px 16px rgba(0,0,0,.15); font-size: 12px; z-index: 4; }
+#rotbar input[type=number] { width: 72px; } #rotbar input[type=range] { width: 160px; }
+body.ro [data-cmd=maprot] { display: none !important; }
 #bgbar input[type=range] { width: 90px; }
 #zoombox { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 4px; background: #fff; padding: 4px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 #scalebar { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.85); padding: 4px 6px; border-radius: 6px; pointer-events: none; }

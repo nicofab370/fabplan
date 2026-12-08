@@ -34,6 +34,7 @@
         case "save": this.save(); break;
         case "demo": if (!S.doc.items.length || confirm("Remplacer le plan actuel par l'exemple ?")) FP.demo(); break;
         case "bg": FP.bg.openDialog(); break;
+        case "maprot": FP.tools.rotBar(!FP.tools.rotOpen); return;
         case "undo": S.undo(); break;
         case "redo": S.redo(); break;
         case "zoomin": V.zoomAt(V.size().w / 2, V.size().h / 2, 1.3); break;

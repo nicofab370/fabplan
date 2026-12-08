@@ -8,6 +8,7 @@
     app: "fabplan", version: 2,
     meta: { event: "", title: "Plan d'implantation", author: "", client: "", date: new Date().toISOString().slice(0, 10), indice: "A", notes: "" },
     symbolScale: 2,         // agrandissement visuel des symboles sécurité (lisibilité)
+    mapRot: 0,              // rotation de la carte (degrés, sens horaire) autour du point (0,0)
     north: 0,               // angle du nord (degrés, sens horaire, 0 = haut du plan)
     geo: null,              // { lat, lon } : coordonnées du point (0,0) du plan
     customDefs: [],         // éléments personnalisés (« Mes éléments ») utilisés dans ce plan
@@ -37,7 +38,7 @@
     },
 
     /* ---------- historique ---------- */
-    snapshot() { return JSON.stringify({ symbolScale: this.doc.symbolScale, cardSize: this.doc.cardSize, items: this.doc.items, backgrounds: this.doc.backgrounds, counters: this.doc.counters, meta: this.doc.meta, north: this.doc.north, geo: this.doc.geo, layers: this.doc.layers }); },
+    snapshot() { return JSON.stringify({ symbolScale: this.doc.symbolScale, cardSize: this.doc.cardSize, items: this.doc.items, backgrounds: this.doc.backgrounds, counters: this.doc.counters, meta: this.doc.meta, north: this.doc.north, mapRot: this.doc.mapRot || 0, geo: this.doc.geo, layers: this.doc.layers }); },
     commit() {
       const s = this.snapshot();
       if (this.undoStack[this.undoStack.length - 1] === s) return;

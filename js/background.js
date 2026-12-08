@@ -28,16 +28,51 @@
   const B = (FP.bg = {
     PROVIDERS, urls: {},
     k() { return Math.cos(((S.doc.geo ? S.doc.geo.lat : 0) * Math.PI) / 180); },
+    /* ROTATION DE LA CARTE : doc.mapRot (degrés, sens horaire à l'écran) autour du point (0,0) du plan.
+       Repère « local » = carte nord en haut ; plan = rotation(local) (+ décalage de recalage du fond). */
+    mapRot() { return +S.doc.mapRot || 0; },
+    rot(p, deg) { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [p[0] * c - p[1] * s, p[0] * s + p[1] * c]; },
+    isGeo(bg) { return bg.kind === "tiles" || bg.kind === "vector" || bg.kind === "svg"; },
+    geoT(bg) { const r = this.mapRot(); return `translate(${bg.ox || 0},${bg.oy || 0})${r ? ` rotate(${r})` : ""}`; },
+    geoPt(bg, c) { const q = this.rot(c, this.mapRot()); return [q[0] + (bg.ox || 0), q[1] + (bg.oy || 0)]; },
+    /* rectangle du plan -> rectangle englobant dans le repère local de la carte */
+    localBox(bg, b) {
+      const r = this.mapRot(), o = [bg.ox || 0, bg.oy || 0];
+      return G.bbox([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(c => this.rot([c[0] - o[0], c[1] - o[1]], -r)));
+    },
     /* plan (m) <-> lat/lon */
     toLatLon(x, y) {
       const g = S.doc.geo; if (!g) return null;
+      const [lx, ly] = this.rot([x, y], -this.mapRot());
       const [mx0, my0] = merc(g.lat, g.lon), k = this.k();
-      return unmerc(mx0 + x / k, my0 - y / k);
+      return unmerc(mx0 + lx / k, my0 - ly / k);
     },
-    toPlan(lat, lon) {
+    toLocal(lat, lon) {
       const g = S.doc.geo; if (!g) return null;
       const [mx0, my0] = merc(g.lat, g.lon), [mx, my] = merc(lat, lon), k = this.k();
       return [(mx - mx0) * k, -(my - my0) * k];
+    },
+    toPlan(lat, lon) { const l = this.toLocal(lat, lon); return l && this.rot(l, this.mapRot()); },
+
+    /* fait tourner la carte (et tous les fonds) de « delta » degrés autour du point (0,0) ;
+       withItems : les objets déjà posés tournent avec (ils restent à leur place sur le terrain) */
+    rotateMap(delta, withItems, soft) {
+      delta = +delta || 0; if (!delta) return;
+      const norm = a => { a = ((a % 360) + 540) % 360 - 180; return Math.abs(a) < 1e-9 ? 0 : +a.toFixed(4); };
+      S.doc.mapRot = norm(this.mapRot() + delta);
+      S.doc.backgrounds.forEach(bg => {
+        if (this.isGeo(bg)) { const o = this.rot([bg.ox || 0, bg.oy || 0], delta); bg.ox = o[0]; bg.oy = o[1]; }
+        else if (bg.kind === "image") { const c = this.rot([bg.x, bg.y], delta); bg.x = c[0]; bg.y = c[1]; bg.rot = norm((bg.rot || 0) + delta); }
+      });
+      S.doc.north = norm((+S.doc.north || 0) + delta);
+      if (withItems) S.doc.items.forEach(it => {
+        if (it.pts) it.pts = it.pts.map(p => this.rot(p, delta));
+        else { const c = this.rot([it.x, it.y], delta); it.x = c[0]; it.y = c[1]; it.rot = norm((it.rot || 0) + delta); }
+      });
+      // la vue tourne avec : le point au centre de l'écran y reste
+      const V = FP.view, sz = V.size(), c = this.rot(V.toWorld(sz.w / 2, sz.h / 2), delta);
+      V.x = sz.w / 2 - c[0] * V.s; V.y = sz.h / 2 - c[1] * V.s;
+      if (soft) S.emit("soft"); else S.commit();
     },
 
     /* liste des tuiles visibles pour un rectangle monde et une résolution (px/m) */
@@ -45,7 +80,7 @@
       const g = S.doc.geo, P = PROVIDERS[bg.provider];
       if (!g || !P) return [];
       const k = this.k(), [mx0, my0] = merc(g.lat, g.lon);
-      const ox = bg.ox || 0, oy = bg.oy || 0;
+      const ox = 0, oy = 0; b = this.localBox(bg, b); // tuiles dans le repère local, placées par geoT()
       let z = Math.round(Math.log2((2 * HALF * k * pxPerM) / 256));
       z = Math.max(1, Math.min(P.zmax, z));
       const toMerc = (x, y) => [mx0 + (x - ox) / k, my0 - (y - oy) / k];
@@ -74,14 +109,14 @@
       S.doc.backgrounds.forEach(bg => {
         if (bg.hidden) return;
         if (bg.kind === "tiles") {
-          this.tiles(bg, { x0, y0, x1, y1 }, view.s).forEach(t => want.push({ key: t.key, attrs: { href: t.url, x: t.x, y: t.y, width: t.w + 0.02, height: t.h + 0.02, opacity: bg.opacity, preserveAspectRatio: "none" } }));
+          this.tiles(bg, { x0, y0, x1, y1 }, view.s).forEach(t => want.push({ key: t.key, attrs: { href: t.url, x: t.x, y: t.y, width: t.w + 0.02, height: t.h + 0.02, opacity: bg.opacity, preserveAspectRatio: "none", transform: this.geoT(bg) } }));
         } else if (bg.kind === "vector" && FP.vector) {
-          FP.vector.list(bg, { x0, y0, x1, y1 }, view.s).forEach(t => {
+          FP.vector.list(bg, this.localBox(bg, { x0, y0, x1, y1 }), view.s).forEach(t => {
             const html = FP.vector.tileMarkup(bg, t, () => view.render());
-            if (html != null) want.push({ key: FP.vector.key(bg, t) + "/" + bg.id, tag: "g", html, attrs: { opacity: bg.opacity, transform: `translate(${bg.ox || 0},${bg.oy || 0})` } });
+            if (html != null) want.push({ key: FP.vector.key(bg, t) + "/" + bg.id, tag: "g", html, attrs: { opacity: bg.opacity, transform: this.geoT(bg) } });
           });
         } else if (bg.kind === "svg") {
-          want.push({ key: "svg/" + bg.id, tag: "g", html: bg.markup, attrs: { opacity: bg.opacity, transform: `translate(${bg.ox || 0},${bg.oy || 0})` } });
+          want.push({ key: "svg/" + bg.id, tag: "g", html: bg.markup, attrs: { opacity: bg.opacity, transform: this.geoT(bg) } });
         } else if (bg.kind === "image") {
           if (!this.urls[bg.id]) this.urls[bg.id] = this.blobUrl(bg.src);
           want.push({ key: "img/" + bg.id + "/" + bg.src.length, attrs: { href: this.urls[bg.id], x: bg.x - bg.w / 2, y: bg.y - bg.h / 2, width: bg.w, height: bg.h, opacity: bg.opacity, preserveAspectRatio: "none", transform: `rotate(${bg.rot || 0} ${bg.x} ${bg.y})` } });
@@ -124,10 +159,12 @@
         if (bg.kind === "tiles") {
           const ts = this.tiles(bg, b, pxPerM);
           const data = await Promise.all(ts.map(t => this.fetchData(t.url)));
+          out += `<g transform="${this.geoT(bg)}">`;
           ts.forEach((t, i) => { if (data[i]) out += `<image href="${data[i]}" x="${t.x}" y="${t.y}" width="${t.w + 0.02}" height="${t.h + 0.02}" opacity="${bg.opacity}" preserveAspectRatio="none"/>`; });
+          out += "</g>";
         }
         if (bg.kind === "vector" && FP.vector) out += await FP.vector.exportMarkup(bg, b, pxPerM);
-        if (bg.kind === "svg") out += `<g opacity="${bg.opacity}" transform="translate(${bg.ox || 0},${bg.oy || 0})">${bg.markup}</g>`;
+        if (bg.kind === "svg") out += `<g opacity="${bg.opacity}" transform="${this.geoT(bg)}">${bg.markup}</g>`;
       }
       return out;
     },
@@ -232,6 +269,7 @@
         ${bg.kind === "svg" ? `<label class="chk"><input type="checkbox" data-a="snap" ${bg.nosnap ? "" : "checked"}> accroche</label>` : ""}
         ${bg.kind === "image" ? `<label>Largeur (m) <input type="number" step="0.1" value="${G.round(bg.w, 2)}" data-a="w"></label><label>Rotation (°) <input type="number" step="0.5" value="${bg.rot || 0}" data-a="rot"></label><button data-a="calib">📐 Calibrer (2 points)</button>` : ""}
         <button data-a="move">✥ Ajuster sur le plan${bg.kind === "image" ? " (déplacer, redimensionner, tourner)" : " (déplacer)"}</button>
+        ${this.isGeo(bg) ? `<button data-a="orient" title="Tourner toute la carte pour aligner rues et bâtiments sur la grille">🧭 Orienter (${G.fmt(this.mapRot(), 1)}°)</button>` : ""}
         <button data-a="del" class="danger">Supprimer</button>
       </div>`).join("") || '<p class="muted">Aucun fond pour l\'instant.</p>';
     ui.modal(`
@@ -309,6 +347,7 @@
           else if (a === "rot") { bg.rot = +el.value || 0; FP.view.render(); }
           else if (a === "calib") { ui.closeModal(); FP.tools.startCalib(bg.id); }
           else if (a === "move") { ui.closeModal(); FP.tools.startBgEdit(bg.id); }
+          else if (a === "orient") { ui.closeModal(); FP.tools.rotBar(true); }
           else if (a === "del") { S.doc.backgrounds = S.doc.backgrounds.filter(b => b !== bg); S.commit(); B.openDialog(); }
         });
         if (ev === "input") el.addEventListener("change", () => S.commit());

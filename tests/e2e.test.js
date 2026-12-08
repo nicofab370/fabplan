@@ -439,6 +439,40 @@ const SHOTS = process.env.SHOTS;
     assert.ok(s1 / s0 > 1.8 && s1 / s0 < 2.2, "zoom ×" + (s1 / s0));
   });
 
+  await test("orienter la carte : rotation de tous les fonds, objets qui suivent, GPS inchangé, alignement sur 2 points", async () => {
+    await ev(() => {
+      const S = FP.store; S.reset();
+      S.doc.geo = { lat: 50.85, lon: 4.35 };
+      S.doc.backgrounds = [{ id: "t1", kind: "tiles", provider: "osm", opacity: 0.8, ox: 0, oy: 0, name: "osm" }, { id: "s1", kind: "svg", markup: '<path d="M0 0H10"/>', geom: [{ pts: [[20, 0], [40, 0]], closed: false }], opacity: 1, ox: 0, oy: 0 }];
+      S.add("bar", 30, 10); S.commit(); FP.view.fit({ x0: -50, y0: -50, x1: 50, y1: 50 });
+    });
+    const ll0 = await ev(() => { const it = FP.store.doc.items[0]; return FP.bg.toLatLon(it.x, it.y); });
+    await page.click('[data-cmd="maprot"]');
+    assert.ok(await page.isVisible("#rotbar"));
+    await page.fill("#rot-val", "30"); await page.press("#rot-val", "Enter"); await page.press("#rot-val", "Tab");
+    const st = await ev(() => ({ r: FP.store.doc.mapRot, north: FP.store.doc.north, it: FP.store.doc.items[0], tr: document.querySelector("#g-bg image") && document.querySelector("#g-bg image").getAttribute("transform") }));
+    assert.strictEqual(st.r, 30); assert.strictEqual(st.north, 30);
+    assert.ok(/rotate\(30\)/.test(st.tr || ""), "tuiles tournées " + st.tr);
+    assert.strictEqual(Math.round(st.it.rot), 30);
+    const ll1 = await ev(() => { const it = FP.store.doc.items[0]; return FP.bg.toLatLon(it.x, it.y); });
+    assert.ok(Math.abs(ll0[0] - ll1[0]) < 1e-9 && Math.abs(ll0[1] - ll1[1]) < 1e-9, "l'objet reste au même endroit sur le terrain");
+    // l'accroche suit le tracé OSM figé tourné
+    const sp = await ev(() => FP.tools.snapPoint(FP.bg.rot([40, 0.3], 30)).p);
+    const want = await ev(() => FP.bg.rot([40, 0], 30));
+    assert.ok(Math.abs(sp[0] - want[0]) < 1e-6 && Math.abs(sp[1] - want[1]) < 1e-6, "accroche " + sp);
+    // aligner : un trait à 30° du plan devient horizontal
+    await page.click("#rot-align");
+    await ev(() => FP.view.opts.snap = false);
+    const a = await toScreen(0, 0), b = await ev(() => FP.bg.rot([20, 0], 30)), bs = await toScreen(b[0], b[1]);
+    await page.mouse.click(a[0], a[1]); await page.mouse.click(bs[0], bs[1]);
+    await ev(() => FP.view.opts.snap = true);
+    assert.ok(Math.abs(await ev(() => FP.store.doc.mapRot)) < 0.5, "après alignement " + await ev(() => FP.store.doc.mapRot));
+    await ev(() => FP.store.undo());
+    assert.strictEqual(await ev(() => FP.store.doc.mapRot), 30, "annuler");
+    await page.click("#rot-done");
+    assert.ok(!(await page.isVisible("#rotbar")));
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

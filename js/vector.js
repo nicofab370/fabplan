@@ -192,7 +192,7 @@
       const g = S.doc.geo; if (!g) return [];
       const k = FP.bg.k();
       const mx0 = (R * g.lon * Math.PI) / 180, my0 = R * Math.log(Math.tan(Math.PI / 4 + (g.lat * Math.PI) / 360));
-      const ox = bg.ox || 0, oy = bg.oy || 0;
+      const ox = 0, oy = 0; // b est déjà dans le repère local de la carte (FP.bg.localBox)
       let z = Math.min(14, Math.max(2, Math.round(Math.log2((2 * HALF * k * pxPerM) / 512))));
       for (; z >= 2; z--) {
         const size = (2 * HALF) / 2 ** z;
@@ -228,14 +228,14 @@
       return null;
     },
     async exportMarkup(bg, b, pxPerM) {
-      const ts = this.list(bg, b, pxPerM);
+      const lb = FP.bg.localBox(bg, b), ts = this.list(bg, lb, pxPerM);
       const parts = await Promise.all(ts.map(t => new Promise(res => {
         const m = this.tileMarkup(bg, t, () => res(this.cache.get(this.key(bg, t))));
         if (m != null) res(m);
         setTimeout(() => res(this.cache.get(this.key(bg, t)) || ""), 20000);
       })));
       const st = STYLES[bg.style] || STYLES.plan;
-      return `<g opacity="${bg.opacity}" transform="translate(${bg.ox || 0},${bg.oy || 0})"><rect x="${b.x0 - (bg.ox || 0)}" y="${b.y0 - (bg.oy || 0)}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" fill="${st.bg}"/>${parts.join("")}</g>`;
+      return `<g opacity="${bg.opacity}" transform="${FP.bg.geoT(bg)}"><rect x="${lb.x0}" y="${lb.y0}" width="${lb.x1 - lb.x0}" height="${lb.y1 - lb.y0}" fill="${st.bg}"/>${parts.join("")}</g>`;
     },
 
     /* ---------- import OSM détaillé figé (Overpass) ---------- */
@@ -257,7 +257,8 @@
     },
     async importOsm(b, style) {
       if (!S.doc.geo) throw new Error("Placez d'abord une carte en ligne (adresse) pour géoréférencer le plan.");
-      const ll0 = FP.bg.toLatLon(b.x0, b.y1), ll1 = FP.bg.toLatLon(b.x1, b.y0); // sud-ouest, nord-est
+      const lls = [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]].map(c => FP.bg.toLatLon(c[0], c[1])); // carte éventuellement tournée
+      const ll0 = [Math.min(...lls.map(l => l[0])), Math.min(...lls.map(l => l[1]))], ll1 = [Math.max(...lls.map(l => l[0])), Math.max(...lls.map(l => l[1]))]; // sud-ouest, nord-est
       const area = (b.x1 - b.x0) * (b.y1 - b.y0);
       if (area > 4e6) throw new Error("Zone trop grande (max ~2 × 2 km) : zoomez sur le site.");
       const bb = `${ll0[0]},${ll0[1]},${ll1[0]},${ll1[1]}`;
@@ -266,7 +267,7 @@
       const data = await this.overpass(qWays);
       try { data.elements = (data.elements || []).concat((await this.overpass(qNodes)).elements || []); } catch (e) { /* arbres, bornes… facultatifs */ }
       const st = STYLES[style] || STYLES.nb;
-      const P = (lat, lon) => FP.bg.toPlan(lat, lon);
+      const P = (lat, lon) => FP.bg.toLocal(lat, lon); // repère local (nord en haut) ; affiché tourné par geoT()
       const groups = { land: "", water: "", hwArea: "", hw: {}, path: "", rail: "", building: "", barrier: "", nodes: "" };
       const geom = [];
       let nb = 0;
