@@ -238,7 +238,7 @@
     },
 
     surroundHtml() {
-      const opts = C().list.filter(d => d.kind === "barrier").map(d => `<option value="${d.type}">${esc(d.name)}</option>`).join("");
+      const opts = C().list.filter(d => d.kind === "barrier" && !d.ramp).map(d => `<option value="${d.type}">${esc(d.name)}</option>`).join("");
       return `<div class="row"><button data-act="surround">🔁 Barrièrage automatique autour</button><select id="sur-type">${opts}</select> marge <input type="number" id="sur-m" value="2" step="0.5" style="width:52px"> m</div>`;
     },
 

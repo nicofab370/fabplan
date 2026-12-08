@@ -31,6 +31,7 @@
       const d = C().get(r.type);
       if (d.auto === "cableramp") return `${r.n} passage(s) · ${r.modules} modules${r.ends ? ` + ${r.ends} embouts` : ""} · ≈ ${Math.round(r.weight)} kg`;
       if (d.truss) return `${r.n} · ${r.pieces} élément(s) = ${G.fmt(r.length, 1)} m${r.cubes ? ` · ${r.cubes} cubes` : ""} · ≈ ${Math.round(r.weight)} kg (détail : 🏗 Structure)`;
+      if (d.ramp) return `${r.units} ${d.unit} de ${G.fmt(d.module)} m${r.ends ? ` + ${r.ends} embouts` : ""} · ${G.fmt(r.length, 1)} m · ≈ ${Math.round(r.weight)} kg`;
       if (d.kind === "barrier") return `${r.units} ${d.unit}${r.feet ? ` · ${r.feet} plots` : ""}${r.clamps ? ` · ${r.clamps} colliers` : ""} · ${G.fmt(r.length, 1)} m`;
       if (d.kind === "zone") return `${r.n} zone(s) · ${G.fmt(r.area, 0)} m²${d.per ? ` · ${r.places} ${d.per.unit}` : ""}${r.capacity ? ` · ${r.capacity} pers.` : ""}`;
       if (d.kind === "line") return `${r.n}`;
@@ -162,7 +163,7 @@
       });
 
       // 2. sorties : balisage, obstruction par une barrière
-      const barriers = its.filter(i => def(i).kind === "barrier");
+      const barriers = its.filter(i => def(i).kind === "barrier" && !def(i).ramp); // un passe-câble ne bloque rien
       exits.filter(e => e.type === "issue").forEach(e => {
         if (!e.props.baes) add("warn", `${e.ref} : sortie non balisée`, "Cochez « Balisée » une fois le BAES / panneau prévu, ou ajoutez un élément BAES.", [e.id]);
         barriers.forEach(b => { if (G.shapeDist(sh(e), sh(b)) === 0 && !C().openingsOf(b).some(o => o.e === e)) add("err", `${e.ref} bloquée par ${b.ref}`, "Une barrière traverse la sortie de secours : laissez une ouverture de la largeur de la sortie.", [e.id, b.id]); });
@@ -202,9 +203,9 @@
       const miss = xs.filter(x => !x.ramp);
       miss.forEach(x => add(x.veh ? "err" : "warn", `${x.cable.ref || "Câble"} traverse ${x.band.ref || "une circulation"} sans passe-câble`, `${x.band.props.usage || ""} ${G.fmt(+x.band.props.largeur || 0, 1)} m : il faut ≈ ${G.fmt(x.len, 1)} m de passe-câble ${x.veh ? "« véhicules / camions »" : "piéton"}. Bouton « Poser les passe-câbles manquants » dans les propriétés du câble, ou ci-dessous.`, [x.cable.id, x.band.id]));
       xs.filter(x => x.ramp).forEach(x => {
-        const m = FP.cables.quantities(x.ramp).model;
+        const m = x.model;
         if (x.veh && !m.veh) add("err", `${x.ramp.ref} : modèle piéton sur ${x.band.ref} (${x.band.props.usage})`, "Choisissez un passe-câble pour véhicules / camions (charge à vérifier auprès du fournisseur).", [x.ramp.id, x.band.id]);
-        else if (x.ramp.w + 0.05 < x.len) add("warn", `${x.ramp.ref} trop court pour ${x.band.ref}`, `${G.fmt(x.ramp.w, 2)} m posés pour ${G.fmt(x.len, 2)} m de largeur à franchir : ajoutez des modules.`, [x.ramp.id, x.band.id]);
+        else if (x.span + 0.05 < x.len) add("warn", `${x.ramp.ref} trop court pour ${x.band.ref}`, `${G.fmt(x.span, 2)} m posés pour ${G.fmt(x.len, 2)} m de largeur à franchir : ajoutez des modules.`, [x.ramp.id, x.band.id]);
       });
       if (xs.length && !miss.length) add("ok", `Passages de câble : ${xs.length} croisement(s) câble × circulation protégé(s)`, "");
 
