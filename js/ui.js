@@ -143,8 +143,9 @@
     },
 
     field(label, html, full) { return `<label>${label}</label><div${full ? ' class="full"' : ""}>${html}</div>`; },
-    input(p, val) {
+    input(p, val, props) {
       const v = val == null ? "" : val;
+      if (typeof p.options === "function") p = Object.assign({}, p, { options: p.options(props || {}) });
       if (p.type === "checkbox") return `<input type="checkbox" data-p="${p.key}" ${v ? "checked" : ""}>`;
       if (p.type === "select") return `<select data-p="${p.key}">${p.options.map(o => `<option ${String(o) === String(v) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
       if (p.type === "textarea") return `<textarea data-p="${p.key}" rows="3">${esc(v)}</textarea>`;
@@ -220,7 +221,11 @@
       if (it.type === "issue" || it.type === "sortie") { const o = FP.rules.opts(S.doc), w = +(it.props.largeur) || Math.max(it.w, it.h); h += this.field("Capacité", `<b>${esc(FP.rules.exitText(w, o))}</b> <span class="muted">(${esc(o.country)})</span>`); }
       h += this.field("Calque", `<select data-f="layer">${C().LAYERS.map(l => `<option value="${l.id}" ${l.id === it.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`);
       h += this.field("Couleur", `<input type="color" data-f="color" value="${it.color}">`);
-      d.props.filter(p => !p.when || p.when(it.props)).forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key])); });
+      d.props.filter(p => !p.when || p.when(it.props)).forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key], it.props)); });
+      if (FP.truss && FP.truss.isTruss(it) && !["piece", "cube"].includes(d.truss)) {
+        const T = FP.truss, k = T.serieOf(it.props), used = T.avail(it.props);
+        h += this.field(`Éléments ${k} utilisés`, `<span style="display:flex;flex-wrap:wrap;gap:2px 10px">${T.SERIES[k].lens.map(l => `<label class="chk" title="${T.refOf(k, l)}"><input type="checkbox" data-lens="${l}" ${used.includes(l) ? "checked" : ""}> <i class="sw" style="display:inline-block;width:9px;height:9px;background:${T.colorOf(l)}"></i> ${G.fmt(l)} m</label>`).join("")}</span><span class="muted">seules les longueurs du catalogue Global Truss ${k} sont utilisées</span>`);
+      }
       h += this.field("Verrouillé", `<input type="checkbox" data-f="locked" ${it.locked ? "checked" : ""}>`);
       h += `</div>`;
       // carte indicative
@@ -266,6 +271,12 @@
         it.props[el.dataset.p] = el.type === "number" && !isFinite(v) ? 0 : v;
         C().autoSize(it); // gradins / tables : l'emprise suit les réglages
         S.commit();
+      }));
+      box.querySelectorAll("[data-lens]").forEach(el => el.addEventListener("change", () => {
+        const on = [...box.querySelectorAll("[data-lens]")].filter(x => x.checked).map(x => +x.dataset.lens);
+        if (!on.length) { el.checked = true; this.msg("Gardez au moins une longueur"); return; }
+        it.props.longueurs = on.sort((a, b) => b - a).join(" ");
+        C().autoSize(it); S.commit();
       }));
       box.querySelectorAll("[data-card]").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
         const c = FP.cards.ensure(it);

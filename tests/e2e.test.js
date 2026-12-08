@@ -589,6 +589,7 @@ const SHOTS = process.env.SHOTS;
     const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#st-csv")]);
     const csv = require("node:fs").readFileSync(await dl.path(), "utf8");
     assert.ok(/Élément droit";"Carré";"29";"4"/.test(csv) && /Cube/.test(csv) && /Embase/.test(csv), csv.slice(0, 300));
+    assert.ok(/"F34400";"F34";"Élément droit"/.test(csv), "référence Global Truss dans le CSV");
     await shot("structure");
     await closeModal();
   });
@@ -718,6 +719,26 @@ const SHOTS = process.env.SHOTS;
     assert.ok(q.tables >= 10 && q.benches === 2 * q.tables && q.seats === 8 * q.tables, JSON.stringify(q));
     assert.ok(/sets brasserie/.test(await page.textContent("#tab-props")));
     await shot("brasserie");
+  });
+
+  await test("truss : série du catalogue Global Truss, longueurs cochées, éléments hors catalogue refusés", async () => {
+    await closeModal();
+    const id = await ev(() => { FP.tools.setTool("select"); const t = FP.store.add("trussTower", 700, 0); FP.catalog.autoSize(t); FP.store.select([t.id]); FP.view.fit({ x0: 695, y0: -5, x1: 705, y1: 5 }); return t.id; });
+    await page.selectOption('#tab-props select[data-p="serie"]', { label: "F44P — carré 40 cm" });
+    assert.strictEqual(await page.locator("#tab-props [data-lens]").count(), 7, "longueurs F44P");
+    assert.ok(/Éléments F44P utilisés/.test(await page.textContent("#tab-props")));
+    for (const l of ["0.5", "1", "1.5"]) await page.uncheck(`#tab-props [data-lens="${l}"]`);
+    await page.fill('#tab-props [data-p="hauteur"]', "3.3"); await page.press('#tab-props [data-p="hauteur"]', "Enter");
+    const it = await page.evaluate(id => FP.store.item(id), id);
+    assert.strictEqual(it.props.hauteur, 3, "3,3 m → 3 m : 3,5 m impossible sans 0,5 / 1 / 1,5 m");
+    const q = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)), id);
+    assert.ok(Object.values(q.bom).filter(r => r.k === "piece").every(r => /^F44\d{3}P$/.test(r.ref)), JSON.stringify(q.bom));
+    // élément droit : la liste ne propose que les longueurs de la série
+    await ev(() => { const e = FP.store.add("truss", 700, 3); FP.catalog.autoSize(e); FP.store.select([e.id]); });
+    await page.selectOption('#tab-props select[data-p="serie"]', { label: "F33 — triangle 29 cm" });
+    const opts = await page.$$eval('#tab-props select[data-p="longueur"] option', o => o.map(x => x.textContent));
+    assert.deepStrictEqual(opts, ["0.22 m", "0.25 m", "0.5 m", "0.75 m", "1 m", "1.5 m", "2 m", "2.5 m", "3 m", "3.5 m", "4 m"]);
+    await shot("truss_catalogue");
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {

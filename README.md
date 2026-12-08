@@ -98,10 +98,22 @@ Cliquez **Exemple** pour voir un plan complet.
 9. **Fiche par objet** (Propriétés → Notes) : fournisseur, contact, statut (à commander, confirmé, livré, installé…), notes, repris dans la liste d'implantation CSV.
 10. **🔗 Partager** : lien de consultation **en lecture seule** (client, prestataires, pompiers). Le plan est compressé dans le lien lui-même, rien n'est envoyé à un serveur. La personne peut naviguer, voir les objets, le rapport, imprimer, et « Modifier une copie » si elle le souhaite. Les fonds importés (images, PDF, OSM figé) ne sont pas inclus ; les cartes en ligne oui.
 
-11. **Truss & levage** (bibliothèque) : structures alu **échelle, triangle ou carré**, largeurs **22, 29, 30, 40, 52 cm**, éléments de **0,25 à 4 m**.
+11. **Truss & levage** (bibliothèque) : **uniquement les éléments du catalogue Global Truss**.
+
+     | Série | Section | Éléments droits (m) |
+     |---|---|---|
+     | F32 | échelle 29 cm | 0,25 · 0,5 · 0,75 · 1 · 1,5 · 2 · 2,5 · 3 · 3,5 · 4 · 4,5 · 5 |
+     | F33 | triangle 29 cm | 0,22 · 0,25 · 0,5 · 0,75 · 1 · 1,5 · 2 · 2,5 · 3 · 3,5 · 4 |
+     | F34 | carré 29 cm | 0,21 · 0,29 · 0,5 · 0,65 · 0,75 · 1 · 1,5 · 2 · 2,5 · 3 · 3,5 · 4 |
+     | F44P | carré 40 cm | 0,5 · 1 · 1,5 · 2 · 2,5 · 3 · 4 |
+
+   - Un élément droit ne propose que les longueurs de sa série. Une valeur hors catalogue est ramenée à la plus proche.
+   - Tours, portiques et grills : on coche les éléments utilisés (ex. pas de 0,5 m en stock). La hauteur et la longueur de poutre sont ramenées à la valeur réalisable la plus proche.
+   - Chaque pièce porte sa **référence Global Truss** (F34200 = F34, 2 m ; F44200P), reprise dans la nomenclature et le CSV de l'export Structure.
+   - Les anciens plans (section + largeur libres) passent sur la série la plus proche (carré 29/30 → F34, carré 40 → F44P, triangle → F33, échelle → F32).
    - **Élément droit** (horizontal ou vertical), **cube / angle**, **tour** (embase 60 cm, embase lourde 80 cm, cube en tête), **portique** (goal-post), **grill sur 4 tours**, **ligne de truss** tracée au clic.
    - En traçant une ligne, chaque segment s'accroche sur « cube + éléments entiers ». **Alt** donne une longueur libre ; le manque est alors signalé en rouge.
-   - Les longueurs sont décomposées avec **les éléments disponibles** (réglable, ex. « 4 3 2 1 ») et le moins de pièces possible : 9,5 m = 4 + 4 + 1,5.
+   - Les longueurs sont décomposées avec **les éléments cochés de la série** et le moins de pièces possible : 9,5 m = 4 + 4 + 1,5.
    - Chaque élément a sa **hauteur** (« bas du truss à … m »). Le **code couleur** suit la longueur :
 
      | 0,25 m | 0,5 m | 0,75 m | 1 m | 1,5 m | 2 m | 2,5 m | 3 m | 4 m | cube | embase |
@@ -166,7 +178,7 @@ js/view.js            rendu (zoom, grille, objets, cartes, poignées)
 js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
 js/background.js      fonds : cartes en ligne (tuiles), images, PDF, calibrage
 js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import OSM détaillé (Overpass)
-js/truss.js           truss : sections, largeurs, longueurs, décomposition, géométrie 3D, nomenclature
+js/truss.js           truss : catalogue Global Truss (séries, longueurs, références), décomposition, géométrie 3D, nomenclature
 js/cables.js          passages de câble : modèles, croisements câble × circulation, pose automatique
 js/view3d.js          vue 3D / iso / dessus / face / côté (canvas), déplacement en hauteur
 js/structure.js       export structure (vues colorées par longueur, nomenclature, PDF / SVG / CSV)

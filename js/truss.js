@@ -1,5 +1,5 @@
-/* FabPlan — truss (structures alu) : éléments droits de longueurs standard, sections échelle / triangle / carré,
-   largeurs 22 à 52 cm, cubes, tours (pieds), portiques, grills sur 4 tours et lignes tracées.
+/* FabPlan — truss (structures alu) : uniquement les éléments du catalogue Global Truss (séries F32 échelle,
+   F33 triangle, F34 carré 29 cm, F44P carré 40 cm, longueurs droites de la série), cubes, tours (pieds), portiques, grills sur 4 tours et lignes tracées.
    Chaque élément est décomposé en pièces réelles (géométrie 3D : membrures + diagonales) qui servent
    au dessin vu de dessus, à la vue 3D / ortho et à l'export « Structure » avec code couleur par longueur.
    Poids indicatifs seulement : les charges admissibles relèvent des tables du fabricant / d'un ingénieur. */
@@ -10,26 +10,56 @@
   const n3 = v => (Math.round(v * 1000) / 1000).toString();
 
   const SECS = ["Carré", "Triangle", "Échelle"];
-  const WIDTHS = ["22 cm", "29 cm", "30 cm", "40 cm", "52 cm"];
-  const STD = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4];
-  const COLORS = { 0.25: "#a3a3a3", 0.5: "#f472b6", 0.75: "#a78bfa", 1: "#ef4444", 1.5: "#f97316", 2: "#3b82f6", 2.5: "#14b8a6", 3: "#22c55e", 4: "#eab308" };
+  /* catalogue Global Truss : seules ces séries et ces longueurs d'éléments droits sont utilisées
+     (références F34200 = série F34, 200 cm ; F44200P = série F44P). Poids au mètre indicatifs. */
+  const SERIES = {
+    F32: { sec: "Échelle", b: 0.29, kgm: 2.6, lens: [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5] },
+    F33: { sec: "Triangle", b: 0.29, kgm: 3.4, lens: [0.22, 0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4] },
+    F34: { sec: "Carré", b: 0.29, kgm: 4.3, lens: [0.21, 0.29, 0.5, 0.65, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4] },
+    F44P: { sec: "Carré", b: 0.4, kgm: 6.2, lens: [0.5, 1, 1.5, 2, 2.5, 3, 4] },
+  };
+  const SER_LABEL = k => `${k} — ${SERIES[k].sec.toLowerCase()} ${Math.round(SERIES[k].b * 100)} cm`;
+  const SER_OPTS = Object.keys(SERIES).map(SER_LABEL);
+  const STD = [...new Set(Object.values(SERIES).flatMap(s => s.lens))].sort((a, b) => a - b);
+  const COLORS = { 0.21: "#d4d4d4", 0.22: "#d4d4d4", 0.25: "#a3a3a3", 0.29: "#78716c", 0.5: "#f472b6", 0.65: "#c084fc", 0.75: "#a78bfa", 1: "#ef4444", 1.5: "#f97316", 2: "#3b82f6", 2.5: "#14b8a6", 3: "#22c55e", 3.5: "#84cc16", 4: "#eab308", 4.5: "#d97706", 5: "#92400e" };
   const CUBE_COL = "#111827", BASE_COL = "#78350f", OTHER_COL = "#64748b", TUBE = 0.048;
   const KGM = { "Échelle": [2.2, 2.8, 2.9, 3.6, 4.5], "Triangle": [3.3, 4.2, 4.3, 5.5, 7], "Carré": [4.3, 5.6, 5.8, 7.5, 10] };
   const WB = [0.22, 0.29, 0.3, 0.4, 0.52];
   const PLATES = { "Plaque de pied 60 cm": 0.6, "Embase lourde 80 cm": 0.8, "Aucune": 0 };
   const DEF_LENS = "4 3 2.5 2 1.5 1 0.5";
 
-  const secOf = p => (SECS.includes(p.section) ? p.section : "Carré");
-  const widthOf = p => { const v = parseFloat(String(p.largeur).replace(",", ".")); return v > 3 ? v / 100 : v > 0 ? v : 0.29; };
+  /* série du catalogue ; anciens projets (section + largeur libres) : série la plus proche */
+  function serieOf(p) {
+    const k = String(p.serie || "").split(" ")[0];
+    if (SERIES[k]) return k;
+    const sec = SECS.includes(p.section) ? p.section : "Carré", v = parseFloat(String(p.largeur).replace(",", ".")), b = v > 3 ? v / 100 : v > 0 ? v : 0.29;
+    if (sec === "Triangle") return "F33";
+    if (sec === "Échelle") return "F32";
+    return b >= 0.35 ? "F44P" : "F34";
+  }
+  const serOf = p => SERIES[serieOf(p)];
+  const secOf = p => serOf(p).sec;
+  const widthOf = p => serOf(p).b;
+  const refOf = (k, len) => k.replace(/P$/, "") + String(Math.round(len * 100)).padStart(3, "0") + (/P$/.test(k) ? "P" : "");
   const lenOf = v => parseFloat(String(v).replace(",", ".")) || 0;
   const colorOf = len => { const s = STD.find(l => Math.abs(l - len) < 0.005); return s != null ? COLORS[s] : OTHER_COL; };
-  const kgm = (sec, b) => { let i = 0; WB.forEach((w, k) => { if (Math.abs(w - b) < Math.abs(WB[i] - b)) i = k; }); return (KGM[sec] || KGM["Carré"])[i]; };
+  const kgm = (sec, b, k) => { if (SERIES[k]) return SERIES[k].kgm; let i = 0; WB.forEach((w, j) => { if (Math.abs(w - b) < Math.abs(WB[i] - b)) i = j; }); return (KGM[sec] || KGM["Carré"])[i]; };
   const cubeKg = b => +(3.5 * Math.pow(b / 0.29, 1.5)).toFixed(1);
   const plateKg = s => (s >= 0.75 ? 60 : s > 0 ? 23 : 0);
+  /* longueurs utilisées = celles cochées, uniquement parmi le catalogue de la série */
+  const defLens = k => SERIES[k].lens.filter(l => l >= 0.5);
   const avail = p => {
-    const l = String(p.longueurs || DEF_LENS).replace(/,/g, ".").split(/[\s;/]+/).map(Number).filter(v => v > 0.05 && v <= 6);
-    return (l.length ? [...new Set(l)] : DEF_LENS.split(" ").map(Number)).sort((a, b) => b - a);
+    const k = serieOf(p), cat = SERIES[k].lens;
+    const l = String(p.longueurs || DEF_LENS).replace(/,/g, ".").split(/[\s;/]+/).map(Number).filter(v => cat.some(c => Math.abs(c - v) < 0.004));
+    return (l.length ? [...new Set(l)] : defLens(k)).sort((a, b) => b - a);
   };
+  /* longueur réalisable la plus proche avec les éléments disponibles (hauteur de tour, poutre…) */
+  function achievable(L, av) {
+    const N = Math.max(0, Math.round(L * 100)), U = av.map(cm), M = N + Math.max(...U), ok = new Uint8Array(M + 1); ok[0] = 1;
+    for (let x = 1; x <= M; x++) for (const u of U) if (u <= x && ok[x - u]) { ok[x] = 1; break; }
+    for (let d = 0; d <= M; d++) { if (N - d >= 0 && ok[N - d] && N - d > 0) return (N - d) / 100; if (ok[N + d]) return (N + d) / 100; }
+    return Math.min(...av);
+  }
   const cm = v => Math.round(v * 100);
   const wLabel = b => `${cm(b)} cm`;
   const lLabel = l => `${G.fmt(l)} m`;
@@ -67,7 +97,7 @@
     const u = vert ? [0, 0, 1] : [dir[0], dir[1], 0];
     const v = [dir[0], dir[1], 0], n = vert ? [-dir[1], dir[0], 0] : [0, 0, 1];
     const vv = vert ? v : [-dir[1], dir[0], 0];
-    return { k: "piece", len, sec, b, vert: !!vert, o: [xy[0], xy[1], vert ? z : z + lift(sec, b)], u, v: vv, n, off: offs(sec, b, vert), col: colorOf(len) };
+    return { k: "piece", len, sec, b, vert: !!vert, serie: build.serie, ref: build.serie ? refOf(build.serie, len) : "", o: [xy[0], xy[1], vert ? z : z + lift(sec, b)], u, v: vv, n, off: offs(sec, b, vert), col: colorOf(len) };
   }
   const cubeP = (xy, z, b, a) => ({ k: "cube", c: [xy[0], xy[1], z + b / 2], s: b, a, col: CUBE_COL });
   const baseP = (xy, z, s, a) => ({ k: "base", c: [xy[0], xy[1], z], s, a, col: BASE_COL });
@@ -117,11 +147,12 @@
   /* ---------- décomposition d'un élément du plan en pièces ---------- */
   function build(it, local) {
     const d = C.by[it.type] || {}, p = it.props || {}, sec = secOf(p), b = widthOf(p), z0 = +p.z || 0, av = avail(p);
-    const F = frameOf(it, local), out = [], info = { short: 0, sec, b };
+    build.serie = serieOf(p);
+    const F = frameOf(it, local), out = [], info = { short: 0, sec, b, serie: build.serie };
     const plate = PLATES[p.embase] != null ? PLATES[p.embase] : 0.6;
     switch (d.truss) {
       case "piece": {
-        const L = lenOf(p.longueur) || 2, vert = p.pose === "Verticale";
+        const L = nearestLen(lenOf(p.longueur) || 2, SERIES[build.serie].lens), vert = p.pose === "Verticale";
         out.push(vert ? piece(F.p(0, 0), z0, F.r(1, 0), L, sec, b, true) : piece(F.p(-L / 2, 0), z0, F.r(1, 0), L, sec, b, false));
         info.top = z0 + (vert ? L : b); break;
       }
@@ -164,8 +195,10 @@
       }
     }
     info.short = +info.short.toFixed(3);
+    build.serie = null;
     return { parts: out, info };
   }
+  function nearestLen(L, list) { return list.reduce((a, l) => (Math.abs(l - L) < Math.abs(a - L) ? l : a), list[0]); }
   const isTruss = it => !!(it && C.by[it.type] && C.by[it.type].truss);
 
   /* ---------- quantités ---------- */
@@ -174,8 +207,8 @@
     const q = { length: 0, weight: 0, cubes: 0, bases: 0, pieces: 0, bom: {}, short: info.short, info };
     parts.forEach(pt => {
       let key, kg, row;
-      if (pt.k === "piece") { key = `P|${pt.sec}|${cm(pt.b)}|${cm(pt.len)}`; kg = pt.len * kgm(pt.sec, pt.b); q.length += pt.len; q.pieces++; row = { k: "piece", sec: pt.sec, b: pt.b, len: pt.len, col: pt.col }; }
-      else if (pt.k === "cube") { key = `C|${cm(pt.s)}`; kg = cubeKg(pt.s); q.cubes++; row = { k: "cube", b: pt.s, col: CUBE_COL }; }
+      if (pt.k === "piece") { key = `P|${pt.sec}|${cm(pt.b)}|${cm(pt.len)}|${pt.serie || ""}`; kg = pt.len * kgm(pt.sec, pt.b, pt.serie); q.length += pt.len; q.pieces++; row = { k: "piece", sec: pt.sec, b: pt.b, len: pt.len, col: pt.col, serie: pt.serie, ref: pt.ref }; }
+      else if (pt.k === "cube") { key = `C|${cm(pt.s)}|${info.serie}`; kg = cubeKg(pt.s); q.cubes++; row = { k: "cube", b: pt.s, col: CUBE_COL, serie: info.serie, ref: `Cube ${info.serie}` }; }
       else { key = `B|${cm(pt.s)}`; kg = plateKg(pt.s); q.bases++; row = { k: "base", s: pt.s, col: BASE_COL }; }
       q.weight += kg;
       const r = q.bom[key] || (q.bom[key] = Object.assign(row, { n: 0, kg: 0 }));
@@ -193,16 +226,16 @@
       Object.entries(q.bom).forEach(([k, r]) => { const o = rows[k] || (rows[k] = Object.assign({}, r, { n: 0, kg: 0 })); o.n += r.n; o.kg += r.kg; });
     });
     const ord = { piece: 0, cube: 1, base: 2 };
-    const list = Object.values(rows).sort((a, b) => ord[a.k] - ord[b.k] || SECS.indexOf(a.sec) - SECS.indexOf(b.sec) || (a.b || a.s) - (b.b || b.s) || (b.len || 0) - (a.len || 0));
+    const list = Object.values(rows).sort((a, b) => ord[a.k] - ord[b.k] || String(a.serie || "").localeCompare(String(b.serie || "")) || SECS.indexOf(a.sec) - SECS.indexOf(b.sec) || (a.b || a.s) - (b.b || b.s) || (b.len || 0) - (a.len || 0));
     return { rows: list, weight: +weight.toFixed(1), length: +length.toFixed(2), towers };
   }
 
   function summary(it) {
-    const d = C.by[it.type], p = it.props || {}, q = quantities(it), i = q.info, s = `${i.sec} ${wLabel(i.b)}`;
+    const d = C.by[it.type], p = it.props || {}, q = quantities(it), i = q.info, s = `${i.serie} ${i.sec.toLowerCase()} ${wLabel(i.b)}`;
     const warn = q.short > 0.004 ? ` — ⚠ manque ${G.fmt(q.short)} m (longueurs dispo)` : "";
     const pl = list => list.map(l => G.fmt(l)).join("+");
     switch (d.truss) {
-      case "piece": return `${s} · ${lLabel(lenOf(p.longueur))} ${p.pose === "Verticale" ? "vertical" : "horizontal"} · bas à ${G.fmt(+p.z || 0)} m · ≈ ${G.fmt(q.weight, 1)} kg`;
+      case "piece": return `${refOf(i.serie, nearestLen(lenOf(p.longueur) || 2, SERIES[i.serie].lens))} · ${s} · ${lLabel(nearestLen(lenOf(p.longueur) || 2, SERIES[i.serie].lens))} ${p.pose === "Verticale" ? "vertical" : "horizontal"} · bas à ${G.fmt(+p.z || 0)} m · ≈ ${G.fmt(q.weight, 1)} kg`;
       case "cube": return `Cube ${wLabel(i.b)} · bas à ${G.fmt(+p.z || 0)} m`;
       case "tower": return `${s} · fût ${pl(i.vert)} m${p.cube ? " + cube" : ""} · H hors tout ${G.fmt(i.H)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
       case "goal": return `${s} · poutre ${G.fmt(i.S)} m (${pl(i.beamList)}) · sous poutre ${G.fmt(i.clear)} m · H ${G.fmt(i.H)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
@@ -281,10 +314,20 @@
     parts.forEach(pt => lines(pt).c.forEach(sg => sg.forEach(q => { mx = Math.max(mx, Math.abs(q[0])); my = Math.max(my, Math.abs(q[1])); })));
     return { w: Math.max(0.05, 2 * mx + TUBE), h: Math.max(0.05, 2 * my + TUBE) };
   }
-  function autoSize(it) { const f = footprint(it); it.w = +f.w.toFixed(3); it.h = +f.h.toFixed(3); }
+  /* ramène les réglages sur ce que le catalogue permet : longueur d'élément existante, hauteurs / poutres réalisables */
+  function normalize(it) {
+    const d = C.by[it.type], p = it.props; if (!d || !p) return;
+    const k = serieOf(p), av = avail(p);
+    p.serie = SER_LABEL(k);
+    if (d.truss === "piece") p.longueur = lLabel(nearestLen(lenOf(p.longueur) || 2, SERIES[k].lens)).replace(",", ".");
+    if (d.truss === "tower" || d.truss === "goal" || d.truss === "grid") p.hauteur = achievable(+p.hauteur || 4, av);
+    if (d.truss === "goal" || d.truss === "grid") p.portee = achievable(+p.portee || 8, av);
+    if (d.truss === "grid") p.profondeur = achievable(+p.profondeur || 8, av);
+  }
+  function autoSize(it) { normalize(it); const f = footprint(it); it.w = +f.w.toFixed(3); it.h = +f.h.toFixed(3); }
   function fitToSize(it, w, h) {
     const d = C.by[it.type], p = it.props, b = widthOf(p), pl = PLATES[p.embase] != null ? PLATES[p.embase] : 0.6, ext = Math.max(pl, b);
-    if (d.truss === "piece" && p.pose !== "Verticale") { const L = STD.reduce((a, l) => (Math.abs(l - w) < Math.abs(a - w) ? l : a), STD[0]); p.longueur = lLabel(L).replace(",", "."); }
+    if (d.truss === "piece" && p.pose !== "Verticale") p.longueur = lLabel(nearestLen(w, SERIES[serieOf(p)].lens)).replace(",", ".");
     if (d.truss === "goal") p.portee = Math.max(0.5, Math.round((w - ext - b) * 2) / 2);
     if (d.truss === "grid") { p.portee = Math.max(0.5, Math.round((w - ext - b) * 2) / 2); p.profondeur = Math.max(0.5, Math.round((h - ext - b) * 2) / 2); }
     autoSize(it);
@@ -297,29 +340,27 @@
 
   /* ---------- catalogue ---------- */
   const nom = { key: "nom", label: "Nom", type: "text" };
-  const SEC = { key: "section", label: "Section", type: "select", options: SECS };
-  const LARG = { key: "largeur", label: "Largeur", type: "select", options: WIDTHS };
+  const SER = { key: "serie", label: "Série (catalogue Global Truss)", type: "select", options: SER_OPTS };
   const Z = { key: "z", label: "Bas du truss à (m du sol)", type: "number", step: 0.05 };
-  const LENS = { key: "longueurs", label: "Longueurs dispo (m)", type: "text" };
   const EMB = { key: "embase", label: "Embase", type: "select", options: Object.keys(PLATES) };
   const cat = "Truss & levage", base = { cat, layer: "truss", auto: "truss", shape: "truss" };
   const defs = [
     Object.assign({ type: "truss", name: "Truss — élément droit", w: 2, h: 0.29, color: "#3b82f6", ref: "TR", truss: "piece",
-      props: [nom, SEC, LARG, { key: "longueur", label: "Longueur", type: "select", options: STD.map(l => l + " m") }, { key: "pose", label: "Pose", type: "select", options: ["Horizontale", "Verticale"] }, Z],
-      defaults: { nom: "", section: "Carré", largeur: "29 cm", longueur: "2 m", pose: "Horizontale", z: 0 } }, base),
+      props: [nom, SER, { key: "longueur", label: "Longueur (catalogue)", type: "select", options: p => SERIES[serieOf(p)].lens.map(l => lLabel(l).replace(",", ".")) }, { key: "pose", label: "Pose", type: "select", options: ["Horizontale", "Verticale"] }, Z],
+      defaults: { nom: "", serie: SER_LABEL("F34"), longueur: "2 m", pose: "Horizontale", z: 0 } }, base),
     Object.assign({ type: "trussCube", name: "Truss — cube / angle", w: 0.29, h: 0.29, color: CUBE_COL, ref: "CB", truss: "cube",
-      props: [nom, SEC, LARG, Z], defaults: { nom: "", section: "Carré", largeur: "29 cm", z: 0 } }, base),
+      props: [nom, SER, Z], defaults: { nom: "", serie: SER_LABEL("F34"), z: 0 } }, base),
     Object.assign({ type: "trussTower", name: "Tour / pied de truss", w: 0.6, h: 0.6, color: "#0f766e", ref: "TW", truss: "tower",
-      props: [nom, SEC, LARG, { key: "hauteur", label: "Hauteur du fût (m, hors cube)", type: "number", step: 0.25 }, EMB, { key: "cube", label: "Cube en tête", type: "checkbox" }, LENS, Z],
-      defaults: { nom: "", section: "Carré", largeur: "29 cm", hauteur: 4, embase: "Plaque de pied 60 cm", cube: true, longueurs: DEF_LENS, z: 0 } }, base),
+      props: [nom, SER, { key: "hauteur", label: "Hauteur du fût (m, hors cube)", type: "number", step: 0.25 }, EMB, { key: "cube", label: "Cube en tête", type: "checkbox" }, Z],
+      defaults: { nom: "", serie: SER_LABEL("F34"), hauteur: 4, embase: "Plaque de pied 60 cm", cube: true, longueurs: DEF_LENS, z: 0 } }, base),
     Object.assign({ type: "trussGoal", name: "Portique truss (goal-post)", w: 8.6, h: 0.6, color: "#0f766e", ref: "PT", truss: "goal",
-      props: [nom, SEC, LARG, { key: "portee", label: "Longueur de poutre (m)", type: "number", step: 0.5 }, { key: "hauteur", label: "Hauteur des pieds (m, sous cube)", type: "number", step: 0.25 }, EMB, LENS, Z],
-      defaults: { nom: "", section: "Carré", largeur: "29 cm", portee: 8, hauteur: 4, embase: "Plaque de pied 60 cm", longueurs: DEF_LENS, z: 0 } }, base),
+      props: [nom, SER, { key: "portee", label: "Longueur de poutre (m)", type: "number", step: 0.5 }, { key: "hauteur", label: "Hauteur des pieds (m, sous cube)", type: "number", step: 0.25 }, EMB, Z],
+      defaults: { nom: "", serie: SER_LABEL("F34"), portee: 8, hauteur: 4, embase: "Plaque de pied 60 cm", longueurs: DEF_LENS, z: 0 } }, base),
     Object.assign({ type: "trussGrid", name: "Grill truss sur 4 tours", w: 10.6, h: 8.6, color: "#0f766e", ref: "GR", truss: "grid",
-      props: [nom, SEC, LARG, { key: "portee", label: "Poutres X (m)", type: "number", step: 0.5 }, { key: "profondeur", label: "Poutres Y (m)", type: "number", step: 0.5 }, { key: "hauteur", label: "Hauteur des pieds (m, sous cube)", type: "number", step: 0.25 }, EMB, LENS, Z],
-      defaults: { nom: "", section: "Carré", largeur: "29 cm", portee: 10, profondeur: 8, hauteur: 5, embase: "Plaque de pied 60 cm", longueurs: DEF_LENS, z: 0 } }, base),
+      props: [nom, SER, { key: "portee", label: "Poutres X (m)", type: "number", step: 0.5 }, { key: "profondeur", label: "Poutres Y (m)", type: "number", step: 0.5 }, { key: "hauteur", label: "Hauteur des pieds (m, sous cube)", type: "number", step: 0.25 }, EMB, Z],
+      defaults: { nom: "", serie: SER_LABEL("F34"), portee: 10, profondeur: 8, hauteur: 5, embase: "Plaque de pied 60 cm", longueurs: DEF_LENS, z: 0 } }, base),
     { type: "trussLine", name: "Truss — ligne (tracé auto)", cat, layer: "truss", w: 1, h: 1, color: "#0f766e", ref: "TL", path: true, kind: "truss", truss: "line", minPts: 2,
-      props: [nom, SEC, LARG, Z, LENS], defaults: { nom: "", section: "Carré", largeur: "29 cm", z: 4, longueurs: DEF_LENS } },
+      props: [nom, SER, Z], defaults: { nom: "", serie: SER_LABEL("F34"), z: 4, longueurs: DEF_LENS } },
   ];
   defs.forEach(d => { C.list.push(d); C.by[d.type] = d; });
   const si = C.LAYERS.findIndex(l => l.id === "structures");
@@ -341,6 +382,6 @@
     return [last[0] + ((p[0] - last[0]) / L) * L2, last[1] + ((p[1] - last[1]) / L) * L2];
   }
 
-  FP.truss = { SECS, WIDTHS, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
+  FP.truss = { SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
   if (typeof module !== "undefined") module.exports = FP.truss;
 })(typeof window !== "undefined" ? window : globalThis);

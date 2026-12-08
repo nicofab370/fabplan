@@ -258,11 +258,11 @@ test("truss : décomposition en longueurs dispo, tours, portiques, grill, lignes
   const d = T.decompose(6.2, [4, 2]); assert.strictEqual(d.sum, 6); assert.strictEqual(d.short, 0.2);
   assert.strictEqual(T.colorOf(2), "#3b82f6"); assert.strictEqual(T.colorOf(4), "#eab308"); assert.strictEqual(T.colorOf(1.7), T.OTHER_COL);
   S.reset && S.reset();
-  const tw = S.add("trussTower", 0, 0); Object.assign(tw.props, { hauteur: 5.5, section: "Triangle", largeur: "40 cm" }); C.autoSize(tw);
+  const tw = S.add("trussTower", 0, 0); Object.assign(tw.props, { hauteur: 5.5, serie: "F44P" }); C.autoSize(tw);
   let q = C.quantities(tw);
   assert.strictEqual(q.pieces, 2); assert.strictEqual(q.cubes, 1); assert.strictEqual(q.bases, 1); assert.strictEqual(q.length, 5.5);
   assert.ok(Math.abs(q.info.H - (5.5 + 0.4 + 0.012)) < 1e-9, "hauteur hors tout " + q.info.H);
-  assert.ok(Math.abs(q.weight - (5.5 * 5.5 + T.cubeKg(0.4) + 23)) < 0.2, "poids " + q.weight);
+  assert.ok(Math.abs(q.weight - (5.5 * 6.2 + T.cubeKg(0.4) + 23)) < 0.2, "poids " + q.weight);
   const g = S.add("trussGoal", 0, 0); Object.assign(g.props, { portee: 10, hauteur: 4 }); C.autoSize(g);
   q = C.quantities(g);
   assert.strictEqual(q.pieces, 2 + 3, "2 tours de 4 m + poutre 4+4+2"); assert.strictEqual(q.cubes, 2); assert.strictEqual(q.short, 0);
@@ -277,7 +277,7 @@ test("truss : décomposition en longueurs dispo, tours, portiques, grill, lignes
   const p = T.snapSeg("trussLine", [0, 0], [7.1, 0]); assert.ok(Math.abs(p[0] - 7.29) < 1e-9, "accroche " + p[0]);
   const svg = C.draw(l); assert.ok(svg.includes("#eab308") && svg.includes("#dc2626") && !/NaN/.test(svg));
   // éléments verticaux / sections
-  const e = S.add("truss", 0, 0); Object.assign(e.props, { pose: "Verticale", section: "Échelle", longueur: "2.5 m", z: 1 }); C.autoSize(e);
+  const e = S.add("truss", 0, 0); Object.assign(e.props, { pose: "Verticale", serie: "F32", longueur: "2.5 m", z: 1 }); C.autoSize(e);
   assert.ok(e.w > 0.28 && e.h < 0.1, "échelle verticale vue de dessus " + e.w + "×" + e.h);
   assert.strictEqual(T.topOf(e), 3.5);
   // nomenclature cumulée, triée par section / largeur / longueur
@@ -285,6 +285,34 @@ test("truss : décomposition en longueurs dispo, tours, portiques, grill, lignes
   assert.strictEqual(B.rows.filter(r => r.k === "piece").reduce((a, r) => a + r.n * r.len, 0).toFixed(2), B.length.toFixed(2));
   // le rapport quantitatif compte le truss
   const rr = R.quantities().find(r => r.type === "trussGoal"); assert.ok(/kg/.test(R.qtyText(rr)));
+});
+
+test("truss : uniquement les éléments du catalogue Global Truss (séries, longueurs, références)", () => {
+  const T = FP.truss;
+  S.reset();
+  // élément droit : longueur hors catalogue ramenée à la plus proche de la série ; référence Global Truss
+  const e = S.add("truss", 0, 0); Object.assign(e.props, { serie: "F34", longueur: "1.8 m" }); C.autoSize(e);
+  assert.strictEqual(e.props.longueur, "2 m"); assert.ok(/^F34200 /.test(C.summary(e)), C.summary(e));
+  e.props.serie = "F44P"; e.props.longueur = "0.29 m"; C.autoSize(e); assert.strictEqual(e.props.longueur, "0.5 m", "pas de 0,29 en F44P");
+  assert.strictEqual(T.refOf("F44P", 2), "F44200P"); assert.strictEqual(T.refOf("F33", 0.22), "F33022");
+  // la liste des longueurs proposées dépend de la série
+  const opt = C.by.truss.props.find(p => p.key === "longueur").options;
+  assert.ok(opt({ serie: "F34" }).includes("0.29 m") && !opt({ serie: "F44P" }).includes("0.29 m"));
+  // longueurs saisies hors catalogue ignorées ; toutes les pièces sont au catalogue
+  const g = S.add("trussGoal", 0, 0); Object.assign(g.props, { serie: "F34", longueurs: "4 3.7 1.2 0.5", portee: 9.3, hauteur: 3.3 }); C.autoSize(g);
+  assert.deepStrictEqual(T.avail(g.props), [4, 0.5]);
+  assert.strictEqual(g.props.portee, 9.5, "poutre réalisable la plus proche"); assert.strictEqual(g.props.hauteur, 3.5);
+  const q = C.quantities(g); assert.strictEqual(q.short, 0);
+  Object.values(q.bom).filter(r => r.k === "piece").forEach(r => { assert.ok(T.SERIES.F34.lens.includes(r.len), "hors catalogue " + r.len); assert.ok(/^F34\d{3}$/.test(r.ref), r.ref); });
+  // anciens projets : section + largeur libres → série la plus proche
+  assert.strictEqual(T.serieOf({ section: "Triangle", largeur: "40 cm" }), "F33");
+  assert.strictEqual(T.serieOf({ section: "Carré", largeur: "40 cm" }), "F44P");
+  assert.strictEqual(T.serieOf({ section: "Échelle", largeur: "22 cm" }), "F32");
+  // ligne tracée : accroche au pas de la série, pièces du catalogue
+  const l = S.addPath("trussLine", [[0, 0], [10.29, 0]]); l.props.serie = "F33 — triangle 29 cm";
+  const ql = C.quantities(l); assert.strictEqual(ql.short, 0); assert.ok(Object.values(ql.bom).filter(r => r.k === "piece").every(r => T.SERIES.F33.lens.includes(r.len)));
+  // nomenclature : référence + série
+  const B = T.bom(S.doc.items); assert.ok(B.rows.some(r => r.ref === "F34400") && B.rows.some(r => r.k === "cube" && r.serie === "F34"));
 });
 
 test("évacuation : zone intérieure (dancefloor) par les passages libres de la zone qui l'entoure", () => {
