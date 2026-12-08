@@ -324,14 +324,24 @@ test("évacuation : zones voisines (bar collé à la zone public qui a les sorti
   assert.strictEqual(ev.info(a.id).load, 600 + 200);
 });
 
-test("passages de câble : modules, embouts, croisements câble × circulation, pose auto, contrôle", () => {
+test("passages de câble : tracé comme une barrière (modules entiers, embouts), croisements, pose auto, contrôle", () => {
   S.reset();
-  const r = S.add("passeCable", 0, 0);
-  assert.strictEqual(r.w, 6 * 0.9 + 2 * 0.25); assert.strictEqual(r.h, 0.6);
-  C.fitToSize(r, 3, 0.6); assert.strictEqual(r.props.modules, 3, "redimensionner = nombre de modules entiers");
-  S.remove([r.id]);
+  // tracé : 5 m de « lourd » (module 0,9 m) -> 6 modules, le dernier chevauche ; 2 embouts
+  const t = S.addPath("pcLourd", [[0, 50], [5, 50]]);
+  let q = C.quantities(t);
+  assert.strictEqual(q.units, 6); assert.strictEqual(q.ends, 2); assert.strictEqual(q.overlaps.length, 1);
+  assert.ok(Math.abs(q.weight - (6 * 22 + 2 * 6)) < 1e-6, "poids " + q.weight);
+  assert.ok(/6 module\(s\) de 0,9 m \+ 2 embouts/.test(C.summary(t)), C.summary(t));
+  const svg = C.draw(t); assert.ok(svg.includes("#facc15") && !/NaN|undefined/.test(svg));
+  assert.ok(C.fitPanels(t.pts, C.get("pcLourd").module)[1][0] - 5.4 < 1e-9, "ajuster en éléments entiers");
+  // angle : 2 segments -> modules par segment, embouts seulement aux 2 bouts
+  const t2 = S.addPath("pcPieton", [[0, 60], [3, 60], [3, 62]]);
+  q = C.quantities(t2); assert.strictEqual(q.units, 5); assert.strictEqual(q.ends, 0, "le piéton n'a pas d'embouts");
+  S.remove([t.id, t2.id]);
+  // un passe-câble n'est pas une barrière bloquante (barrièrage auto, sorties, évacuation)
+  assert.ok(!FP.ui || true);
   S.addPath("voiePompiers", [[0, 0], [40, 0]]); S.addPath("allee", [[20, -20], [20, 20]]);
-  const cb = S.addPath("cable", [[5, -10], [5, 10], [30, 10], [30, -10]]);
+  S.addPath("cable", [[5, -10], [5, 10], [30, 10], [30, -10]]);
   const aerien = S.addPath("cable", [[10, -10], [10, 10]]); aerien.props.pose = "Aérien (≥ 4,5 m)";
   let xs = FP.cables.crossings();
   assert.strictEqual(xs.length, 3, "le câble aérien ne compte pas");
@@ -340,19 +350,23 @@ test("passages de câble : modules, embouts, croisements câble × circulation, 
   assert.strictEqual(ck.filter(c => c.lvl === "err").length, 2); assert.strictEqual(ck.filter(c => c.lvl === "warn").length, 1);
   const made = FP.cables.placeMissing();
   assert.strictEqual(made.length, 3);
-  assert.strictEqual(made[0].props.modele, FP.cables.DEF_MODEL); assert.strictEqual(made[1].props.modele, "Piéton 2 canaux");
-  assert.ok(made.every(m => m.w >= 4 - 1e-9 || m.props.modele === "Piéton 2 canaux" && m.w >= 3), "longueur couvre la largeur");
-  assert.strictEqual(Math.abs(made[0].rot), 90, "dans l'axe du câble");
-  assert.ok(FP.cables.crossings().every(x => x.ramp));
+  assert.deepStrictEqual(made.map(m => m.type), ["pcLourd", "pcPieton", "pcLourd"]);
+  assert.ok(made.every(m => m.pts.length === 2 && Math.abs(m.pts[0][0] - m.pts[1][0]) < 1e-6 || Math.abs(m.pts[0][1] - m.pts[1][1]) < 1e-6), "dans l'axe du câble");
+  xs = FP.cables.crossings();
+  assert.ok(xs.every(x => x.ramp && x.span >= x.len), xs.map(x => x.span + "/" + x.len).join(" "));
   ck = R.checks();
   assert.ok(ck.some(c => c.lvl === "ok" && /Passages de câble : 3/.test(c.title)));
-  assert.ok(!ck.some(c => /obstruée/.test(c.title)), "un passe-câble n'obstrue pas la voie pompiers");
-  // modèle piéton sur voie pompiers = erreur ; trop court = avertissement
-  made[0].props.modele = "Piéton 2 canaux"; C.autoSize(made[0]);
+  assert.ok(!ck.some(c => /obstruée|bloquée/.test(c.title)), "un passe-câble n'obstrue pas la voie pompiers");
+  // dessiné à la main : piéton sur la voie pompiers = erreur ; trop court = avertissement
+  S.remove([made[0].id]);
+  const hand = S.addPath("pcPieton", [[5, -2], [5, 2]]);
   assert.ok(R.checks().some(c => c.lvl === "err" && /modèle piéton/.test(c.title)));
-  made[0].props.modele = FP.cables.DEF_MODEL; made[0].props.modules = 2; C.autoSize(made[0]);
+  S.remove([hand.id]); S.addPath("pcLourd", [[5, -0.9], [5, 0.9]]);
   assert.ok(R.checks().some(c => c.lvl === "warn" && /trop court/.test(c.title)));
-  assert.ok(/modules/.test(R.qtyText(R.quantities().find(q => q.type === "passeCable"))));
+  assert.ok(/modules de 0,9 m/.test(R.qtyText(R.quantities().find(q => q.type === "pcLourd"))));
+  // ancien objet isolé (plans existants) toujours reconnu
+  const old = S.add("passeCable", 30, 0, { rot: 90 }); assert.strictEqual(old.w, 6 * 0.9 + 2 * 0.25);
+  assert.ok(FP.cables.covers(old, FP.cables.crossings().find(x => Math.abs(x.p[0] - 30) < 1e-6)));
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);

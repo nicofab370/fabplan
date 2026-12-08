@@ -604,14 +604,24 @@ const SHOTS = process.env.SHOTS;
     await shot("evac");
   });
 
-  await test("passages de câble : croisement détecté dans les propriétés, pose auto, rapport OK", async () => {
+  await test("passages de câble : tracé au clic comme une barrière, croisement détecté, pose auto", async () => {
     await closeModal();
-    const cid = await ev(() => { const S = FP.store; S.addPath("routeVehicules", [[200, 0], [240, 0]]); const c = S.addPath("cable", [[220, -8], [221, 8]]); S.select([c.id]); FP.view.fit({ x0: 195, y0: -15, x1: 245, y1: 15 }); return c.id; });
+    await ev(() => { FP.tools.setTool("select"); FP.view.fit({ x0: 195, y0: -15, x1: 245, y1: 15 }); });
+    // tracé à la main : clic, clic à 4,1 m -> recalé sur 5 modules de 0,9 m (4,5 m)
+    await page.click('.lib-item[data-type="pcLourd"]');
+    for (const [x, y] of [[200, 10], [204.1, 10]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
+    { const [sx, sy] = await toScreen(204.1, 10); await page.mouse.dblclick(sx, sy); }
+    const t = await ev(() => FP.store.doc.items.filter(i => i.type === "pcLourd").pop());
+    assert.ok(t && Math.abs(t.pts[1][0] - 204.5) < 0.02, JSON.stringify(t && t.pts));
+    assert.strictEqual(await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).units, t.id), 5);
+    // pose auto sur un croisement câble × circulation véhicules
+    const cid = await ev(() => { const S = FP.store; S.addPath("routeVehicules", [[200, 0], [240, 0]]); const c = S.addPath("cable", [[220, -8], [221, 8]]); S.select([c.id]); return c.id; });
     await page.waitForSelector('#tab-props [data-act="ramps"]');
     await page.click('#tab-props [data-act="ramps"]');
-    const r = await ev(() => FP.store.doc.items.filter(i => i.type === "passeCable").pop());
-    assert.ok(r && Math.abs(r.x - 220.5) < 0.01 && Math.abs(r.y) < 0.01, JSON.stringify(r));
-    assert.ok(r.w >= 3.5, "couvre 3,5 m : " + r.w);
+    const r = await ev(() => FP.store.doc.items.filter(i => i.type === "pcLourd").pop());
+    assert.ok(r && r.id !== t.id && r.pts.length === 2, JSON.stringify(r));
+    const mid = [(r.pts[0][0] + r.pts[1][0]) / 2, (r.pts[0][1] + r.pts[1][1]) / 2];
+    assert.ok(Math.abs(mid[0] - 220.5) < 0.01 && Math.abs(mid[1]) < 0.01, JSON.stringify(mid));
     await page.evaluate(id => FP.store.select([id]), cid);
     assert.ok(/tous protégés/.test(await page.textContent("#tab-props")));
     await shot("passe_cable");
