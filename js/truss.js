@@ -361,6 +361,11 @@
   function pathDraw(it) {
     const { parts, info } = build(it, false), p = it.props || {};
     let s = svg(parts, topProj, topDepth, {});
+    // référence officielle du coin, écrite à côté de chaque cube (C21, T35…)
+    parts.filter(pt => pt.k === "cube").forEach(pt => {
+      const co = corner(pt.dirs || []), ref = cornerRef(info.serie, co.off);
+      if (ref) s += `<text class="lbl coinref" x="${n3(pt.c[0] + pt.s * 0.8)}" y="${n3(pt.c[1] - pt.s * 0.8)}" font-size="${n3(Math.max(0.22, pt.s * 0.9))}" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="${n3(Math.max(0.05, pt.s * 0.18))}" paint-order="stroke">${esc(ref)}</text>`;
+    });
     parts.filter(pt => pt.k === "cube" && !corner(pt.dirs).ok).forEach(pt => { s += `<circle cx="${n3(pt.c[0])}" cy="${n3(pt.c[1])}" r="${n3(pt.s * 1.4)}" fill="none" stroke="#f97316" stroke-width="0.1" stroke-dasharray="0.12 0.08"/>`; });
     (info.gaps || []).forEach(([a, b]) => { s += `<path d="M${n3(a[0])} ${n3(a[1])}L${n3(b[0])} ${n3(b[1])}" stroke="#dc2626" stroke-width="0.12" stroke-dasharray="0.1 0.08"/>`; });
     let best = null, bl = -1;
