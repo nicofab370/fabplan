@@ -590,6 +590,7 @@ const SHOTS = process.env.SHOTS;
     const csv = require("node:fs").readFileSync(await dl.path(), "utf8");
     assert.ok(/Élément droit";"Carré";"29";"4"/.test(csv) && /Cube/.test(csv) && /Embase/.test(csv), csv.slice(0, 300));
     assert.ok(/"F34400";"F34";"Élément droit"/.test(csv), "référence Global Truss dans le CSV");
+    assert.ok(/"F34 Cube d'extrémité";"F34";"Cube d'extrémité"/.test(csv), "coins nommés selon les directions");
     await shot("structure");
     await closeModal();
   });
