@@ -135,6 +135,10 @@
       if (this.touch(e, "down")) return;
       const [sx, sy] = this.pos(e);
       const w = V.toWorld(sx, sy);
+      // clic droit ou Alt+clic sur un sommet d'un polygone / tracé sélectionné : suppression du point
+      const vh = e.target && e.target.closest && e.target.closest('.hdl[data-h="vertex"]');
+      if (vh && (e.button === 2 || (e.button === 0 && e.altKey)) && S.sel.length === 1 && this.tool === "select") { e.preventDefault(); this.removeVertex(S.selected()[0], +vh.dataset.i); return; }
+      if (e.button === 0) this.hotV = null;
       if (e.button === 1 || this.space || this.tool === "pan" || (e.button === 2 && this.tool === "select")) {
         this.drag = { kind: "pan", sx, sy, x: V.x, y: V.y };
         this.capture(e);
@@ -167,6 +171,7 @@
       if (hdl && sel.length === 1) {
         const it = sel[0];
         this.drag = { kind: hdl.dataset.h, i: +hdl.dataset.i, id: it.id, orig: JSON.parse(JSON.stringify(it)) };
+        if (hdl.dataset.h === "vertex") { this.hotV = { id: it.id, i: +hdl.dataset.i }; FP.ui.msg("Point sélectionné : Suppr pour le supprimer (ou clic droit / Alt+clic sur un point)"); }
         if (hdl.dataset.h === "mid") { it.pts.splice(this.drag.i + 1, 0, w); this.drag.kind = "vertex"; this.drag.i += 1; }
         return;
       }
@@ -398,6 +403,20 @@
       if (shift) return Math.round(a / 15) * 15;
       const k = Math.round(a / 90) * 90;
       return Math.abs(a - k) <= ROT_DEG ? k + 0 : Math.round(a * 2) / 2;
+    },
+
+    /* supprime le sommet i d'un polygone ou d'un tracé (au moins 3 points si fermé, 2 sinon) */
+    removeVertex(it, i) {
+      if (!it || !it.pts || !(i >= 0 && i < it.pts.length)) return false;
+      if (S.locked && S.locked(it)) { FP.ui.msg("Élément verrouillé"); return false; }
+      const d = FP.catalog.get(it.type), min = Math.max(it.closed ? 3 : 2, (d && d.minPts) || 2);
+      if (it.pts.length <= min) { FP.ui.msg(`Impossible : il faut au moins ${min} points`); return false; }
+      it.pts.splice(i, 1);
+      if (d && d.kind === "truss" && FP.truss.fitLine) it.pts = FP.truss.fitLine(it.pts, !!it.closed, Object.assign({}, d.defaults, it.props));
+      this.hotV = null;
+      S.commit();
+      FP.ui.msg(`Point supprimé (${it.pts.length} restants)`);
+      return true;
     },
 
     /* truss : déviation entre le segment a→b et b→p ramenée à un coin du catalogue (angle intérieur ∈ FP.truss.ANG2) */
@@ -725,6 +744,7 @@
         if (k === "Escape") { this.setTool("select"); return; }
         if (k === "Backspace") { e.preventDefault(); this.pts.pop(); this.preview(this.mouse); return; }
       }
+      if ((k === "Delete" || k === "Backspace") && this.hotV && S.sel.length === 1 && S.sel[0] === this.hotV.id) { e.preventDefault(); this.removeVertex(S.item(this.hotV.id), this.hotV.i); return; }
       if (k === "Delete" || k === "Backspace") { if (S.sel.length) { e.preventDefault(); S.remove(S.sel); } return; }
       if (k === "Escape") { S.select([]); this.setTool("select"); return; }
       if (k.startsWith("Arrow") && S.sel.length) {
