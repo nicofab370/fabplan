@@ -74,6 +74,7 @@
       this.drawType = drawType || null;
       this.pts = [];
       this.calib = null;
+      if (t !== "fit3" && this.fit) { this.fit3Dim(false); this.fit = null; }
       document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t || (t === "draw" && drawType === "dim" && b.dataset.tool === "measure")));
       V.svg.classList.toggle("crosshair", t !== "select" && t !== "pan" && t !== "bgmove");
       document.querySelectorAll(".lib-item").forEach(n => n.classList.toggle("on", t === "free" && n.dataset.type === drawType));
@@ -95,6 +96,7 @@
         } else if (this.tool === "text") m = "T Cliquez sur le plan pour poser un texte.";
         else if (this.tool === "calib") m = "📐 Calibrage du fond : cliquez 2 points dont vous connaissez la distance réelle.";
         else if (this.tool === "align") m = "🧭 Cliquez 2 points le long d'une rue, d'une façade ou d'une clôture : la carte tourne pour que ce trait suive la grille. Échap = annuler.";
+        else if (this.tool === "fit3" && this.fit) m = this.fit3Hint();
         else if (this.tool === "pan") m = "✋ Glissez pour déplacer la vue.";
       }
       h.textContent = m || "";
@@ -150,6 +152,7 @@
       if (this.tool === "text") { S.add("text", ...this.gridSnap(w)); this.setTool("select"); FP.ui.focusProp("texte"); return; }
       if (this.tool === "calib") { this.calibClick(this.snapPoint(w, null, true).p); return; }
       if (this.tool === "align") { this.alignClick(this.snapPoint(w, null, true).p); return; }
+      if (this.tool === "fit3") { this.fit3Click(this.snapPoint(w, null, true).p); return; }
       if (this.tool === "bgmove") {
         const bg = FP.bg.get(this.bgId);
         if (!bg) return;
@@ -208,6 +211,7 @@
       this.mouse = w;
       $("st-pos").textContent = `x ${G.fmt(w[0])} m · y ${G.fmt(w[1])} m`;
       if (this.tool === "draw" || this.tool === "calib" || this.tool === "align") { this.preview(w, e); if (!this.drag) return; }
+      if (this.tool === "fit3") { this.fit3Preview(w); if (!this.drag) return; }
       const d = this.drag;
       if (!d) return;
       if (d.kind === "pan") { V.x = d.x + sx - d.sx; V.y = d.y + sy - d.sy; V.render(); return; }
@@ -560,6 +564,7 @@
         <label>↻ <input type="number" step="0.5" data-a="rot" value="${G.round(bg.rot || 0, 1)}">°</label>
         <button data-a="rl" title="-90°">⟲</button><button data-a="rr" title="+90°">⟳</button>
         <button data-a="calib" title="Cliquer 2 points de distance connue">📐 Calibrer</button>` : ""}
+        <button data-a="fit3" title="Cliquer 3 points sur ce fond, puis les 3 mêmes points sur l'autre fond">🎯 Caler sur 3 points</button>
         <label>Opacité <input type="range" min="0.1" max="1" step="0.05" data-a="opacity" value="${bg.opacity}"></label>
         <button data-a="done" class="primary">✓ Terminer</button>`;
       el.classList.remove("hidden");
@@ -568,6 +573,7 @@
         if (n.tagName === "BUTTON") n.onclick = () => {
           if (a === "done") { this.setTool("select"); return; }
           if (a === "calib") { this.bgBar(null); this.startCalib(bg.id); return; }
+          if (a === "fit3") { this.bgBar(null); this.startFit3(bg.id); return; }
           bg.rot = (((bg.rot || 0) + (a === "rr" ? 90 : -90) + 540) % 360) - 180; S.commit(); this.bgBar(bg, true);
         };
         else {
@@ -631,6 +637,62 @@
       $("rot-align").onclick = () => this.startAlign();
       $("rot-north").onclick = () => apply(0);
       $("rot-done").onclick = () => this.rotBar(false);
+    },
+    /* ---------- caler un fond sur un autre : 3 points sur le fond à déplacer, puis les 3 mêmes points sur l'autre ---------- */
+    startFit3(bgId) {
+      const bg = FP.bg.get(bgId); if (!bg) return;
+      if (bg.hidden) { bg.hidden = false; }
+      S.select([]);
+      this.setTool("fit3");
+      this.fit = { id: bgId, src: [], dst: [], op: bg.opacity };
+      this.hint(); this.fit3Preview(this.mouse);
+    },
+    fit3Hint() {
+      const f = this.fit, bg = FP.bg.get(f.id), nm = (bg && bg.name) || "ce fond";
+      return f.src.length < 3
+        ? `🎯 Étape 1/2 — cliquez le point ${f.src.length + 1}/3 sur « ${nm} » (le fond à caler). Prenez 3 repères bien écartés (angles de bâtiment, carrefours…). Retour arrière = annuler un point · Échap = quitter.`
+        : `🎯 Étape 2/2 — cliquez le MÊME point ${f.dst.length + 1}/3 sur l'autre fond (repère n° ${f.dst.length + 1}, dans le même ordre). Retour arrière = annuler un point · Échap = quitter.`;
+    },
+    /* à l'étape 2, le fond à caler devient transparent pour bien voir l'autre */
+    fit3Dim(on) {
+      const f = this.fit, bg = f && FP.bg.get(f.id); if (!bg) return;
+      bg.opacity = on ? Math.min(f.op, 0.35) : f.op;
+      V.render();
+    },
+    fit3Undo() {
+      const f = this.fit; if (!f) return;
+      if (f.dst.length) f.dst.pop(); else f.src.pop();
+      if (f.src.length < 3) this.fit3Dim(false);
+      this.hint(); this.fit3Preview(this.mouse);
+    },
+    fit3Click(p) {
+      const f = this.fit; if (!f) return;
+      if (f.src.length < 3) { f.src.push(p); if (f.src.length === 3) this.fit3Dim(true); }
+      else f.dst.push(p);
+      if (f.dst.length < 3) { this.hint(); this.fit3Preview(p); return; }
+      const src = f.src, dst = f.dst, id = f.id;
+      this.fit3Dim(false); this.fit = null;
+      this.setTool("select");
+      const r = FP.bg.fit3(id, src, dst);
+      if (!r) return;
+      const err = r.res < 0.005 ? "" : ` · écart max ${G.fmt(r.res, 2)} m sur les repères`;
+      FP.ui.msg(r.img
+        ? `Fond calé sur 3 points : rotation ${G.fmt(r.deg, 2)}°, échelle × ${G.fmt(r.s, 4)}${err}`
+        : `Carte déplacée sur 3 points (une carte géoréférencée n'est ni tournée ni mise à l'échelle)${err}`);
+    },
+    fit3Preview(w) {
+      const f = this.fit; if (!f) return;
+      const mk = (p, i, col) => { const q = V.toScreen(p[0], p[1]); return `<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="#fff" stroke="${col}" stroke-width="2.5"/><text x="${q[0]}" y="${q[1] + 4}" text-anchor="middle" font-size="11" font-weight="700" font-family="Arial" fill="${col}">${i + 1}</text>`; };
+      let o = "";
+      f.dst.forEach((p, i) => { const a = V.toScreen(f.src[i][0], f.src[i][1]), b = V.toScreen(p[0], p[1]); o += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#16a34a" stroke-width="1.5" stroke-dasharray="5 4"/>`; });
+      f.src.forEach((p, i) => { o += mk(p, i, "#f97316"); });
+      f.dst.forEach((p, i) => { o += mk(p, i, "#16a34a"); });
+      if (w) {
+        const q = V.toScreen(w[0], w[1]), two = f.src.length >= 3, col = two ? "#16a34a" : "#f97316";
+        if (two && f.src[f.dst.length]) { const a = V.toScreen(f.src[f.dst.length][0], f.src[f.dst.length][1]); o += `<line x1="${a[0]}" y1="${a[1]}" x2="${q[0]}" y2="${q[1]}" stroke="${col}" stroke-width="1.5" stroke-dasharray="5 4"/>`; }
+        o += `<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="none" stroke="${col}" stroke-width="2" stroke-dasharray="3 2"/><text x="${q[0] + 12}" y="${q[1] - 10}" font-size="11" font-weight="700" font-family="Arial" fill="${col}">${(two ? f.dst.length : f.src.length) + 1}</text>`;
+      }
+      V.overlay = o; V.render();
     },
     startCalib(bgId) { this.setTool("calib"); this.calibBg = bgId; this.calib = []; this.hint(); },
     calibClick(p) {
@@ -739,6 +801,10 @@
       }
       if ((this.tool === "bgmove" || this.tool === "free") && (k === "Enter" || k === "Escape")) { this.setTool("select"); return; }
       if (this.tool === "align" && k === "Escape") { this.setTool("select"); return; }
+      if (this.tool === "fit3") {
+        if (k === "Escape") { this.setTool("select"); return; }
+        if (k === "Backspace") { e.preventDefault(); this.fit3Undo(); return; }
+      }
       if (this.tool === "draw" || this.tool === "calib") {
         if (k === "Enter") { this.finish(); return; }
         if (k === "Escape") { this.setTool("select"); return; }
