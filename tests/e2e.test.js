@@ -685,6 +685,25 @@ const SHOTS = process.env.SHOTS;
     await shot("allee_chaises");
   });
 
+  await test("zone de tables : changer le type de table et le contenu depuis les propriétés", async () => {
+    await closeModal();
+    const id = await ev(() => { FP.tools.setTool("select"); const z = FP.store.addPath("tableFill", [[600, 0], [625, 0], [625, 15], [600, 15]]); FP.store.select([z.id]); FP.view.fit({ x0: 595, y0: -5, x1: 630, y1: 20 }); return z.id; });
+    const sel = '#tab-props select[data-p="table"]';
+    await page.selectOption(sel, "Rectangle 1,8 × 0,75 (6 pl.)");
+    let q = await page.evaluate(id => [FP.store.item(id).props.places, FP.catalog.quantities(FP.store.item(id))], id);
+    assert.strictEqual(q[0], 6); assert.strictEqual(q[1].seats, q[1].tables * 6);
+    assert.strictEqual(await page.locator('#tab-props [data-p="tableL"]').count(), 0, "champs sur mesure cachés");
+    await page.selectOption(sel, "Sur mesure");
+    assert.strictEqual(await page.locator('#tab-props [data-p="tableL"]').count(), 1, "champs sur mesure affichés");
+    await page.fill('#tab-props [data-p="tableL"]', "2.4"); await page.press('#tab-props [data-p="tableL"]', "Enter");
+    q = await page.evaluate(id => FP.store.item(id).props, id);
+    assert.strictEqual(q.tableL, 2.4); assert.strictEqual(q.places, 8);
+    await shot("tables_type");
+    await page.selectOption('#tab-props [data-act-sel="fillcontent"]', "chairFill");
+    assert.strictEqual(await page.evaluate(id => FP.store.item(id).type, id), "chairFill");
+    assert.ok(/places en \d+ rang/.test(await page.textContent("#tab-props")));
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

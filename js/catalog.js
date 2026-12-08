@@ -68,9 +68,28 @@
     "Ronde Ø1,5 (8 pl.)": { round: 1.5, places: 8 }, "Ronde Ø1,8 (10 pl.)": { round: 1.8, places: 10 },
     "Rectangle 1,8 × 0,75 (6 pl.)": { w: 1.8, h: 0.75, places: 6 }, "Rectangle 1,8 × 0,75 (8 pl., bouts)": { w: 1.8, h: 0.75, places: 8 },
     "Set brasserie 2,2 × 0,5 (8 pl.)": { w: 2.2, h: 0.5, places: 8, bench: true }, "Mange-debout Ø0,8 (4 pl.)": { round: 0.8, places: 4, standing: true },
+    "Ronde Ø1,2 (6 pl.)": { round: 1.2, places: 6 }, "Ronde Ø2,1 (12 pl.)": { round: 2.1, places: 12 },
+    "Carrée 0,8 × 0,8 (4 pl.)": { w: 0.8, h: 0.8, places: 4 }, "Carrée 1,2 × 1,2 (8 pl.)": { w: 1.2, h: 1.2, places: 8 },
+    "Rectangle 1,2 × 0,8 (4 pl.)": { w: 1.2, h: 0.8, places: 4 }, "Rectangle 2,4 × 0,8 (10 pl., bouts)": { w: 2.4, h: 0.8, places: 10 },
+    "Table pliante 1,8 × 0,45 (3 pl., un côté)": { w: 1.8, h: 0.45, places: 3, oneSide: true }, "Mange-debout Ø0,6 (2 pl.)": { round: 0.6, places: 2, standing: true },
+    "Sur mesure": { custom: true },
   };
+  /* table choisie ; « Sur mesure » = forme et dimensions saisies, places calculées au périmètre (≈ 0,6 m par convive) */
+  function tableOf(p) {
+    const t = TABLES[p.table] || TABLES["Ronde Ø1,8 (10 pl.)"];
+    if (!t.custom) return t;
+    const L = Math.max(0.4, +p.tableL || 1.8), P = Math.max(0.4, +p.tableP || 0.8);
+    if (p.tableForme === "Ronde") return { round: L, places: Math.max(2, Math.floor((Math.PI * (L + 0.56)) / 0.65)), custom: true };
+    return { w: Math.max(L, P), h: Math.min(L, P), places: Math.max(2, 2 * Math.floor(Math.max(L, P) / 0.6)), custom: true };
+  }
+  /* changement de table : le nombre de places reprend celui du nouveau modèle */
+  function syncTable(p) {
+    const key = p.table === "Sur mesure" ? [p.table, p.tableForme, p.tableL, p.tableP].join("|") : p.table;
+    if (p.tablePrec !== undefined && p.tablePrec !== key) p.places = tableOf(p).places;
+    p.tablePrec = key;
+  }
   function tableLayout(it) {
-    const p = it.props || {}, t = TABLES[p.table] || TABLES["Ronde Ø1,8 (10 pl.)"];
+    const p = it.props || {}, t = tableOf(p);
     const tw = t.round || t.w, th = t.round || t.h, ch = t.standing ? 0 : 0.55; // chaise + recul
     const cw = tw + 2 * ch, chh = th + 2 * ch, e = Math.max(0, +p.espace || 0);
     const C = Math.max(1, Math.round(+p.colonnes || 1)), R = Math.max(1, Math.round(+p.rangees || 1));
@@ -79,6 +98,7 @@
   }
   function seatsAround(t, tw, th, n) {
     const out = [];
+    if (t.oneSide) { for (let i = 0; i < n; i++) out.push([-tw / 2 + (i + 0.5) * (tw / n), th / 2 + 0.28, 180]); return out; }
     if (t.round) { for (let i = 0; i < n; i++) { const a = (i / n) * 2 * Math.PI - Math.PI / 2; out.push([Math.cos(a) * (tw / 2 + 0.28), Math.sin(a) * (tw / 2 + 0.28), (a * 180) / Math.PI + 90]); } return out; }
     const ends = n % 2 === 0 && n > 6 ? 2 : 0, side = Math.ceil((n - ends) / 2);
     for (let i = 0; i < side; i++) { const x = -tw / 2 + (i + 0.5) * (tw / side); out.push([x, -th / 2 - 0.28, 0]); if (out.length < n - ends) out.push([x, th / 2 + 0.28, 180]); }
@@ -507,14 +527,16 @@
   def({ type: "brasserie", name: "Set brasserie", cat: "Mobilier", layer: "mobilier", w: 2.2, h: 1.8, color: "#78716c", ref: "BR", shape: "box", short: "", text: " ", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 8 } });
   def({ type: "chair", name: "Chaise", cat: "Mobilier", layer: "mobilier", w: 0.45, h: 0.45, color: "#475569", noRef: true, shape: "chair", props: [], defaults: {} });
   const NUM = (key, label, step) => ({ key, label, type: "number", step: step || 1 });
+  const TABLE_CUSTOM = [{ key: "tableForme", label: "Sur mesure : forme", type: "select", options: ["Rectangle", "Ronde"], when: p => p.table === "Sur mesure" },
+    { key: "tableL", label: "Sur mesure : longueur / Ø (m)", type: "number", step: 0.05, when: p => p.table === "Sur mesure" }, { key: "tableP", label: "Sur mesure : largeur (m)", type: "number", step: 0.05, when: p => p.table === "Sur mesure" && p.tableForme !== "Ronde" }];
   def({ type: "chairBlock", name: "Gradin / bloc de chaises", cat: "Mobilier", layer: "mobilier", w: 10, h: 6.3, color: "#475569", ref: "GR", shape: "chairBlock", seats: true, auto: "seats",
     props: [NUM("places", "Sièges par rang"), NUM("rangs", "Nombre de rangs"), NUM("siegeL", "Largeur d'un siège (m)", 0.01), NUM("esp", "Espace entre sièges (m)", 0.01), NUM("siegeP", "Profondeur d'un siège (m)", 0.01), NUM("pasP", "Pas entre rangs (m)", 0.05),
       NUM("alleeC", "Allée centrale (m, 0 = aucune)", 0.1), NUM("alleeN", "Allée tous les N sièges (0 = non)"), NUM("alleeW", "Largeur de ces allées (m)", 0.1), NUM("alleeX", "Allée transversale tous les N rangs"), NUM("alleeXW", "Largeur allée transversale (m)", 0.1),
       { key: "quinconce", label: "Rangs en quinconce", type: "checkbox" }, { key: "numeros", label: "Lettres de rang", type: "checkbox" }],
     defaults: Object.assign({}, SEAT_DEF) });
   def({ type: "tableGrid", name: "Tables en grille (banquet)", cat: "Mobilier", layer: "mobilier", w: 10, h: 6, color: "#64748b", ref: "TG", shape: "tableGrid", auto: "tables",
-    props: [{ key: "table", label: "Table", type: "select", options: Object.keys(TABLES) }, NUM("places", "Places par table"), NUM("colonnes", "Colonnes"), NUM("rangees", "Rangées"), NUM("espace", "Espace entre tables + chaises (m)", 0.1)],
-    defaults: { table: "Ronde Ø1,8 (10 pl.)", places: 10, colonnes: 4, rangees: 3, espace: 1.2 } });
+    props: [{ key: "table", label: "Table", type: "select", options: Object.keys(TABLES) }, ...TABLE_CUSTOM, NUM("places", "Places par table"), NUM("colonnes", "Colonnes"), NUM("rangees", "Rangées"), NUM("espace", "Espace entre tables + chaises (m)", 0.1)],
+    defaults: { table: "Ronde Ø1,8 (10 pl.)", tablePrec: "Ronde Ø1,8 (10 pl.)", tableForme: "Rectangle", tableL: 1.8, tableP: 0.8, places: 10, colonnes: 4, rangees: 3, espace: 1.2 } });
 
   // Électricité & éclairage
   elec("elec16", "Coffret 16A", 16, 0.6, 0.4, "#fde047");
@@ -617,12 +639,12 @@
   const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES,
+    TABLE_CUSTOM, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
     /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
     autoSize(it) {
       const d = BY[it.type]; if (!d || !d.auto) return;
       if (d.auto === "seats") { it.props = Object.assign({}, SEAT_DEF, it.props); const L = seatLayout(it); it.w = +L.W.toFixed(3); it.h = +L.H.toFixed(3); }
-      if (d.auto === "tables") { const L = tableLayout(it); it.w = +L.W.toFixed(3); it.h = +L.H.toFixed(3); }
+      if (d.auto === "tables") { syncTable(it.props); const L = tableLayout(it); it.w = +L.W.toFixed(3); it.h = +L.H.toFixed(3); }
       if (d.auto === "door") it.w = Math.max(0.3, +it.props.largeur || it.w);
     },
     /* l'inverse : après un redimensionnement à la souris, nombre de sièges / rangs / tables qui tiennent */

@@ -206,6 +206,7 @@
       }
       if (d.kind === "fill") {
         const L = FP.fill.layout(it);
+        h += this.field("Contenu", `<select data-act-sel="fillcontent">${C().list.filter(x => x.kind === "fill").map(x => `<option value="${x.type}" ${x.type === it.type ? "selected" : ""}>${x.fill === "tables" ? "Tables (+ chaises autour)" : "Chaises en rangs"}</option>`).join("")}</select>`);
         h += this.field("Remplissage", `<b>${L.s.tables ? `${L.count} tables · ${L.seats} places` : `${L.count} places`}</b> en ${L.rows.length} rang(s)`);
         h += this.field("Tourner les rangs", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillrot" data-d="-15">⟲ 15°</button><button data-act="fillrot" data-d="-1">⟲ 1°</button><button data-act="fillrot" data-d="1">⟳ 1°</button><button data-act="fillrot" data-d="15">⟳ 15°</button></span>`);
         h += this.field("", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillside" title="Rangs parallèles au plus long côté">∥ Plus long côté</button><button data-act="fillflip" title="Retourner : les chaises regardent de l'autre côté">⇅ Retourner</button></span>`);
@@ -219,7 +220,7 @@
       if (it.type === "issue" || it.type === "sortie") { const o = FP.rules.opts(S.doc), w = +(it.props.largeur) || Math.max(it.w, it.h); h += this.field("Capacité", `<b>${esc(FP.rules.exitText(w, o))}</b> <span class="muted">(${esc(o.country)})</span>`); }
       h += this.field("Calque", `<select data-f="layer">${C().LAYERS.map(l => `<option value="${l.id}" ${l.id === it.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`);
       h += this.field("Couleur", `<input type="color" data-f="color" value="${it.color}">`);
-      d.props.forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key])); });
+      d.props.filter(p => !p.when || p.when(it.props)).forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key])); });
       h += this.field("Verrouillé", `<input type="checkbox" data-f="locked" ${it.locked ? "checked" : ""}>`);
       h += `</div>`;
       // carte indicative
@@ -297,6 +298,7 @@
       const setAng = a => { it.props.angle = +((((a % 360) + 360) % 360).toFixed(2)); S.commit(); };
       box.querySelectorAll('[data-act="fillrot"]').forEach(b => { b.onclick = () => setAng((+it.props.angle || 0) + +b.dataset.d); });
       act("fillaisle", () => { FP.tools.placeAt("alleeSieges"); this.msg("Cliquez les points de l'allée sur les chaises, double-clic pour finir (largeur réglable ensuite)"); });
+      const fc = box.querySelector('[data-act-sel="fillcontent"]'); if (fc) fc.onchange = () => { FP.fill.setContent(it, fc.value); S.commit(); };
       act("fillside", () => setAng(FP.fill.longestSide(it)));
       act("fillflip", () => setAng((+it.props.angle || 0) + 180));
       act("fillopt", () => { const before = FP.fill.layout(it).count, b = FP.fill.optimise(it); setAng(b.ang + ((((+it.props.angle || 0) % 360) + 360) % 360 >= 180 ? 180 : 0)); this.msg(`Orientation ${G.fmt(b.ang, 0)}° : ${b.count} ${b.s.tables ? "tables" : "places"} (avant : ${before})`); });

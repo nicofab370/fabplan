@@ -75,7 +75,7 @@
   function spec(it) {
     const p = it.props || {}, d = C.by[it.type];
     if (d.fill === "tables") {
-      const t = C.TABLES[p.table] || C.TABLES["Ronde Ø1,8 (10 pl.)"];
+      const t = C.tableOf(p);
       const tw = t.round || t.w, th = t.round || t.h, ch = t.standing ? 0 : 0.55;
       const places = Math.max(0, Math.round(+p.places || t.places)), e = Math.max(0, +p.espace || 0);
       return { tables: true, t, tw, th, places, w: tw + 2 * ch, h: th + 2 * ch, gapX: e, pitch: th + 2 * ch + e, every: 0, aisle: 0, X: 0, XW: 0 };
@@ -159,14 +159,6 @@
   }
 
   /* ---------- dessin ---------- */
-  function seatsAround(t, tw, th, n) {
-    const out = [];
-    if (t.round) { for (let i = 0; i < n; i++) { const a = (i / n) * 2 * Math.PI - Math.PI / 2; out.push([Math.cos(a) * (tw / 2 + 0.28), Math.sin(a) * (tw / 2 + 0.28), (a * 180) / Math.PI + 90]); } return out; }
-    const ends = n % 2 === 0 && n > 6 ? 2 : 0, side = Math.ceil((n - ends) / 2);
-    for (let i = 0; i < side; i++) { const x = -tw / 2 + (i + 0.5) * (tw / side); out.push([x, -th / 2 - 0.28, 0]); if (out.length < n - ends) out.push([x, th / 2 + 0.28, 180]); }
-    if (ends) { out.push([-tw / 2 - 0.28, 0, 270]); out.push([tw / 2 + 0.28, 0, 90]); }
-    return out.slice(0, n);
-  }
   function draw(it) {
     const L = layout(it), s = L.s, col = it.color, p = it.props || {};
     let out = `<path d="${C.pathD(it.pts, true)}" fill="${col}" fill-opacity="0.04" stroke="${col}" stroke-width="0.08" stroke-dasharray="0.4 0.25" stroke-linejoin="round"/>`;
@@ -174,7 +166,7 @@
     if (s.tables) {
       L.rows.forEach(r => r.xs.forEach(x => {
         g += s.t.round ? `<circle cx="${n3(x)}" cy="${n3(r.y)}" r="${n3(s.tw / 2)}"/>` : `<rect x="${n3(x - s.tw / 2)}" y="${n3(r.y - s.th / 2)}" width="${n3(s.tw)}" height="${n3(s.th)}"/>`;
-        if (!s.t.standing) seatsAround(s.t, s.tw, s.th, s.places).forEach(([sx, sy, a]) => { ch += `<rect x="-0.21" y="-0.2" width="0.42" height="0.4" transform="translate(${n3(x + sx)},${n3(r.y + sy)}) rotate(${n3(a)})"/>`; });
+        if (!s.t.standing) C.seatsAround(s.t, s.tw, s.th, s.places).forEach(([sx, sy, a]) => { ch += `<rect x="-0.21" y="-0.2" width="0.42" height="0.4" transform="translate(${n3(x + sx)},${n3(r.y + sy)}) rotate(${n3(a)})"/>`; });
       }));
       g = `<g fill="${col}" fill-opacity="0.35" stroke="${col}" stroke-width="0.03">${g}</g><g fill="none" stroke="${col}" stroke-width="0.03">${ch}</g>`;
     } else {
@@ -208,8 +200,8 @@
     defaults: { nom: "", angle: 0, marge: 0.5, siegeL: 0.45, esp: 0.05, siegeP: 0.45, pasP: 0.9, alleeN: 0, alleeW: 1.2, alleeX: 0, alleeXW: 1.2, numeros: true } }));
   C.by.chairFill = C.list[C.list.length - 1];
   C.list.push(Object.assign({}, base, { type: "tableFill", name: "Tables dans une zone (polygone)", color: "#64748b", ref: "ZT", fill: "tables",
-    props: common.concat([{ key: "table", label: "Table", type: "select", options: Object.keys(C.TABLES) }, NUM("places", "Places par table"), NUM("espace", "Espace entre tables + chaises (m)", 0.1)]),
-    defaults: { nom: "", angle: 0, marge: 0.5, table: "Ronde Ø1,8 (10 pl.)", places: 10, espace: 1.2 } }));
+    props: [common[0], { key: "table", label: "Type de table", type: "select", options: Object.keys(C.TABLES) }, ...C.TABLE_CUSTOM, NUM("places", "Places par table"), NUM("espace", "Espace entre tables + chaises (m)", 0.1), common[1], common[2]],
+    defaults: { nom: "", angle: 0, marge: 0.5, table: "Ronde Ø1,8 (10 pl.)", tablePrec: "Ronde Ø1,8 (10 pl.)", tableForme: "Rectangle", tableL: 1.8, tableP: 0.8, places: 10, espace: 1.2 } }));
   C.by.tableFill = C.list[C.list.length - 1];
 
   // allée tracée à la main dans les chaises / tables (même objet qu'une allée, largeur d'allée de salle)
@@ -229,7 +221,7 @@
     const q = C.quantities(it);
     return (q.tables != null ? `${q.tables} tables · ${q.seats || q.standing || 0} places` : `${q.seats} places en ${q.rows} rangs`) + ` — ${G.fmt(q.area, 0)} m², rangs à ${G.fmt(+it.props.angle || 0, 0)}°`;
   };
-  C.autoSize = function (it) { return isFill(it) ? undefined : oAuto.call(this, it); };
+  C.autoSize = function (it) { if (!isFill(it)) return oAuto.call(this, it); if (C.by[it.type].fill === "tables") C.syncTable(it.props); };
   C.icon = function (d, size) {
     if (!d || d.kind !== "fill") return oIcon.call(this, d, size);
     size = size || 34;
@@ -239,6 +231,14 @@
     return `<svg viewBox="-2 -1.5 4 3" width="${size}" height="${size * 0.75}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
   };
 
-  FP.fill = { isFill, corridors, layout, layoutAt, optimise, longestSide, places, bandFree };
+  /* changer le contenu d'une zone (chaises ↔ tables) en gardant le tracé, le nom, l'orientation et la marge */
+  function setContent(it, type) {
+    if (!C.by[type] || C.by[type].kind !== "fill" || it.type === type) return;
+    const keep = { nom: it.props.nom, angle: it.props.angle, marge: it.props.marge };
+    it.type = type;
+    it.props = Object.assign(JSON.parse(JSON.stringify(C.by[type].defaults)), keep);
+    if (C.by[type].fill === "tables") C.syncTable(it.props);
+  }
+  FP.fill = { isFill, setContent, corridors, layout, layoutAt, optimise, longestSide, places, bandFree };
   if (typeof module !== "undefined") module.exports = FP.fill;
 })(typeof window !== "undefined" ? window : globalThis);
