@@ -18,6 +18,7 @@
   /* hauteur indicative des autres éléments (contexte) */
   const LAYER_H = { structures: 1, batiment: 3, bars: 1.1, mobilier: 0.75, elec: 1.5, secu: 1, sanit: 2.3, ouvertures: 2.1, barrieres: 1.1 };
   function ctxHeight(it, d) {
+    if (d.auto === "cableramp" && FP.cables) return FP.cables.quantities(it).model.H;
     if (it.props && +it.props.hauteur > 0) return +it.props.hauteur;
     if (/tente|chapiteau|barnum|pagode/i.test(d.name)) return 3;
     if (d.kind === "wall") return 3;
