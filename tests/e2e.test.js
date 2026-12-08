@@ -602,6 +602,8 @@ const SHOTS = process.env.SHOTS;
     const c = await page.evaluate(id => FP.report.checks().find(k => k.ids[0] === id), id);
     assert.ok(/via « PLAINE »/.test(c.detail), c.title + " " + c.detail);
     await shot("evac");
+  });
+
   await test("passages de câble : croisement détecté dans les propriétés, pose auto, rapport OK", async () => {
     await closeModal();
     const cid = await ev(() => { const S = FP.store; S.addPath("routeVehicules", [[200, 0], [240, 0]]); const c = S.addPath("cable", [[220, -8], [221, 8]]); S.select([c.id]); FP.view.fit({ x0: 195, y0: -15, x1: 245, y1: 15 }); return c.id; });
