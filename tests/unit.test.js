@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "truss", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -285,6 +285,43 @@ test("truss : décomposition en longueurs dispo, tours, portiques, grill, lignes
   assert.strictEqual(B.rows.filter(r => r.k === "piece").reduce((a, r) => a + r.n * r.len, 0).toFixed(2), B.length.toFixed(2));
   // le rapport quantitatif compte le truss
   const rr = R.quantities().find(r => r.type === "trussGoal"); assert.ok(/kg/.test(R.qtyText(rr)));
+});
+
+test("évacuation : zone intérieure (dancefloor) par les passages libres de la zone qui l'entoure", () => {
+  S.reset();
+  const big = S.addPath("zonePublic", [[0, 0], [60, 0], [60, 40], [0, 40]]); Object.assign(big.props, { nom: "PUBLIC", densite: 1 });
+  const df = S.addPath("zonePublic", [[20, 10], [40, 10], [40, 30], [20, 30]]); Object.assign(df.props, { nom: "DANCEFLOOR", densite: 3 });
+  for (const [x, y] of [[0, 8], [0, 20], [0, 32], [60, 10], [60, 30]]) { const e = S.add("issue", x, y); e.props.largeur = 8; e.rot = 90; }
+  const find = t => R.checks().find(c => c.title.startsWith(t));
+  // ouvert sur 4 côtés : évacué par la zone autour, sans double comptage de la surface
+  let ev = FP.evac.analyse(), o = ev.info(df.id), p = ev.info(big.id);
+  assert.strictEqual(o.via, big); assert.strictEqual(o.passages.length, 4); assert.ok(Math.abs(o.passW - 80) < 0.5, "80 m de bord libre " + o.passW);
+  assert.strictEqual(p.own, 2000, "(2400 − 400 m²) × 1"); assert.strictEqual(p.load, 3200, "2000 + 1200 du dancefloor");
+  assert.strictEqual(R.totals().capacity, 3200);
+  assert.strictEqual(find("DANCEFLOOR").lvl, "ok");
+  assert.strictEqual(find("PUBLIC").lvl, "err", "5 sorties : 2999 pers. max (nombre) < 3200");
+  // fermé par des Heras : plus de passage
+  const h = S.addPath("heras", [[20, 10], [40, 10], [40, 30], [20, 30], [20, 10]]);
+  assert.strictEqual(find("DANCEFLOOR").lvl, "err"); assert.ok(/aucune sortie ni passage/.test(find("DANCEFLOOR").title));
+  assert.strictEqual(FP.evac.analyse().info(big.id).load, 2000, "le dancefloor n'est plus compté dans la charge de la zone autour");
+  // une ouverture de 4 m dans les Heras : passage étroit -> capacité insuffisante pour 1200 pers.
+  h.pts = [[20, 12], [20, 10], [40, 10], [40, 30], [20, 30], [20, 16]];
+  o = FP.evac.analyse().info(df.id);
+  assert.strictEqual(o.passages.length, 1); assert.ok(o.passW > 3.3 && o.passW <= 4, "passage " + o.passW);
+  assert.strictEqual(find("DANCEFLOOR").lvl, "err");
+  // une sortie directe suffisante : pas d'évacuation par la zone autour
+  S.remove([h.id]); df.props.densite = 0.2; df.props.effectif = 0;
+  assert.strictEqual(FP.evac.analyse().info(df.id).via, big, "80 pers. sans sortie propre -> via la zone autour");
+});
+
+test("évacuation : zones voisines (bar collé à la zone public qui a les sorties)", () => {
+  S.reset();
+  const a = S.addPath("zonePublic", [[0, 0], [30, 0], [30, 20], [0, 20]]); Object.assign(a.props, { nom: "PLAINE", densite: 1 });
+  const b = S.addPath("zonePublic", [[30, 5], [40, 5], [40, 15], [30, 15]]); Object.assign(b.props, { nom: "BAR", densite: 2 });
+  for (const y of [5, 15]) { const e = S.add("issue", 0, y); e.props.largeur = 3; e.rot = 90; }
+  const ev = FP.evac.analyse(), o = ev.info(b.id);
+  assert.strictEqual(o.via, a); assert.ok(Math.abs(o.passW - 10) < 0.6, "côté commun 10 m : " + o.passW);
+  assert.strictEqual(ev.info(a.id).load, 600 + 200);
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);

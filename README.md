@@ -68,6 +68,11 @@ Cliquez **Exemple** pour voir un plan complet.
      | ⚙️ Personnalisée | personnes par mètre, largeur minimale, sortie bloquée… selon les prescriptions reçues |
 
      Le contrôle compare l'effectif de chaque zone public à la capacité de ses sorties et indique le nombre de sorties et la largeur manquants. Chaque sortie affiche sa contribution (ex. « 3 UP → 300 pers. »).
+   - **Zones dans des zones / zones voisines** : une zone public sans sorties suffisantes s'évacue par ses **passages libres**. Exemples : un dancefloor au milieu de la plaine, un bar collé à une zone public. Un passage libre est un bord de la zone sans barrière ni mur, qui donne sur la zone qui l'entoure ou sur une zone voisine.
+     - Chaque ouverture continue compte comme un passage, avec sa largeur. Une ouverture laissée dans des Heras donne un passage de la largeur de l'ouverture.
+     - L'effectif de la zone intérieure s'ajoute à la charge de la zone qui la reçoit, dont les sorties doivent suffire.
+     - La surface de la zone intérieure n'est pas comptée deux fois.
+     - Sélectionnez une zone pour voir ses passages **en vert** sur le plan et le détail dans Propriétés → Évacuation.
    - **Sanitaires & eau** : WC (femmes / hommes), urinoirs, WC PMR, robinets d'eau potable, lave-mains requis selon l'effectif (repères Purple Guide, ratios modifiables) comparés à ce qui est sur le plan.
    - **Contrôle sécurité** (indicatif) : distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
    - **Quantitatif** : panneaux, plots, mètres linéaires, surfaces, nombre d'éléments (export CSV).
@@ -140,6 +145,7 @@ js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import
 js/truss.js           truss : sections, largeurs, longueurs, décomposition, géométrie 3D, nomenclature
 js/view3d.js          vue 3D / iso / dessus / face / côté (canvas), déplacement en hauteur
 js/structure.js       export structure (vues colorées par longueur, nomenclature, PDF / SVG / CSV)
+js/evac.js            évacuation entre zones (imbriquées / voisines) par les passages libres
 js/rules.js           règles par pays (capacité des sorties) et ratios sanitaires
 js/report.js          contrôle sécurité, quantitatif, implantation, PNG, feuille PDF
 js/ui.js              panneaux (bibliothèque, propriétés, calques, projet)
