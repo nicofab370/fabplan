@@ -33,6 +33,44 @@
     return free || [];
   }
 
+  /* allées dessinées (tracés « Allée / circulation », couloir d'évacuation…) qui traversent la zone :
+     chaque tronçon devient un rectangle de la largeur libre, retiré du remplissage */
+  function corridors(it) {
+    const S = FP.store, items = S && S.doc ? S.doc.items : [];
+    const bb = G.bbox(it.pts), out = [];
+    items.forEach(b => {
+      const d = C.by[b.type];
+      if (!d || d.kind !== "band" || !b.pts || b.pts.length < 2 || (S.visible && !S.visible(b))) return;
+      const hw = Math.max(0.1, +b.props.largeur || 1) / 2;
+      G.segs(b.pts, b.closed).forEach(([a, c]) => {
+        const L = G.dist(a, c); if (L < 1e-6) return;
+        const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L, nx = -uy * hw, ny = ux * hw;
+        const q = [[a[0] + nx, a[1] + ny], [c[0] + nx, c[1] + ny], [c[0] - nx, c[1] - ny], [a[0] - nx, a[1] - ny]];
+        const qb = G.bbox(q);
+        if (qb.x1 < bb.x0 || qb.x0 > bb.x1 || qb.y1 < bb.y0 || qb.y0 > bb.y1) return;
+        out.push({ id: b.id, q });
+      });
+    });
+    return out;
+  }
+  /* étendue en x d'un quadrilatère convexe coupé par la bande horizontale [y0, y1] */
+  function quadSpan(Q, y0, y1) {
+    const clip = (P, keep, yb) => {
+      const o = [];
+      for (let i = 0; i < P.length; i++) {
+        const a = P[i], b = P[(i + 1) % P.length], ka = keep(a[1]), kb = keep(b[1]);
+        if (ka) o.push(a);
+        if (ka !== kb) { const t = (yb - a[1]) / (b[1] - a[1]); o.push([a[0] + t * (b[0] - a[0]), yb]); }
+      }
+      return o;
+    };
+    let P = clip(Q, y => y >= y0, y0); if (P.length) P = clip(P, y => y <= y1, y1);
+    if (!P.length) return null;
+    const xs = P.map(p => p[0]);
+    return [Math.min(...xs), Math.max(...xs)];
+  }
+  const minus = (I, [c0, c1]) => I.flatMap(([a, b]) => (c1 <= a || c0 >= b ? [[a, b]] : [[a, c0], [c1, b]].filter(([u, v]) => v - u > 1e-6)));
+
   /* gabarit : ce qu'on aligne le long d'un rang */
   function spec(it) {
     const p = it.props || {}, d = C.by[it.type];
@@ -61,15 +99,18 @@
   }
 
   /* implantation pour un angle et un décalage de départ donnés (repère local tourné, origine au centroïde) */
-  function layoutAt(it, angDeg, phase) {
+  function layoutAt(it, angDeg, phase, cor0) {
     const s = spec(it), m = Math.max(0, +(it.props || {}).marge || 0), c = G.centroid(it.pts), a = (-angDeg * Math.PI) / 180;
     const P = it.pts.map(p => rot(p, c, a)), bb = G.bbox(P);
+    const cor = (cor0 || corridors(it)).map(k => k.q.map(p => rot(p, c, a)));
     const rows = [];
     let y = bb.y0 + m + s.h / 2 + phase * s.pitch, r = 0, count = 0;
     while (y + s.h / 2 + m <= bb.y1 + 1e-9) {
-      const free = bandFree(P, y - s.h / 2 - m, y + s.h / 2 + m);
+      // marge le long du bord de la zone, puis allées tracées (leur largeur libre suffit, sans marge)
+      let free = bandFree(P, y - s.h / 2 - m, y + s.h / 2 + m).map(([x0, x1]) => [x0 + m, x1 - m]).filter(([x0, x1]) => x1 > x0);
+      cor.forEach(Q => { const sp = quadSpan(Q, y - s.h / 2, y + s.h / 2); if (sp) free = minus(free, sp); });
       const xs = [];
-      free.forEach(([x0, x1]) => { if (x1 - x0 > 2 * m) xs.push(...packRow(x0 + m, x1 - m, s)); });
+      free.forEach(([x0, x1]) => xs.push(...packRow(x0, x1, s)));
       if (xs.length) { rows.push({ y, xs }); count += xs.length; r++; }
       y += s.pitch + (s.X && r > 0 && r % s.X === 0 && xs.length ? s.XW : 0);
     }
@@ -81,22 +122,25 @@
     // la géométrie ne dépend que de l'angle modulo 180° ; au-delà, seules les chaises regardent de l'autre côté
     const ang0 = ((+(it.props || {}).angle || 0) % 360 + 360) % 360, ang = ang0 % 180;
     if (!it.pts || it.pts.length < 3) return { s: spec(it), c: [0, 0], ang, rows: [], count: 0, seats: 0 };
-    const key = JSON.stringify([it.pts, it.props, it.type]);
+    const cor = corridors(it);
+    const key = JSON.stringify([it.pts, it.props, it.type, cor]);
     if (it._fillKey === key && it._fill) return it._fill;
     let best = null;
-    PHASES.forEach(ph => { const L = layoutAt(it, ang, ph); if (!best || L.count > best.count) best = L; });
+    PHASES.forEach(ph => { const L = layoutAt(it, ang, ph, cor); if (!best || L.count > best.count) best = L; });
     best.flip = ang0 >= 180;
+    best.aisles = [...new Set(cor.map(k => k.id))];
     Object.defineProperty(it, "_fill", { value: best, writable: true, configurable: true, enumerable: false });
     Object.defineProperty(it, "_fillKey", { value: key, writable: true, configurable: true, enumerable: false });
     return best;
   }
   /* angle qui donne le plus de places : 0 à 179° par pas de 1°, plus la direction de chaque côté du polygone */
   function optimise(it) {
+    const cor = corridors(it);
     const cand = new Set();
     for (let a = 0; a < 180; a++) cand.add(a);
     G.segs(it.pts, true).forEach(([p, q]) => { const a = (((Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI) % 180 + 180) % 180; cand.add(+a.toFixed(2)); });
     let best = null;
-    cand.forEach(a => PHASES.forEach(ph => { const L = layoutAt(it, a, ph); if (!best || L.count > best.count + 1e-9 || (L.count === best.count && Math.abs(a) < Math.abs(best.ang))) best = L; }));
+    cand.forEach(a => PHASES.forEach(ph => { const L = layoutAt(it, a, ph, cor); if (!best || L.count > best.count + 1e-9 || (L.count === best.count && Math.abs(a) < Math.abs(best.ang))) best = L; }));
     return best;
   }
   /* angle du plus long côté (rangs parallèles à ce côté, ex. face à une scène) */
@@ -168,6 +212,10 @@
     defaults: { nom: "", angle: 0, marge: 0.5, table: "Ronde Ø1,8 (10 pl.)", places: 10, espace: 1.2 } }));
   C.by.tableFill = C.list[C.list.length - 1];
 
+  // allée tracée à la main dans les chaises / tables (même objet qu'une allée, largeur d'allée de salle)
+  C.list.push(Object.assign({}, C.by.allee, { type: "alleeSieges", name: "Allée dans les chaises (tracé)", cat: "Mobilier", color: "#0891b2", ref: "AS",
+    defaults: { nom: "", largeur: 1.2, usage: "Allée public", sens: "Aucun" } }));
+  C.by.alleeSieges = C.list[C.list.length - 1];
   C.PATHS.fill = draw;
   const oQ = C.quantities, oSum = C.summary, oAuto = C.autoSize, oIcon = C.icon;
   C.quantities = function (it) {
@@ -191,6 +239,6 @@
     return `<svg viewBox="-2 -1.5 4 3" width="${size}" height="${size * 0.75}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
   };
 
-  FP.fill = { isFill, layout, layoutAt, optimise, longestSide, places, bandFree };
+  FP.fill = { isFill, corridors, layout, layoutAt, optimise, longestSide, places, bandFree };
   if (typeof module !== "undefined") module.exports = FP.fill;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -668,6 +668,23 @@ const SHOTS = process.env.SHOTS;
     await shot("remplissage_polygone");
   });
 
+  await test("allée tracée à la souris dans une zone de chaises : places retirées", async () => {
+    await closeModal();
+    const id = await ev(() => { FP.tools.setTool("select"); const z = FP.store.addPath("chairFill", [[560, 0], [580, 0], [580, 10], [560, 10]]); FP.store.select([z.id]); FP.view.fit({ x0: 555, y0: -5, x1: 585, y1: 15 }); return z.id; });
+    assert.strictEqual(await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).seats, id), 380);
+    await page.click('[data-act="fillaisle"]');
+    await ev(() => { FP.view.opts.snap = false; });
+    const [ax, ay] = await toScreen(570, -2), [bx, by] = await toScreen(570, 12);
+    await page.mouse.click(ax, ay); await page.mouse.dblclick(bx, by);
+    await ev(() => { FP.view.opts.snap = true; FP.tools.setTool("select"); });
+    const al = await ev(() => FP.store.doc.items.filter(i => i.type === "alleeSieges").pop());
+    assert.ok(al && al.pts.length === 2, "allée non tracée");
+    assert.strictEqual(await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).seats, id), 340);
+    await page.evaluate(id => FP.store.select([id]), id);
+    assert.ok(/AS-01/.test(await page.textContent("#tab-props")), "allée listée");
+    await shot("allee_chaises");
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });
