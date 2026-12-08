@@ -440,7 +440,7 @@
           const prev = this.pts[this.pts.length - 2], t = this.trussTurn(prev, last, sn.p);
           if (!(sn.how === "ortho" && t.ok)) sn = { p: this.trussTurn(prev, last, w).p, how: "corner" };
         }
-        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p), how: ["angle", "ortho", "corner"].includes(sn.how) ? sn.how : "panel" };
+        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p, null, this.pts[this.pts.length - 2]), how: ["angle", "ortho", "corner"].includes(sn.how) ? sn.how : "panel" };
       }
       return sn;
     },
@@ -453,16 +453,18 @@
       const last = this.pts[this.pts.length - 1];
       if (last && G.dist(last, sn.p) < 1e-6) return;
       this.pts.push(sn.p);
+      if (d.kind === "truss") { if (e && e.altKey) this.freeLen = true; else if (!this.freeLen) this.pts = FP.truss.fitLine(this.pts, false, d.defaults); } // le sommet précédent devient un coin à branches
       if (d.maxPts && this.pts.length >= d.maxPts) this.finish();
       else this.preview(w, e);
     },
     finish(close) {
       const d = FP.catalog.get(this.drawType);
       if (!d) return;
-      const pts = this.pts.slice();
+      let pts = this.pts.slice();
       this.pts = [];
       V.overlay = "";
       const free = this.freeLen; this.freeLen = false;
+      if (d.kind === "truss" && !free && pts.length >= 2) pts = FP.truss.fitLine(pts, !!close, d.defaults);
       if (pts.length >= (d.minPts || 2)) {
         const it = S.addPath(this.drawType, pts, close, d.kind === "barrier" && free ? { chevauchement: true } : undefined);
         FP.ui.msg(`${d.name} : ${FP.catalog.summary(it)}`);

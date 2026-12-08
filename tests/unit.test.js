@@ -292,12 +292,17 @@ test("truss : décomposition en longueurs dispo, tours, portiques, grill, lignes
   C.fitToSize(g, 12.9, 0.6); assert.strictEqual(g.props.portee, 12, "redimensionner = longueur de poutre");
   const gr = S.add("trussGrid", 0, 0); q = C.quantities(gr);
   assert.strictEqual(q.cubes, 4); assert.strictEqual(q.bases, 4); assert.strictEqual(q.length, 4 * 5 + 2 * 10 + 2 * 8);
-  // ligne : segment 2 = non multiple -> manque signalé ; accroche de tracé = cube + éléments entiers
+  // ligne : coin à branches (50 cm hors tout → 0,355 m depuis l'axe du nœud en F34), pas de cube aux extrémités
   const l = S.addPath("trussLine", [[0, 0], [8.29, 0], [8.29, 5]]);
   q = C.quantities(l);
-  assert.strictEqual(q.cubes, 3); assert.ok(Math.abs(q.short - 0.21) < 1e-6, "manque " + q.short); assert.strictEqual(q.info.gaps.length, 1);
-  const p = T.snapSeg("trussLine", [0, 0], [7.1, 0]); assert.ok(Math.abs(p[0] - 7.29) < 1e-9, "accroche " + p[0]);
-  const svg = C.draw(l); assert.ok(svg.includes("#eab308") && svg.includes("#dc2626") && !/NaN/.test(svg));
+  assert.strictEqual(q.cubes, 1, "1 seul coin (F34C21), rien aux bouts"); assert.ok(q.short > 0.1, "longueurs non recalées → manque " + q.short);
+  const svg0 = C.draw(l); assert.ok(svg0.includes("#dc2626"), "manque en rouge");
+  const fit = T.fitLine(l.pts, false, l.props);
+  assert.deepStrictEqual(fit.map(p => p.map(v => Math.round(v * 1000) / 1000)), [[0, 0], [8.355, 0], [8.355, 4.855]], "8 m d'éléments + branche 0,355 ; 4,5 m + branche");
+  l.pts = fit; assert.strictEqual(C.quantities(l).short, 0);
+  const p = T.snapSeg("trussLine", [0, 0], [7.1, 0]); assert.ok(Math.abs(p[0] - 7) < 1e-9, "accroche (bout libre : éléments seuls) " + p[0]);
+  const p2 = T.snapSeg("trussLine", [8.355, 0], [8.355, 4.7], null, [0, 0]); assert.ok(Math.abs(p2[1] - 4.855) < 1e-9, "après un coin : branche + éléments " + p2[1]);
+  const svg = C.draw(l); assert.ok(svg.includes("#eab308") && !/NaN/.test(svg));
   // éléments verticaux / sections
   const e = S.add("truss", 0, 0); Object.assign(e.props, { pose: "Verticale", serie: "F32", longueur: "2.5 m", z: 1 }); C.autoSize(e);
   assert.ok(e.w > 0.28 && e.h < 0.1, "échelle verticale vue de dessus " + e.w + "×" + e.h);
@@ -331,7 +336,7 @@ test("truss : uniquement les éléments du catalogue Global Truss (séries, long
   assert.strictEqual(T.serieOf({ section: "Carré", largeur: "40 cm" }), "F44P");
   assert.strictEqual(T.serieOf({ section: "Échelle", largeur: "22 cm" }), "F32");
   // ligne tracée : accroche au pas de la série, pièces du catalogue
-  const l = S.addPath("trussLine", [[0, 0], [10.29, 0]]); l.props.serie = "F33 — triangle 29 cm";
+  const l = S.addPath("trussLine", [[0, 0], [10, 0]]); l.props.serie = "F33 — triangle 29 cm";
   const ql = C.quantities(l); assert.strictEqual(ql.short, 0); assert.ok(Object.values(ql.bom).filter(r => r.k === "piece").every(r => T.SERIES.F33.lens.includes(r.len)));
   // nomenclature : référence + série
   const B = T.bom(S.doc.items); assert.ok(B.rows.some(r => r.ref === "F34400") && B.rows.some(r => r.k === "cube" && r.serie === "F34"));
@@ -344,7 +349,9 @@ test("truss : coins selon les directions raccordées (angles, T, croix, 3D), fus
   const cubes = it => Object.values(C.quantities(it).bom).filter(r => r.k === "cube");
   // L à 90° : 2 extrémités + 1 coin 90°
   const L = S.addPath("trussLine", [[0, 0], [6.29, 0], [6.29, 4.29]]);
-  assert.deepStrictEqual(lab(cubes(L)), ["1× Coin 2 dir. 90° — C21", "2× Cube d'extrémité"]);
+  assert.deepStrictEqual(lab(cubes(L)), ["1× Coin 2 dir. 90° — C21"], "les bouts de ligne n'ont pas de cube");
+  // le coin est dessiné avec ses branches (pas un simple cube)
+  assert.strictEqual(T.build(L, false).parts.filter(p => p.k === "leg").length, 2);
   // cadre fermé : 4 coins 90°
   const Q = S.addPath("trussLine", [[20, 0], [26.29, 0], [26.29, 4.29], [20, 4.29]]); Q.closed = true;
   assert.deepStrictEqual(lab(cubes(Q)), ["4× Coin 2 dir. 90° — C21"]);
@@ -383,14 +390,14 @@ test("truss : coins selon les directions raccordées (angles, T, croix, 3D), fus
   const A = S.addPath("trussLine", [[0, 0], [5.29, 0], [10.58, 0]]), B = S.addPath("trussLine", [[5.29, 0], [5.29, 6.29]]);
   A.props.z = B.props.z = 4;
   let Bm = T.bom(S.doc.items), cs = Bm.rows.filter(r => r.k === "cube");
-  assert.deepStrictEqual(lab(cs), ["1× T 3 dir. — T35", "3× Cube d'extrémité"]);
+  assert.deepStrictEqual(lab(cs), ["1× T 3 dir. — T35"]);
   // ligne posée sur le cube d'une tour (même hauteur) : coin vertical, compté une fois
   const t = S.add("trussTower", 30, 0); Object.assign(t.props, { hauteur: 4 }); C.autoSize(t);
   const top = C.quantities(t).info.top - 0.29; // dessous du cube
   const Ln = S.addPath("trussLine", [[30, 0], [36.29, 0]]); Ln.props.z = top;
   Bm = T.bom(S.doc.items); cs = Bm.rows.filter(r => r.k === "cube");
   assert.ok(cs.some(r => r.label === "Coin 2 dir. 90° (vertical) — C21" && r.n === 1), JSON.stringify(lab(cs)));
-  assert.strictEqual(cs.reduce((a, r) => a + r.n, 0), 4 + 1 + 1, "A/B : 4 (fusionnés) + coin tour/ligne + bout de ligne");
+  assert.strictEqual(cs.reduce((a, r) => a + r.n, 0), 1 + 1, "T35 + coin tour/ligne (bouts libres : rien)");
 });
 
 test("évacuation : zone intérieure (dancefloor) par les passages libres de la zone qui l'entoure", () => {

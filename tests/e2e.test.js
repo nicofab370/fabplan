@@ -587,16 +587,16 @@ const SHOTS = process.env.SHOTS;
     await ev(() => { localStorage.setItem("fabplan.mylib", JSON.stringify(JSON.parse(localStorage.getItem("fabplan.mylib")).filter(o => o.name !== "Scene Capture"))); });
   });
 
-  await test("truss : tracé d'une ligne accrochée (cube + éléments entiers), vue 3D, déplacement en hauteur en vue de face", async () => {
+  await test("truss : tracé d'une ligne accrochée (éléments entiers, extrémités libres sans cube), vue 3D, déplacement en hauteur en vue de face", async () => {
     await closeModal();
     await ev(() => { FP.view.fit({ x0: 90, y0: -10, x1: 130, y1: 20 }); FP.tools.setTool("select"); FP.view.opts.snap = false; });
     await page.click('.lib-item[data-type="trussLine"]');
     for (const [x, y] of [[100, 0], [109.1, 0]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
     { const [sx, sy] = await toScreen(109.1, 0); await page.mouse.dblclick(sx, sy); }
     const l = await ev(() => FP.store.doc.items.filter(i => i.type === "trussLine").pop());
-    assert.ok(l && Math.abs(l.pts[1][0] - 109.29) < 0.02, "recalé sur cube + 9 m : " + JSON.stringify(l && l.pts));
+    assert.ok(l && Math.abs(l.pts[1][0] - 109) < 0.02, "recalé sur 9 m d'éléments : " + JSON.stringify(l && l.pts));
     const q = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)), l.id);
-    assert.strictEqual(q.short, 0); assert.strictEqual(q.cubes, 2); assert.strictEqual(q.length, 9);
+    assert.strictEqual(q.short, 0); assert.strictEqual(q.cubes, 0); assert.strictEqual(q.length, 9);
     // une tour posée depuis la bibliothèque
     await ev(() => { const t = FP.store.add("trussTower", 120, 5); t.props.hauteur = 3; FP.catalog.autoSize(t); FP.store.commit(); });
     await page.click('[data-cmd="v3d"]');
@@ -848,7 +848,7 @@ const SHOTS = process.env.SHOTS;
     const r = await ev(() => { const it = FP.store.doc.items.filter(i => i.type === "trussLine").pop(); const b = FP.truss.bom([it]); return { pts: it.pts, labels: b.joints.map(j => j.label), bad: b.bad.length }; });
     assert.strictEqual(r.bad, 0, JSON.stringify(r));
     assert.ok(r.labels.every(l => !/hors catalogue/.test(l)), JSON.stringify(r.labels));
-    assert.strictEqual(r.labels[1], "Coin 2 dir. 90° — C21", JSON.stringify(r.labels));
+    assert.strictEqual(r.labels[0], "Coin 2 dir. 90° — C21", JSON.stringify(r.labels));
     assert.ok(Math.abs(r.pts[1][1] - r.pts[0][1]) < 1e-9 && Math.abs(r.pts[2][0] - r.pts[1][0]) < 1e-9, "segments droits " + JSON.stringify(r.pts));
     await shot("truss_coins");
   });
