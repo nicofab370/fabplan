@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -249,6 +249,42 @@ test("projections : Lambert 72 -> WGS84 (comparé à PROJ)", () => {
   assert.strictEqual(FP.proj.detect({ x0: 148000, x1: 149000, y0: 170000, y1: 171000 }), "BL72");
   assert.strictEqual(FP.proj.detect({ x0: 652000, x1: 653000, y0: 6862000, y1: 6863000 }), "L93");
   assert.strictEqual(FP.proj.detect({ x0: 0, x1: 40, y0: 0, y1: 25 }), null);
+});
+
+test("truss : décomposition en longueurs dispo, tours, portiques, grill, lignes, code couleur", () => {
+  const T = FP.truss;
+  assert.deepStrictEqual(T.decompose(9.5).list, [4, 4, 1.5]);
+  assert.deepStrictEqual(T.decompose(6, [4, 3]).list, [3, 3], "moins de pièces possible, pas glouton");
+  const d = T.decompose(6.2, [4, 2]); assert.strictEqual(d.sum, 6); assert.strictEqual(d.short, 0.2);
+  assert.strictEqual(T.colorOf(2), "#3b82f6"); assert.strictEqual(T.colorOf(4), "#eab308"); assert.strictEqual(T.colorOf(1.7), T.OTHER_COL);
+  S.reset && S.reset();
+  const tw = S.add("trussTower", 0, 0); Object.assign(tw.props, { hauteur: 5.5, section: "Triangle", largeur: "40 cm" }); C.autoSize(tw);
+  let q = C.quantities(tw);
+  assert.strictEqual(q.pieces, 2); assert.strictEqual(q.cubes, 1); assert.strictEqual(q.bases, 1); assert.strictEqual(q.length, 5.5);
+  assert.ok(Math.abs(q.info.H - (5.5 + 0.4 + 0.012)) < 1e-9, "hauteur hors tout " + q.info.H);
+  assert.ok(Math.abs(q.weight - (5.5 * 5.5 + T.cubeKg(0.4) + 23)) < 0.2, "poids " + q.weight);
+  const g = S.add("trussGoal", 0, 0); Object.assign(g.props, { portee: 10, hauteur: 4 }); C.autoSize(g);
+  q = C.quantities(g);
+  assert.strictEqual(q.pieces, 2 + 3, "2 tours de 4 m + poutre 4+4+2"); assert.strictEqual(q.cubes, 2); assert.strictEqual(q.short, 0);
+  assert.ok(Math.abs(g.w - (10 + 0.29 + 0.6 + 0.048)) < 0.01, "emprise " + g.w);
+  C.fitToSize(g, 12.9, 0.6); assert.strictEqual(g.props.portee, 12, "redimensionner = longueur de poutre");
+  const gr = S.add("trussGrid", 0, 0); q = C.quantities(gr);
+  assert.strictEqual(q.cubes, 4); assert.strictEqual(q.bases, 4); assert.strictEqual(q.length, 4 * 5 + 2 * 10 + 2 * 8);
+  // ligne : segment 2 = non multiple -> manque signalé ; accroche de tracé = cube + éléments entiers
+  const l = S.addPath("trussLine", [[0, 0], [8.29, 0], [8.29, 5]]);
+  q = C.quantities(l);
+  assert.strictEqual(q.cubes, 3); assert.ok(Math.abs(q.short - 0.21) < 1e-6, "manque " + q.short); assert.strictEqual(q.info.gaps.length, 1);
+  const p = T.snapSeg("trussLine", [0, 0], [7.1, 0]); assert.ok(Math.abs(p[0] - 7.29) < 1e-9, "accroche " + p[0]);
+  const svg = C.draw(l); assert.ok(svg.includes("#eab308") && svg.includes("#dc2626") && !/NaN/.test(svg));
+  // éléments verticaux / sections
+  const e = S.add("truss", 0, 0); Object.assign(e.props, { pose: "Verticale", section: "Échelle", longueur: "2.5 m", z: 1 }); C.autoSize(e);
+  assert.ok(e.w > 0.28 && e.h < 0.1, "échelle verticale vue de dessus " + e.w + "×" + e.h);
+  assert.strictEqual(T.topOf(e), 3.5);
+  // nomenclature cumulée, triée par section / largeur / longueur
+  const B = T.bom(S.doc.items); assert.ok(B.rows[0].k === "piece" && B.rows[B.rows.length - 1].k === "base");
+  assert.strictEqual(B.rows.filter(r => r.k === "piece").reduce((a, r) => a + r.n * r.len, 0).toFixed(2), B.length.toFixed(2));
+  // le rapport quantitatif compte le truss
+  const rr = R.quantities().find(r => r.type === "trussGoal"); assert.ok(/kg/.test(R.qtyText(rr)));
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);

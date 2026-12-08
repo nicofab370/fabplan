@@ -41,6 +41,8 @@
         case "zoomout": V.zoomAt(V.size().w / 2, V.size().h / 2, 1 / 1.3); break;
         case "fit": V.fit(); break;
         case "report": FP.report.open(); break;
+        case "v3d": FP.view3d.toggle(); return;
+        case "structure": FP.structure.open(); return;
         case "share": this.shareDialog(); break;
         case "png": FP.report.png(); break;
         case "print": FP.report.printDialog(); break;

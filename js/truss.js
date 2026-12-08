@@ -1,0 +1,346 @@
+/* FabPlan — truss (structures alu) : éléments droits de longueurs standard, sections échelle / triangle / carré,
+   largeurs 22 à 52 cm, cubes, tours (pieds), portiques, grills sur 4 tours et lignes tracées.
+   Chaque élément est décomposé en pièces réelles (géométrie 3D : membrures + diagonales) qui servent
+   au dessin vu de dessus, à la vue 3D / ortho et à l'export « Structure » avec code couleur par longueur.
+   Poids indicatifs seulement : les charges admissibles relèvent des tables du fabricant / d'un ingénieur. */
+"use strict";
+(function (root) {
+  const FP = (root.FP = root.FP || {});
+  const C = FP.catalog, G = FP.G, esc = FP.esc;
+  const n3 = v => (Math.round(v * 1000) / 1000).toString();
+
+  const SECS = ["Carré", "Triangle", "Échelle"];
+  const WIDTHS = ["22 cm", "29 cm", "30 cm", "40 cm", "52 cm"];
+  const STD = [0.25, 0.5, 0.75, 1, 1.5, 2, 2.5, 3, 4];
+  const COLORS = { 0.25: "#a3a3a3", 0.5: "#f472b6", 0.75: "#a78bfa", 1: "#ef4444", 1.5: "#f97316", 2: "#3b82f6", 2.5: "#14b8a6", 3: "#22c55e", 4: "#eab308" };
+  const CUBE_COL = "#111827", BASE_COL = "#78350f", OTHER_COL = "#64748b", TUBE = 0.048;
+  const KGM = { "Échelle": [2.2, 2.8, 2.9, 3.6, 4.5], "Triangle": [3.3, 4.2, 4.3, 5.5, 7], "Carré": [4.3, 5.6, 5.8, 7.5, 10] };
+  const WB = [0.22, 0.29, 0.3, 0.4, 0.52];
+  const PLATES = { "Plaque de pied 60 cm": 0.6, "Embase lourde 80 cm": 0.8, "Aucune": 0 };
+  const DEF_LENS = "4 3 2.5 2 1.5 1 0.5";
+
+  const secOf = p => (SECS.includes(p.section) ? p.section : "Carré");
+  const widthOf = p => { const v = parseFloat(String(p.largeur).replace(",", ".")); return v > 3 ? v / 100 : v > 0 ? v : 0.29; };
+  const lenOf = v => parseFloat(String(v).replace(",", ".")) || 0;
+  const colorOf = len => { const s = STD.find(l => Math.abs(l - len) < 0.005); return s != null ? COLORS[s] : OTHER_COL; };
+  const kgm = (sec, b) => { let i = 0; WB.forEach((w, k) => { if (Math.abs(w - b) < Math.abs(WB[i] - b)) i = k; }); return (KGM[sec] || KGM["Carré"])[i]; };
+  const cubeKg = b => +(3.5 * Math.pow(b / 0.29, 1.5)).toFixed(1);
+  const plateKg = s => (s >= 0.75 ? 60 : s > 0 ? 23 : 0);
+  const avail = p => {
+    const l = String(p.longueurs || DEF_LENS).replace(/,/g, ".").split(/[\s;/]+/).map(Number).filter(v => v > 0.05 && v <= 6);
+    return (l.length ? [...new Set(l)] : DEF_LENS.split(" ").map(Number)).sort((a, b) => b - a);
+  };
+  const cm = v => Math.round(v * 100);
+  const wLabel = b => `${cm(b)} cm`;
+  const lLabel = l => `${G.fmt(l)} m`;
+
+  /* ---------- décomposition d'une longueur en éléments disponibles (moins de pièces possible, au cm) ---------- */
+  const decCache = new Map();
+  function decompose(L, av) {
+    av = av || DEF_LENS.split(" ").map(Number);
+    const N = Math.max(0, Math.floor(L * 100 + 1e-3)), key = N + "|" + av.join(",");
+    if (decCache.has(key)) return decCache.get(key);
+    const U = av.map(cm).filter(u => u > 0), best = new Int32Array(N + 1).fill(1e9), from = new Int32Array(N + 1).fill(-1);
+    best[0] = 0;
+    for (let x = 1; x <= N; x++) for (const u of U) if (u <= x && best[x - u] + 1 < best[x]) { best[x] = best[x - u] + 1; from[x] = u; }
+    let x = N; while (x > 0 && best[x] >= 1e9) x--;
+    const list = []; let y = x; while (y > 0) { list.push(from[y] / 100); y -= from[y]; }
+    list.sort((a, b) => b - a);
+    const r = { list, sum: x / 100, short: Math.max(0, +(L - x / 100).toFixed(3)) };
+    if (decCache.size > 2000) decCache.clear();
+    decCache.set(key, r);
+    return r;
+  }
+
+  /* ---------- géométrie d'une section (membrures dans le plan v,n) ---------- */
+  function offs(sec, b, vert) {
+    const h = (b - TUBE) / 2;
+    if (sec === "Triangle") { const s = b - TUBE, t = (s * Math.sqrt(3)) / 2; return [[-s / 2, -t / 3], [s / 2, -t / 3], [0, (2 * t) / 3]]; }
+    if (sec === "Échelle") return vert ? [[-h, 0], [h, 0]] : [[0, -h], [0, h]];
+    return [[-h, -h], [h, -h], [h, h], [-h, h]];
+  }
+  const FACES = { "Carré": [[0, 1], [1, 2], [2, 3], [3, 0]], "Triangle": [[0, 1], [1, 2], [2, 0]], "Échelle": [[0, 1]] };
+  const lift = (sec, b) => -Math.min(...offs(sec, b, false).map(o => o[1])) + TUBE / 2;
+
+  /* pièce droite : o = début de l'axe (x, y plan ; z), dir = direction plan (horizontale) */
+  function piece(xy, z, dir, len, sec, b, vert) {
+    const u = vert ? [0, 0, 1] : [dir[0], dir[1], 0];
+    const v = [dir[0], dir[1], 0], n = vert ? [-dir[1], dir[0], 0] : [0, 0, 1];
+    const vv = vert ? v : [-dir[1], dir[0], 0];
+    return { k: "piece", len, sec, b, vert: !!vert, o: [xy[0], xy[1], vert ? z : z + lift(sec, b)], u, v: vv, n, off: offs(sec, b, vert), col: colorOf(len) };
+  }
+  const cubeP = (xy, z, b, a) => ({ k: "cube", c: [xy[0], xy[1], z + b / 2], s: b, a, col: CUBE_COL });
+  const baseP = (xy, z, s, a) => ({ k: "base", c: [xy[0], xy[1], z], s, a, col: BASE_COL });
+
+  /* segments 3D d'une pièce : c = membrures / cadres, d = diagonales */
+  function lines(p) {
+    const c = [], d = [];
+    if (p.k === "piece") {
+      const at = (i, s) => { const [a, n] = p.off[i]; return [0, 1, 2].map(k => p.o[k] + p.u[k] * s + p.v[k] * a + p.n[k] * n); };
+      p.off.forEach((_, i) => c.push([at(i, 0), at(i, p.len)]));
+      const m = p.off.length;
+      if (m > 2) for (let i = 0; i < m; i++) { c.push([at(i, 0), at((i + 1) % m, 0)]); c.push([at(i, p.len), at((i + 1) % m, p.len)]); }
+      else { c.push([at(0, 0), at(1, 0)]); c.push([at(0, p.len), at(1, p.len)]); }
+      const np = Math.max(1, Math.round(p.len / Math.max(0.2, p.b))), st = p.len / np;
+      FACES[p.sec].forEach(([i, j]) => { for (let k = 0; k < np; k++) d.push(k % 2 ? [at(j, k * st), at(i, (k + 1) * st)] : [at(i, k * st), at(j, (k + 1) * st)]); });
+    } else {
+      const h = p.s / 2, ca = Math.cos(p.a || 0), sa = Math.sin(p.a || 0);
+      const P = (x, y, z) => [p.c[0] + ca * x - sa * y, p.c[1] + sa * x + ca * y, p.c[2] + z];
+      const sq = z => [P(-h, -h, z), P(h, -h, z), P(h, h, z), P(-h, h, z)];
+      if (p.k === "cube") {
+        const lo = sq(-h), hi = sq(h);
+        for (let i = 0; i < 4; i++) { c.push([lo[i], lo[(i + 1) % 4]]); c.push([hi[i], hi[(i + 1) % 4]]); c.push([lo[i], hi[i]]); }
+      } else { const q = sq(0); for (let i = 0; i < 4; i++) c.push([q[i], q[(i + 1) % 4]]); }
+    }
+    return { c, d };
+  }
+
+  /* repère de l'élément : local (dessin dans le groupe translate/rotate) ou monde */
+  function frameOf(it, local) {
+    if (it.pts || local) return { p: (x, y) => [x, y], r: (x, y) => [x, y], a: 0 };
+    const a = ((it.rot || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    return { p: (x, y) => [it.x + c * x - s * y, it.y + s * x + c * y], r: (x, y) => [c * x - s * y, s * x + c * y], a };
+  }
+  function tower(F, cx, cy, z0, H, cube, plate, sec, b, av, out) {
+    if (plate) out.push(baseP(F.p(cx, cy), z0, plate, F.a));
+    let z = z0 + (plate ? 0.012 : 0);
+    const dec = decompose(H, av); // H = hauteur du fût (éléments verticaux)
+    dec.list.forEach(len => { out.push(piece(F.p(cx, cy), z, F.r(1, 0), len, sec, b, true)); z += len; });
+    if (cube) out.push(cubeP(F.p(cx, cy), z, b, F.a));
+    return { top: z, dec };
+  }
+  function beam(F, x0, y0, dx, dy, z, dec, sec, b, out) {
+    let s = 0;
+    dec.list.forEach(len => { out.push(piece(F.p(x0 + dx * s, y0 + dy * s), z, F.r(dx, dy), len, sec, b, false)); s += len; });
+  }
+
+  /* ---------- décomposition d'un élément du plan en pièces ---------- */
+  function build(it, local) {
+    const d = C.by[it.type] || {}, p = it.props || {}, sec = secOf(p), b = widthOf(p), z0 = +p.z || 0, av = avail(p);
+    const F = frameOf(it, local), out = [], info = { short: 0, sec, b };
+    const plate = PLATES[p.embase] != null ? PLATES[p.embase] : 0.6;
+    switch (d.truss) {
+      case "piece": {
+        const L = lenOf(p.longueur) || 2, vert = p.pose === "Verticale";
+        out.push(vert ? piece(F.p(0, 0), z0, F.r(1, 0), L, sec, b, true) : piece(F.p(-L / 2, 0), z0, F.r(1, 0), L, sec, b, false));
+        info.top = z0 + (vert ? L : b); break;
+      }
+      case "cube": out.push(cubeP(F.p(0, 0), z0, b, F.a)); info.top = z0 + b; break;
+      case "tower": {
+        const t = tower(F, 0, 0, z0, +p.hauteur || 0, !!p.cube, plate, sec, b, av, out);
+        info.H = t.top + (p.cube ? b : 0) - z0; info.top = z0 + info.H; info.vert = t.dec.list; info.short = t.dec.short; break;
+      }
+      case "goal": {
+        const H = +p.hauteur || 4, bd = decompose(Math.max(0, +p.portee || 8), av), S = bd.sum + b;
+        let zt = 0;
+        [-1, 1].forEach(sx => { zt = tower(F, (sx * S) / 2, 0, z0, H, true, plate, sec, b, av, out).top; });
+        beam(F, -S / 2 + b / 2, 0, 1, 0, zt, bd, sec, b, out);
+        Object.assign(info, { S: bd.sum, H: zt + b - z0, clear: zt - z0, top: zt + b, beamList: bd.list, short: bd.short }); break;
+      }
+      case "grid": {
+        const H = +p.hauteur || 5, bx = decompose(Math.max(0, +p.portee || 10), av), by = decompose(Math.max(0, +p.profondeur || 8), av);
+        const X = bx.sum + b, Y = by.sum + b;
+        let zt = 0;
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { zt = tower(F, (sx * X) / 2, (sy * Y) / 2, z0, H, true, plate, sec, b, av, out).top; });
+        [-1, 1].forEach(sy => beam(F, -X / 2 + b / 2, (sy * Y) / 2, 1, 0, zt, bx, sec, b, out));
+        [-1, 1].forEach(sx => beam(F, (sx * X) / 2, -Y / 2 + b / 2, 0, 1, zt, by, sec, b, out));
+        Object.assign(info, { X: bx.sum, Y: by.sum, H: zt + b - z0, clear: zt - z0, top: zt + b, short: bx.short + by.short }); break;
+      }
+      case "line": {
+        const P = it.pts || [], segs = G.segs(P, it.closed), gaps = [];
+        P.forEach((v, i) => {
+          const nb = P[i + 1] || (it.closed ? P[0] : P[i - 1]);
+          const a = nb ? Math.atan2(nb[1] - v[1], nb[0] - v[0]) : 0;
+          out.push(cubeP(v, z0, b, a));
+        });
+        segs.forEach(([a, c]) => {
+          const L = G.dist(a, c); if (L < b + 0.01) return;
+          const ux = (c[0] - a[0]) / L, uy = (c[1] - a[1]) / L, dec = decompose(L - b, av);
+          let s = b / 2;
+          dec.list.forEach(len => { out.push(piece([a[0] + ux * s, a[1] + uy * s], z0, [ux, uy], len, sec, b, false)); s += len; });
+          if (dec.short > 0.004) { gaps.push([[a[0] + ux * s, a[1] + uy * s], [c[0] - ux * b / 2, c[1] - uy * b / 2], dec.short]); info.short += dec.short; }
+        });
+        info.gaps = gaps; info.top = z0 + b; break;
+      }
+    }
+    info.short = +info.short.toFixed(3);
+    return { parts: out, info };
+  }
+  const isTruss = it => !!(it && C.by[it.type] && C.by[it.type].truss);
+
+  /* ---------- quantités ---------- */
+  function quantities(it) {
+    const { parts, info } = build(it, true);
+    const q = { length: 0, weight: 0, cubes: 0, bases: 0, pieces: 0, bom: {}, short: info.short, info };
+    parts.forEach(pt => {
+      let key, kg, row;
+      if (pt.k === "piece") { key = `P|${pt.sec}|${cm(pt.b)}|${cm(pt.len)}`; kg = pt.len * kgm(pt.sec, pt.b); q.length += pt.len; q.pieces++; row = { k: "piece", sec: pt.sec, b: pt.b, len: pt.len, col: pt.col }; }
+      else if (pt.k === "cube") { key = `C|${cm(pt.s)}`; kg = cubeKg(pt.s); q.cubes++; row = { k: "cube", b: pt.s, col: CUBE_COL }; }
+      else { key = `B|${cm(pt.s)}`; kg = plateKg(pt.s); q.bases++; row = { k: "base", s: pt.s, col: BASE_COL }; }
+      q.weight += kg;
+      const r = q.bom[key] || (q.bom[key] = Object.assign(row, { n: 0, kg: 0 }));
+      r.n++; r.kg += kg;
+    });
+    q.length = +q.length.toFixed(3); q.weight = +q.weight.toFixed(1);
+    return q;
+  }
+  /* nomenclature cumulée de plusieurs éléments, triée : pièces (section, largeur, longueur décroissante), cubes, embases */
+  function bom(items) {
+    const rows = {}; let weight = 0, length = 0, towers = 0;
+    items.filter(isTruss).forEach(it => {
+      const q = quantities(it); weight += q.weight; length += q.length;
+      const t = C.by[it.type].truss; towers += t === "tower" ? 1 : t === "goal" ? 2 : t === "grid" ? 4 : 0;
+      Object.entries(q.bom).forEach(([k, r]) => { const o = rows[k] || (rows[k] = Object.assign({}, r, { n: 0, kg: 0 })); o.n += r.n; o.kg += r.kg; });
+    });
+    const ord = { piece: 0, cube: 1, base: 2 };
+    const list = Object.values(rows).sort((a, b) => ord[a.k] - ord[b.k] || SECS.indexOf(a.sec) - SECS.indexOf(b.sec) || (a.b || a.s) - (b.b || b.s) || (b.len || 0) - (a.len || 0));
+    return { rows: list, weight: +weight.toFixed(1), length: +length.toFixed(2), towers };
+  }
+
+  function summary(it) {
+    const d = C.by[it.type], p = it.props || {}, q = quantities(it), i = q.info, s = `${i.sec} ${wLabel(i.b)}`;
+    const warn = q.short > 0.004 ? ` — ⚠ manque ${G.fmt(q.short)} m (longueurs dispo)` : "";
+    const pl = list => list.map(l => G.fmt(l)).join("+");
+    switch (d.truss) {
+      case "piece": return `${s} · ${lLabel(lenOf(p.longueur))} ${p.pose === "Verticale" ? "vertical" : "horizontal"} · bas à ${G.fmt(+p.z || 0)} m · ≈ ${G.fmt(q.weight, 1)} kg`;
+      case "cube": return `Cube ${wLabel(i.b)} · bas à ${G.fmt(+p.z || 0)} m`;
+      case "tower": return `${s} · fût ${pl(i.vert)} m${p.cube ? " + cube" : ""} · H hors tout ${G.fmt(i.H)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
+      case "goal": return `${s} · poutre ${G.fmt(i.S)} m (${pl(i.beamList)}) · sous poutre ${G.fmt(i.clear)} m · H ${G.fmt(i.H)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
+      case "grid": return `${s} · poutres ${G.fmt(i.X)} × ${G.fmt(i.Y)} m · sous poutre ${G.fmt(i.clear)} m · H ${G.fmt(i.H)} m · ${q.pieces} éléments · ≈ ${Math.round(q.weight)} kg${warn}`;
+      case "line": return `${s} · ${G.fmt(q.length, 2)} m de truss + ${q.cubes} cubes · à ${G.fmt(+p.z || 0)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
+    }
+    return s;
+  }
+
+  /* ---------- dessin (projection 2D quelconque) ---------- */
+  function hull(P) {
+    const pts = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (pts.length < 3) return pts;
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of pts) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = pts.length - 1; i >= 0; i--) { const p = pts[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    up.pop(); lo.pop();
+    return lo.concat(up);
+  }
+  /* parts -> SVG ; proj(p3) -> [x, y] ; depth(part) : ordre de dessin (croissant) ; o.sw = épaisseur des membrures */
+  function svg(parts, proj, depth, o) {
+    o = o || {};
+    const sw = o.sw || 0.04, fo = o.fill != null ? o.fill : 0.4;
+    return parts.map(pt => [depth(pt), pt]).sort((a, b) => a[0] - b[0]).map(([, pt]) => {
+      const L = lines(pt), pp = [];
+      const dd = segs => segs.map(([a, b]) => { const A = proj(a), B = proj(b); pp.push(A, B); return `M${n3(A[0])} ${n3(A[1])}L${n3(B[0])} ${n3(B[1])}`; }).join("");
+      const cs = dd(L.c), ds = dd(L.d), hl = hull(pp);
+      const col = o.mono || pt.col;
+      let s = "";
+      if (hl.length > 2) s += `<path d="M${hl.map(p => n3(p[0]) + " " + n3(p[1])).join("L")}Z" fill="${pt.k === "base" ? "none" : col}" fill-opacity="${pt.k === "cube" ? 0.85 : fo}" ${pt.k === "base" ? `stroke="${col}" stroke-width="${n3(sw)}" stroke-dasharray="${n3(sw * 3)} ${n3(sw * 2)}"` : ""}/>`;
+      if (pt.k !== "base") s += `<path d="${cs}" fill="none" stroke="${pt.k === "cube" ? "#000" : col}" stroke-width="${n3(sw)}" stroke-linecap="round"/>`;
+      if (ds) s += `<path d="${ds}" fill="none" stroke="${col}" stroke-width="${n3(sw * 0.55)}"/>`;
+      return s;
+    }).join("");
+  }
+  const topProj = p => [p[0], p[1]];
+  const topDepth = pt => (pt.k === "piece" ? pt.o[2] + (pt.vert ? pt.len : 0) : pt.c[2] + (pt.k === "cube" ? pt.s / 2 : 0));
+  const txt = (x, y, t, fs, col, anchor) => `<text class="lbl" x="${n3(x)}" y="${n3(y)}" text-anchor="${anchor || "middle"}" font-size="${n3(fs)}" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="${col}" stroke="#fff" stroke-width="${n3(fs * 0.2)}" paint-order="stroke">${esc(t)}</text>`;
+
+  /* objet (repère local) */
+  function shape(it, d) {
+    let item = it, k = 1;
+    if (!it.id) { // icône de bibliothèque : dessin réel mis à l'échelle de la vignette
+      item = Object.assign({}, it, { x: 0, y: 0, rot: 0 });
+      const sz = footprint(item); k = Math.min(it.w / Math.max(sz.w, 0.05), it.h / Math.max(sz.h, 0.05)) * 0.95;
+    }
+    const { parts, info } = build(item, true), p = it.props || {};
+    let s = svg(parts, topProj, topDepth, { sw: it.id ? 0.04 : 0.04 / Math.max(k, 0.01) });
+    if (it.id && FP.view && FP.view.opts.labels !== false) {
+      const fs = Math.max(0.22, Math.min(0.5, (it.w || 1) * 0.12));
+      const lab = d.truss === "tower" ? `↑${G.fmt(info.H)} m` : d.truss === "goal" ? `${G.fmt(info.S)} m · sous poutre ${G.fmt(info.clear)}` : d.truss === "grid" ? `${G.fmt(info.X)}×${G.fmt(info.Y)} · H ${G.fmt(info.H)}` : d.truss === "piece" ? `${G.fmt(lenOf(p.longueur))} m${+p.z ? " @" + G.fmt(+p.z) : ""}` : +p.z ? "@" + G.fmt(+p.z) : "";
+      if (lab) s += txt(0, -(it.h || 0.3) / 2 - fs * 0.35, lab, fs, "#0f172a");
+      if (info.short > 0.004) s += txt(0, (it.h || 0.3) / 2 + fs * 1.1, `⚠ −${G.fmt(info.short)} m`, fs, "#dc2626");
+    }
+    return k !== 1 ? `<g transform="scale(${n3(k)})">${s}</g>` : s;
+  }
+  /* tracé (repère monde) */
+  function pathDraw(it) {
+    const { parts, info } = build(it, false), p = it.props || {};
+    let s = svg(parts, topProj, topDepth, {});
+    (info.gaps || []).forEach(([a, b]) => { s += `<path d="M${n3(a[0])} ${n3(a[1])}L${n3(b[0])} ${n3(b[1])}" stroke="#dc2626" stroke-width="0.12" stroke-dasharray="0.1 0.08"/>`; });
+    let best = null, bl = -1;
+    G.segs(it.pts, it.closed).forEach(([a, b]) => { const l = G.dist(a, b); if (l > bl) { bl = l; best = [a, b]; } });
+    if (best && bl > 1 && it.id) {
+      const [a, b] = best; let ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI; if (ang > 90 || ang < -90) ang += 180;
+      const q = quantities(it), fs = Math.max(0.3, Math.min(0.7, bl * 0.05));
+      s += `<g transform="translate(${n3((a[0] + b[0]) / 2)},${n3((a[1] + b[1]) / 2)}) rotate(${n3(ang)})">${txt(0, -info.b / 2 - fs * 0.5, `${p.nom ? p.nom + " — " : ""}${info.sec} ${wLabel(info.b)} · ${G.fmt(q.length, 1)} m · @${G.fmt(+p.z || 0)} m${info.short > 0.004 ? " · ⚠ −" + G.fmt(info.short) + " m" : ""}`, fs, it.color)}</g>`;
+    }
+    return s;
+  }
+  /* emprise vue de dessus (centrée sur l'origine de l'objet) */
+  function footprint(it) {
+    const { parts } = build(Object.assign({}, it, { x: 0, y: 0, rot: 0 }), true);
+    let mx = 0, my = 0;
+    parts.forEach(pt => lines(pt).c.forEach(sg => sg.forEach(q => { mx = Math.max(mx, Math.abs(q[0])); my = Math.max(my, Math.abs(q[1])); })));
+    return { w: Math.max(0.05, 2 * mx + TUBE), h: Math.max(0.05, 2 * my + TUBE) };
+  }
+  function autoSize(it) { const f = footprint(it); it.w = +f.w.toFixed(3); it.h = +f.h.toFixed(3); }
+  function fitToSize(it, w, h) {
+    const d = C.by[it.type], p = it.props, b = widthOf(p), pl = PLATES[p.embase] != null ? PLATES[p.embase] : 0.6, ext = Math.max(pl, b);
+    if (d.truss === "piece" && p.pose !== "Verticale") { const L = STD.reduce((a, l) => (Math.abs(l - w) < Math.abs(a - w) ? l : a), STD[0]); p.longueur = lLabel(L).replace(",", "."); }
+    if (d.truss === "goal") p.portee = Math.max(0.5, Math.round((w - ext - b) * 2) / 2);
+    if (d.truss === "grid") { p.portee = Math.max(0.5, Math.round((w - ext - b) * 2) / 2); p.profondeur = Math.max(0.5, Math.round((h - ext - b) * 2) / 2); }
+    autoSize(it);
+  }
+
+  /* toutes les pièces en coordonnées monde (vue 3D, export) */
+  function worldParts(it) { return build(it, false).parts.map(p => Object.assign(p, { id: it.id })); }
+  /* hauteur du dessus d'un élément (accroches verticales en vue de face / de côté) */
+  const topOf = it => build(it, true).info.top || 0;
+
+  /* ---------- catalogue ---------- */
+  const nom = { key: "nom", label: "Nom", type: "text" };
+  const SEC = { key: "section", label: "Section", type: "select", options: SECS };
+  const LARG = { key: "largeur", label: "Largeur", type: "select", options: WIDTHS };
+  const Z = { key: "z", label: "Bas du truss à (m du sol)", type: "number", step: 0.05 };
+  const LENS = { key: "longueurs", label: "Longueurs dispo (m)", type: "text" };
+  const EMB = { key: "embase", label: "Embase", type: "select", options: Object.keys(PLATES) };
+  const cat = "Truss & levage", base = { cat, layer: "truss", auto: "truss", shape: "truss" };
+  const defs = [
+    Object.assign({ type: "truss", name: "Truss — élément droit", w: 2, h: 0.29, color: "#3b82f6", ref: "TR", truss: "piece",
+      props: [nom, SEC, LARG, { key: "longueur", label: "Longueur", type: "select", options: STD.map(l => l + " m") }, { key: "pose", label: "Pose", type: "select", options: ["Horizontale", "Verticale"] }, Z],
+      defaults: { nom: "", section: "Carré", largeur: "29 cm", longueur: "2 m", pose: "Horizontale", z: 0 } }, base),
+    Object.assign({ type: "trussCube", name: "Truss — cube / angle", w: 0.29, h: 0.29, color: CUBE_COL, ref: "CB", truss: "cube",
+      props: [nom, SEC, LARG, Z], defaults: { nom: "", section: "Carré", largeur: "29 cm", z: 0 } }, base),
+    Object.assign({ type: "trussTower", name: "Tour / pied de truss", w: 0.6, h: 0.6, color: "#0f766e", ref: "TW", truss: "tower",
+      props: [nom, SEC, LARG, { key: "hauteur", label: "Hauteur du fût (m, hors cube)", type: "number", step: 0.25 }, EMB, { key: "cube", label: "Cube en tête", type: "checkbox" }, LENS, Z],
+      defaults: { nom: "", section: "Carré", largeur: "29 cm", hauteur: 4, embase: "Plaque de pied 60 cm", cube: true, longueurs: DEF_LENS, z: 0 } }, base),
+    Object.assign({ type: "trussGoal", name: "Portique truss (goal-post)", w: 8.6, h: 0.6, color: "#0f766e", ref: "PT", truss: "goal",
+      props: [nom, SEC, LARG, { key: "portee", label: "Longueur de poutre (m)", type: "number", step: 0.5 }, { key: "hauteur", label: "Hauteur des pieds (m, sous cube)", type: "number", step: 0.25 }, EMB, LENS, Z],
+      defaults: { nom: "", section: "Carré", largeur: "29 cm", portee: 8, hauteur: 4, embase: "Plaque de pied 60 cm", longueurs: DEF_LENS, z: 0 } }, base),
+    Object.assign({ type: "trussGrid", name: "Grill truss sur 4 tours", w: 10.6, h: 8.6, color: "#0f766e", ref: "GR", truss: "grid",
+      props: [nom, SEC, LARG, { key: "portee", label: "Poutres X (m)", type: "number", step: 0.5 }, { key: "profondeur", label: "Poutres Y (m)", type: "number", step: 0.5 }, { key: "hauteur", label: "Hauteur des pieds (m, sous cube)", type: "number", step: 0.25 }, EMB, LENS, Z],
+      defaults: { nom: "", section: "Carré", largeur: "29 cm", portee: 10, profondeur: 8, hauteur: 5, embase: "Plaque de pied 60 cm", longueurs: DEF_LENS, z: 0 } }, base),
+    { type: "trussLine", name: "Truss — ligne (tracé auto)", cat, layer: "truss", w: 1, h: 1, color: "#0f766e", ref: "TL", path: true, kind: "truss", truss: "line", minPts: 2,
+      props: [nom, SEC, LARG, Z, LENS], defaults: { nom: "", section: "Carré", largeur: "29 cm", z: 4, longueurs: DEF_LENS } },
+  ];
+  defs.forEach(d => { C.list.push(d); C.by[d.type] = d; });
+  const si = C.LAYERS.findIndex(l => l.id === "structures");
+  if (!C.LAYERS.some(l => l.id === "truss")) C.LAYERS.splice(si + 1, 0, { id: "truss", name: "Truss & levage", color: "#0f766e" });
+  C.SHAPES.truss = shape;
+  C.PATHS.truss = pathDraw;
+
+  const oAuto = C.autoSize, oFit = C.fitToSize, oQ = C.quantities, oSum = C.summary;
+  C.autoSize = function (it) { return isTruss(it) && !it.pts ? autoSize(it) : isTruss(it) ? undefined : oAuto.call(this, it); };
+  C.fitToSize = function (it, w, h) { return isTruss(it) && !it.pts ? fitToSize(it, w, h) : oFit.call(this, it, w, h); };
+  C.quantities = function (it) { return isTruss(it) ? quantities(it) : oQ.call(this, it); };
+  C.summary = function (it) { return isTruss(it) ? summary(it) : oSum.call(this, it); };
+
+  /* accroche du tracé : longueur de segment = cube + somme d'éléments (pas = plus petit élément dispo) */
+  function snapSeg(type, last, p, props) {
+    const d = C.by[type], pr = Object.assign({}, d.defaults, props || {}), b = widthOf(pr), st = Math.min(...avail(pr));
+    const L = G.dist(last, p); if (L < 1e-6) return p;
+    const L2 = b + Math.max(1, Math.round((L - b) / st)) * st;
+    return [last[0] + ((p[0] - last[0]) / L) * L2, last[1] + ((p[1] - last[1]) / L) * L2];
+  }
+
+  FP.truss = { SECS, WIDTHS, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
+  if (typeof module !== "undefined") module.exports = FP.truss;
+})(typeof window !== "undefined" ? window : globalThis);

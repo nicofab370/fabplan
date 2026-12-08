@@ -166,3 +166,20 @@ body.ro [data-cmd=maprot] { display: none !important; }
 }
 body.ro #tab-objects input[data-gname] { pointer-events: none; }
 #modal details.ov { margin: 6px 0; } #modal details.ov summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+
+/* vue 3D / ortho (truss) */
+#v3d { position: absolute; inset: 0; z-index: 6; background: #f8fafc; display: flex; flex-direction: column; }
+#v3d.hidden { display: none; }
+#v3d canvas { flex: 1; width: 100%; min-height: 0; display: block; touch-action: none; cursor: grab; }
+#v3d .v3-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px 8px; background: #fff; border-bottom: 1px solid #e2e8f0; font-size: 12px; }
+#v3d .v3-bar button.on { background: #0f766e; color: #fff; border-color: #0f766e; }
+#v3d .v3-bar .sep { width: 1px; height: 20px; background: #e2e8f0; margin: 0 4px; }
+#v3d .v3-bar .x { margin-left: auto; }
+#v3d .v3-leg { position: absolute; left: 8px; bottom: 28px; display: flex; flex-wrap: wrap; gap: 4px 10px; max-width: 70%; background: rgba(255,255,255,.92); padding: 5px 8px; border-radius: 8px; font-size: 11px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+#v3d .v3-leg span { display: inline-flex; align-items: center; gap: 4px; }
+#v3d .v3-leg i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.25); display: inline-block; }
+#v3d .v3-help { position: absolute; left: 8px; bottom: 6px; font-size: 11px; color: #64748b; }
+#v3d .v3-sel { position: absolute; right: 8px; top: 48px; max-width: 320px; font-size: 12px; }
+#v3d .v3-sel.on { background: #fff; border: 2px solid #0284c7; border-radius: 8px; padding: 6px 8px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+#v3d .v3-sel label { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+#v3d .v3-sel input { width: 70px; }
