@@ -229,6 +229,8 @@
       d.props.filter(p => !p.when || p.when(it.props)).forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key], it.props)); });
       if (FP.truss && FP.truss.isTruss(it) && !["piece", "cube"].includes(d.truss)) {
         const T = FP.truss, k = T.serieOf(it.props), used = T.avail(it.props);
+        const cs = Object.values(C().quantities(it).bom || {}).filter(r => r.k === "cube");
+        if (cs.length) h += this.field("Coins / jonctions", cs.map(r => `<span class="${r.ok ? "" : "warn"}">${r.n} × <b>${esc(r.ref)}</b> <span class="muted">${esc(r.label)}</span></span>`).join("<br>") + `<br><span class="muted">automatiques là où le tracé tourne ou se raccorde · total dans 🏗 Structure</span>`);
         h += this.field(`Éléments ${k} utilisés`, `<span style="display:flex;flex-wrap:wrap;gap:2px 10px">${T.SERIES[k].lens.map(l => `<label class="chk" title="${T.refOf(k, l)}"><input type="checkbox" data-lens="${l}" ${used.includes(l) ? "checked" : ""}> <i class="sw" style="display:inline-block;width:9px;height:9px;background:${T.colorOf(l)}"></i> ${G.fmt(l)} m</label>`).join("")}</span><span class="muted">seules les longueurs du catalogue Global Truss ${k} sont utilisées</span>`);
       }
       h += this.field("Verrouillé", `<input type="checkbox" data-f="locked" ${it.locked ? "checked" : ""}>`);

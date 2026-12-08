@@ -62,7 +62,7 @@ Cliquez **Exemple** pour voir un plan complet.
      | Croix 4 directions | C41 |
      | Croix 5 directions | C55 |
 
-     Les cubes d'extrémité et de jonction droite restent génériques.
+     La référence est écrite **sur le plan** à côté de chaque coin, et listée dans les propriétés de la ligne (« Coins / jonctions »). Les cubes d'extrémité et de jonction droite restent génériques.
    - **Coins de truss** : en traçant une ligne de truss, chaque changement de direction se cale sur un coin du catalogue (45°, 60°, 90°, 120°, 135° ou droit). L'info-bulle affiche « coin 90° ✔ ». Même chose en déplaçant un sommet. Alt = libre (coin hors catalogue signalé).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
    - **Longueurs fixes** : un panneau Heras fait 3,5 m, point. Le tracé s'adapte aux panneaux (et pas l'inverse) : chaque segment est recalé sur un nombre **entier** d'éléments, en dessinant comme en déplaçant un sommet.
