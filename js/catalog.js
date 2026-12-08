@@ -285,8 +285,18 @@
   /* ---------- tracés ---------- */
   function pathD(pts, closed) { return pts.map((p, i) => (i ? "L" : "M") + n3(p[0]) + " " + n3(p[1])).join("") + (closed ? "Z" : ""); }
 
-  function sideSign(it, a, b) {
-    const s = it.props.cote;
+  /* plots Heras (vue de dessus) : L = longueur perpendiculaire à la clôture, W = largeur, trous des tubes à ±hole */
+  const HERAS_PLOTS = {
+    "Béton 33 kg (72 × 23 cm)": { L: 0.72, W: 0.23, kg: 33, fill: "#d6d3d1", stroke: "#57534e", hole: 0.055 },
+    "Caoutchouc / PVC 25 kg (65 × 22 cm)": { L: 0.65, W: 0.22, kg: 25, fill: "#374151", stroke: "#111827", hole: 0.055 },
+    "Plastique lesté 18 kg (60 × 20 cm)": { L: 0.6, W: 0.2, kg: 18, fill: "#fb923c", stroke: "#9a3412", hole: 0.05 },
+  };
+  const ETAIS = { "Aucun": 0, "1 tous les 3 panneaux": 3, "1 tous les 2 panneaux": 2, "1 par panneau": 1 };
+  const plotOf = it => HERAS_PLOTS[it.props.plot] || HERAS_PLOTS[Object.keys(HERAS_PLOTS)[0]];
+  /* étais : indices des panneaux étayés (au milieu du panneau), côté protégé (intérieur d'une clôture fermée) */
+  const stayEvery = it => ETAIS[it.props.etais] || 0;
+  function sideSign(it, a, b, key) {
+    const s = it.props[key || "cote"];
     if (s === "Gauche") return -1;
     if (s === "Droite") return 1;
     const c = G.centroid(it.pts);
@@ -392,11 +402,52 @@
     return `<g transform="translate(${n3((a[0] + b[0]) / 2)},${n3((a[1] + b[1]) / 2)}) rotate(${n3(ang)})"><text class="lbl" y="${n3(-fs * 0.55)}" text-anchor="middle" font-size="${n3(fs)}" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="${color || it.color}" stroke="#fff" stroke-width="${n3(fs * 0.2)}" paint-order="stroke">${esc(txt)}</text></g>`;
   }
 
+  /* Heras, vue précise : panneau (cadre Ø 4 cm + halo lisible de loin), tubes dans les plots, étais */
+  function herasSeg(it, d, g, feet) {
+    const { a, n, L, mod, over, starts, ux, uy, removed, ang } = g, col = it.color, P = plotOf(it), every = stayEvery(it);
+    let s = "";
+    const sg = every ? -sideSign(it, a, [a[0] + ux * L, a[1] + uy * L], "coteEtais") : 0;
+    starts.forEach((st, k) => {
+      if (removed.has(k)) return;
+      const ov = over && k === n - 1 && n > 1, o = ov ? 0.3 : 0, nx = -uy * o, ny = ux * o;
+      const x0 = a[0] + ux * st + nx, y0 = a[1] + uy * st + ny, x1 = x0 + ux * mod, y1 = y0 + uy * mod;
+      const ln = `x1="${n3(x0)}" y1="${n3(y0)}" x2="${n3(x1)}" y2="${n3(y1)}"`;
+      s += `<line ${ln} stroke="${col}" stroke-opacity="0.28" stroke-width="0.16"/><line ${ln} stroke="${col}" stroke-width="0.045"${ov ? ' stroke-dasharray="0.2 0.1"' : ""}/>`;
+      // montants intermédiaires (vue de dessus : petits traits tous les ~1,2 m)
+      for (let t = 1.17; t < mod - 0.3; t += 1.17) { const x = x0 + ux * t, y = y0 + uy * t; s += `<line x1="${n3(x - uy * 0.04)}" y1="${n3(y + ux * 0.04)}" x2="${n3(x + uy * 0.04)}" y2="${n3(y - ux * 0.04)}" stroke="${col}" stroke-width="0.025"/>`; }
+      feet.push({ x: x0, y: y0, ang, ux, uy, side: 1 }, { x: x1, y: y1, ang, ux, uy, side: -1 });
+      // étai (jambe de force) au milieu du panneau, avec son propre plot
+      if (every && (k % every === Math.floor(every / 2))) {
+        const mx = x0 + ux * mod / 2, my = y0 + uy * mod / 2, ex = mx - uy * sg * 1.3, ey = my + ux * sg * 1.3;
+        s += `<line class="etai" x1="${n3(mx)}" y1="${n3(my)}" x2="${n3(ex)}" y2="${n3(ey)}" stroke="#57534e" stroke-width="0.05"/>` +
+          `<g transform="translate(${n3(ex)},${n3(ey)}) rotate(${n3(ang)})"><rect x="${n3(-P.L / 2)}" y="${n3(-P.W / 2)}" width="${P.L}" height="${P.W}" rx="0.03" fill="${P.fill}" stroke="${P.stroke}" stroke-width="0.02"/></g>`;
+      }
+    });
+    return s;
+  }
+  /* plots : un par jonction (2 tubes + collier), un en bout (1 tube) ; fusion aux angles */
+  function herasFeet(it, feet) {
+    const P = plotOf(it), M = [];
+    feet.forEach(f => { const m = M.find(o => Math.hypot(o.x - f.x, o.y - f.y) < 0.08); if (m) m.n.push(f); else M.push({ x: f.x, y: f.y, ang: f.ang, n: [f] }); });
+    return M.map(m => {
+      const two = m.n.length > 1;
+      let g = `<g class="plot" transform="translate(${n3(m.x)},${n3(m.y)}) rotate(${n3(m.ang)})">` +
+        `<rect x="${n3(-P.W / 2)}" y="${n3(-P.L / 2)}" width="${P.W}" height="${P.L}" rx="0.035" fill="${P.fill}" stroke="${P.stroke}" stroke-width="0.02"/>` +
+        // trous des tubes, dans l'axe de la clôture + poignée moulée aux extrémités
+        [-P.hole, P.hole].map(x => `<circle cx="${n3(x)}" cy="0" r="0.026" fill="${P.stroke}" fill-opacity="0.6"/>`).join("") +
+        [-1, 1].map(k => `<line x1="${n3(-P.W * 0.25)}" y1="${n3(k * (P.L / 2 - 0.06))}" x2="${n3(P.W * 0.25)}" y2="${n3(k * (P.L / 2 - 0.06))}" stroke="${P.stroke}" stroke-width="0.015"/>`).join("");
+      // tubes des panneaux (Ø 4 cm) dans les trous de l'axe
+      m.n.slice(0, 2).forEach((f, i) => { const x = two ? (i ? P.hole : -P.hole) : -f.side * P.hole; g += `<circle cx="${n3(x)}" cy="0" r="0.022" fill="${it.color}" stroke="#111" stroke-width="0.008"/>`; });
+      if (two) g += `<rect class="collier" x="${n3(-P.hole - 0.035)}" y="-0.03" width="${n3(2 * P.hole + 0.07)}" height="0.06" rx="0.02" fill="none" stroke="#1f2937" stroke-width="0.018"/>`;
+      return g + "</g>";
+    }).join("");
+  }
+
   const PATHS = {
     barrier(it, d) {
       const col = it.color;
       let s = "";
-      const lay = barrierLayout(it, d);
+      const lay = barrierLayout(it, d), feet = [];
       lay.forEach(({ a, b, n, L, mod, over, starts, ux, uy, removed, ops }) => {
         // ouvertures (sorties / entrées dans la clôture) : trait vert pointillé à la place des éléments retirés
         ops.forEach(o => { const t0 = Math.max(0, o.t0), t1 = Math.min(L, o.t1); if (t1 > t0) s += `<line x1="${n3(a[0] + ux * t0)}" y1="${n3(a[1] + uy * t0)}" x2="${n3(a[0] + ux * t1)}" y2="${n3(a[1] + uy * t1)}" stroke="#16a34a" stroke-width="0.08" stroke-dasharray="0.25 0.15"/>`; });
@@ -411,6 +462,7 @@
           if (over) s += overTag(it, a, ux, uy, Math.max(0, L - mod), over, ang);
           return;
         }
+        if (d.style === "heras") { s += herasSeg(it, d, { a, n, L, mod, over, starts, ux, uy, removed, ang }, feet); return; }
         // un trait par élément ; l'élément qui chevauche est décalé pour rester lisible
         const off = d.style === "heras" ? 0.22 : 0.15;
         starts.forEach((st, k) => {
@@ -427,6 +479,7 @@
         });
         if (over) s += overTag(it, a, ux, uy, Math.max(0, L - mod), over, ang);
       });
+      if (d.style === "heras") s += herasFeet(it, feet);
       const q = FP.catalog.quantities(it);
       return s + lengthTag(it, `${G.fmt(q.length, 1)} m · ${q.units} ${d.unit}`);
     },
@@ -626,9 +679,11 @@
     fixed: o.style !== "cloture",
     props: [...(o.style === "cloture" ? [{ key: "module", label: "Longueur d'un élément (m)", type: "number", step: 0.05 }] : []),
       { key: "chevauchement", label: "Chevauchement autorisé", type: "checkbox" },
+      ...(o.style === "heras" ? [{ key: "plot", label: "Plots (bases)", type: "select", options: Object.keys(HERAS_PLOTS) }, { key: "etais", label: "Étais (jambes de force)", type: "select", options: Object.keys(ETAIS) },
+        { key: "coteEtais", label: "Étais côté", type: "select", options: ["Auto", "Gauche", "Droite"], when: p => (ETAIS[p.etais] || 0) > 0 }] : []),
       ...(o.style === "crash" ? [{ key: "profondeur", label: "Profondeur semelle (m)", type: "number", step: 0.1 }, { key: "cote", label: "Semelle côté", type: "select", options: ["Auto", "Gauche", "Droite"] }] : []),
       { key: "modele", label: "Modèle", type: "select", options: o.models }, { key: "fonction", label: "Fonction", type: "text" }],
-  }, o, { defaults: Object.assign({ module: o.module, modele: o.models[0], fonction: o.fonction }, o.style === "crash" ? { profondeur: 1.2, cote: "Auto" } : {}) }));
+  }, o, { defaults: Object.assign({ module: o.module, modele: o.models[0], fonction: o.fonction }, o.style === "crash" ? { profondeur: 1.2, cote: "Auto" } : o.style === "heras" ? { plot: Object.keys(HERAS_PLOTS)[0], etais: "Aucun", coteEtais: "Auto" } : {}) }));
   barrier({ type: "heras", name: "Heras (3,5 m)", color: "#ea580c", ref: "HER", style: "heras", module: 3.5, unit: "panneaux", models: ["Heras grillagée 3,5×2 m", "Heras opaque", "Heras + bâche", "Heras anti-escalade"], fonction: "Clôture" });
   barrier({ type: "nadar", name: "Nadar (2,5 m)", color: "#f97316", ref: "NAD", style: "nadar", module: 2.5, unit: "nadars", models: ["Nadar 2,5 m", "Nadar renforcée 2,5 m"], fonction: "Canalisation" });
   barrier({ type: "crash", name: "Crash barrière (1 m)", color: "#dc2626", ref: "CRA", style: "crash", module: 1, unit: "modules", models: ["Crash alu 1 m", "Crash acier 1 m", "Mojo"], fonction: "Front de scène" });
@@ -671,7 +726,7 @@
   const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    TABLE_CUSTOM, tableCell, tableSvg, BENCH, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
+    TABLE_CUSTOM, HERAS_PLOTS, ETAIS, tableCell, tableSvg, BENCH, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
     /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
     autoSize(it) {
       const d = BY[it.type]; if (!d || !d.auto) return;
@@ -749,7 +804,14 @@
         q.openings = lay.reduce((a, s) => a.concat(s.ops.filter(o => [...s.removed].some(k => Math.min(s.starts[k] + s.mod, o.t1) - Math.max(s.starts[k], o.t0) > 0.05)).map(o => o.e)), []);
         q.removed = lay.reduce((a, s) => a + s.removed.size, 0);
         const groups = lay.reduce((a, s) => a + [...s.removed].filter(k => !s.removed.has(k - 1)).length, 0);
-        if (d.style === "heras") { q.feet = q.units + (it.closed ? 0 : 1) + breaks + groups; q.clamps = Math.max(0, (it.closed ? q.units : q.units - 1) - breaks - groups); }
+        if (d.style === "heras") {
+          q.feet = q.units + (it.closed ? 0 : 1) + breaks + groups; q.clamps = Math.max(0, (it.closed ? q.units : q.units - 1) - breaks - groups);
+          const ev = stayEvery(it);
+          q.stays = ev ? lay.reduce((a, sg) => a + sg.starts.filter((_, k) => !sg.removed.has(k) && k % ev === Math.floor(ev / 2)).length, 0) : 0;
+          const P = plotOf(it);
+          q.plot = (it.props.plot || Object.keys(HERAS_PLOTS)[0]).split(" ")[0].toLowerCase();
+          q.feetKg = (q.feet + q.stays) * P.kg;
+        }
       }
       if (d.kind === "zone") {
         q.area = G.area(it.pts);

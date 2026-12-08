@@ -184,7 +184,7 @@
         if (d.kind === "barrier" || d.kind === "band") h += this.field("Tracé fermé", `<input type="checkbox" data-f="closed" ${it.closed ? "checked" : ""}>`);
         h += this.field("Longueur", `<b>${G.fmt(q.length)} m</b>`);
         if (d.kind === "barrier") {
-          h += this.field("Matériel", `<b>${q.units} ${d.unit} de ${G.fmt(q.module)} m</b>${q.feet ? ` + ${q.feet} plots` : ""}${q.clamps ? ` + ${q.clamps} colliers` : ""}`);
+          h += this.field("Matériel", `<b>${q.units} ${d.unit} de ${G.fmt(q.module)} m</b>${q.feet ? ` + ${q.feet} plots${q.plot ? " " + q.plot : ""}` : ""}${q.clamps ? ` + ${q.clamps} colliers` : ""}${q.stays ? ` + ${q.stays} étais (+ ${q.stays} plots)` : ""}${q.feetKg ? `<br><span class="muted">Lest au sol : ≈ ${G.fmt(q.feetKg, 0)} kg de plots</span>` : ""}`);
           h += this.field("Éléments", d.fixed ? `<span class="muted">longueur fixe ${G.fmt(q.module)} m — jamais redimensionnés. Tracé en éléments entiers ; <b>Alt</b> en dessinant / en déplaçant un sommet = longueur libre (chevauchement manuel).</span>` : `<span class="muted">longueur réglable ci-dessous</span>`);
           if (q.overlaps.length) h += `<label></label><div class="${it.props.chevauchement ? "muted" : "warnbox"}">${it.props.chevauchement ? "Chevauchements (manuels)" : "⚠ Chevauchement non autorisé"} : ${q.overlaps.map(o => `segment ${o.seg + 1} → ${G.fmt(o.m)} m`).join(", ")}<br><button data-act="fitpanels">↔ Ajuster en éléments entiers</button></div>`;
         }

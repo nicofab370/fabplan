@@ -90,6 +90,11 @@ Cliquez **Exemple** pour voir un plan complet.
      - La surface de la zone intérieure n'est pas comptée deux fois.
      - Sélectionnez une zone pour voir ses passages **en vert** sur le plan et le détail dans Propriétés → Évacuation.
    - **Sorties éloignées** : une sortie posée sur la clôture du site, loin du bord de la zone public (jusqu'à 60 m), compte pour la zone la plus proche si le chemin est libre, sans barrière ni mur à traverser. Le chemin s'affiche en pointillé vert quand la zone est sélectionnée.
+   - **Heras en vue précise** :
+     - Chaque plot est dessiné à ses vraies dimensions, perpendiculaire à la clôture, avec les trous, les tubes des panneaux (Ø 4 cm) et le **collier** aux jonctions. Il y a un seul plot par jonction, y compris aux angles.
+     - De loin, un halo garde la clôture lisible.
+     - **Plots (bases)** : béton 33 kg (72 × 23 cm), caoutchouc / PVC 25 kg (65 × 22 cm) ou plastique lesté 18 kg (60 × 20 cm). Le poids total des plots (lest au sol) est affiché.
+     - **Étais (jambes de force)** : un tous les 3 panneaux, tous les 2, ou un par panneau, chacun avec son plot. Ils se placent côté intérieur, ou à gauche / à droite au choix. Ils sont comptés dans les propriétés et le rapport.
    - **Sorties et entrées dans les Heras / Nadar** : déposez une sortie de secours, une sortie, une entrée ou un accès secours sur une ligne de barrières.
      - Elle s'accroche à la ligne, se cale sur les panneaux et devient une **ouverture**.
      - Les panneaux en face sont retirés du quantitatif, et les plots et colliers sont recomptés.
