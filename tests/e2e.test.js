@@ -704,6 +704,22 @@ const SHOTS = process.env.SHOTS;
     assert.ok(/places en \d+ rang/.test(await page.textContent("#tab-props")));
   });
 
+  await test("sets brasserie (table + 2 bancs) dans une zone, posés bout à bout", async () => {
+    await closeModal();
+    await ev(() => { FP.tools.setTool("select"); FP.store.select([]); FP.view.fit({ x0: 645, y0: -3, x1: 672, y1: 16 }); });
+    await page.click('.lib-item[data-type="brasserieFill"]');
+    await ev(() => { FP.view.opts.snap = false; });
+    for (const [x, y] of [[650, 0], [668, 0], [668, 12], [650, 12], [650, 0]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
+    await ev(() => { FP.view.opts.snap = true; FP.tools.setTool("select"); });
+    const it = await ev(() => FP.store.doc.items.filter(i => i.type === "brasserieFill").pop());
+    assert.ok(it && it.closed, "zone non fermée");
+    await page.evaluate(id => FP.store.select([id]), it.id);
+    const q = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)), it.id);
+    assert.ok(q.tables >= 10 && q.benches === 2 * q.tables && q.seats === 8 * q.tables, JSON.stringify(q));
+    assert.ok(/sets brasserie/.test(await page.textContent("#tab-props")));
+    await shot("brasserie");
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

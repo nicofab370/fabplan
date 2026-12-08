@@ -67,7 +67,8 @@
   const TABLES = {
     "Ronde Ø1,5 (8 pl.)": { round: 1.5, places: 8 }, "Ronde Ø1,8 (10 pl.)": { round: 1.8, places: 10 },
     "Rectangle 1,8 × 0,75 (6 pl.)": { w: 1.8, h: 0.75, places: 6 }, "Rectangle 1,8 × 0,75 (8 pl., bouts)": { w: 1.8, h: 0.75, places: 8 },
-    "Set brasserie 2,2 × 0,5 (8 pl.)": { w: 2.2, h: 0.5, places: 8, bench: true }, "Mange-debout Ø0,8 (4 pl.)": { round: 0.8, places: 4, standing: true },
+    "Set brasserie 2,2 × 0,5 (8 pl.)": { w: 2.2, h: 0.5, places: 8, bench: true }, "Set brasserie 2,2 × 0,7 large (10 pl.)": { w: 2.2, h: 0.7, places: 10, bench: true },
+    "Set brasserie 2,0 × 0,5 (8 pl.)": { w: 2.0, h: 0.5, places: 8, bench: true }, "Set brasserie 1,8 × 0,5 (6 pl.)": { w: 1.8, h: 0.5, places: 6, bench: true }, "Mange-debout Ø0,8 (4 pl.)": { round: 0.8, places: 4, standing: true },
     "Ronde Ø1,2 (6 pl.)": { round: 1.2, places: 6 }, "Ronde Ø2,1 (12 pl.)": { round: 2.1, places: 12 },
     "Carrée 0,8 × 0,8 (4 pl.)": { w: 0.8, h: 0.8, places: 4 }, "Carrée 1,2 × 1,2 (8 pl.)": { w: 1.2, h: 1.2, places: 8 },
     "Rectangle 1,2 × 0,8 (4 pl.)": { w: 1.2, h: 0.8, places: 4 }, "Rectangle 2,4 × 0,8 (10 pl., bouts)": { w: 2.4, h: 0.8, places: 10 },
@@ -85,16 +86,38 @@
   /* changement de table : le nombre de places reprend celui du nouveau modèle */
   function syncTable(p) {
     const key = p.table === "Sur mesure" ? [p.table, p.tableForme, p.tableL, p.tableP].join("|") : p.table;
-    if (p.tablePrec !== undefined && p.tablePrec !== key) p.places = tableOf(p).places;
+    if (p.tablePrec !== undefined && p.tablePrec !== key) {
+      const t = tableOf(p), was = TABLES[p.tablePrec] || {};
+      p.places = t.places;
+      // sets brasserie : posés bout à bout dans le rang ; retour aux tables : même espace partout
+      if (t.bench && !was.bench) p.espaceL = 0.3;
+      else if (!t.bench && was.bench) p.espaceL = +p.espace || 0;
+    }
     p.tablePrec = key;
   }
+  /* set brasserie : banc de 0,25 m de profondeur à 0,15 m de la table, de chaque côté, sur toute la longueur */
+  const BENCH = { gap: 0.15, d: 0.25 };
+  /* emprise d'une table + ses assises : chaises (0,55 m tout autour) ou bancs (devant / derrière seulement) */
+  function tableCell(p) {
+    const t = tableOf(p), tw = t.round || t.w, th = t.round || t.h;
+    const chx = t.standing || t.bench ? 0 : 0.55, chy = t.standing ? 0 : t.bench ? BENCH.gap + BENCH.d : 0.55;
+    const e = Math.max(0, +p.espace || 0), eL = p.espaceL === "" || p.espaceL == null || !isFinite(+p.espaceL) ? e : Math.max(0, +p.espaceL);
+    return { t, tw, th, cw: tw + 2 * chx, chh: th + 2 * chy, e, eL, places: Math.max(0, Math.round(+p.places || t.places)) };
+  }
+  /* dessin d'une table centrée en (cx, cy) : [table + bancs (remplis), chaises (contour)] */
+  function tableSvg(c, cx, cy) {
+    const { t, tw, th } = c;
+    let tab = t.round ? `<circle cx="${n3(cx)}" cy="${n3(cy)}" r="${n3(tw / 2)}"/>` : `<rect x="${n3(cx - tw / 2)}" y="${n3(cy - th / 2)}" width="${n3(tw)}" height="${n3(th)}"/>`, ch = "";
+    if (t.bench) [-1, 1].forEach(sg => { tab += `<rect x="${n3(cx - tw / 2)}" y="${n3(cy + sg * (th / 2 + BENCH.gap) - (sg < 0 ? BENCH.d : 0))}" width="${n3(tw)}" height="${n3(BENCH.d)}" fill-opacity="0.6"/>`; });
+    else if (!t.standing) seatsAround(t, tw, th, c.places).forEach(([sx, sy, a]) => { ch += `<rect x="-0.21" y="-0.2" width="0.42" height="0.4" transform="translate(${n3(cx + sx)},${n3(cy + sy)}) rotate(${n3(a)})"/>`; });
+    return [tab, ch];
+  }
   function tableLayout(it) {
-    const p = it.props || {}, t = tableOf(p);
-    const tw = t.round || t.w, th = t.round || t.h, ch = t.standing ? 0 : 0.55; // chaise + recul
-    const cw = tw + 2 * ch, chh = th + 2 * ch, e = Math.max(0, +p.espace || 0);
+    const p = it.props || {}, c = tableCell(p), t = c.t, tw = c.tw, th = c.th;
+    const cw = c.cw, chh = c.chh, e = c.e, eL = c.eL;
     const C = Math.max(1, Math.round(+p.colonnes || 1)), R = Math.max(1, Math.round(+p.rangees || 1));
-    const places = Math.max(0, Math.round(+p.places || t.places));
-    return { t, tw, th, cw, chh, C, R, places, W: C * cw + (C - 1) * e, H: R * chh + (R - 1) * e, e, count: C * R, seats: C * R * places };
+    const places = c.places;
+    return { t, tw, th, cw, chh, C, R, places, W: C * cw + (C - 1) * eL, H: R * chh + (R - 1) * e, e, eL, count: C * R, seats: C * R * places, cell: c };
   }
   function seatsAround(t, tw, th, n) {
     const out = [];
@@ -204,16 +227,22 @@
       // dossiers (côté opposé à la scène = bas du bloc en repère local)
       return s + `<g class="lbl">${label({ w: L.W, h: L.H }, L.count + " places", Math.min(1.2, L.W / 9), "#111")}</g>`;
     },
+    /* set brasserie seul : table au centre, un banc sur chaque long côté (dimensions = emprise) */
+    brasserie(it) {
+      const w = it.w, h = it.h, bd = Math.min(BENCH.d, h * 0.2), th = Math.max(0.2, h - 2 * (bd + Math.min(BENCH.gap, h * 0.12)));
+      const f = `fill="${it.color}" stroke="${it.color}" stroke-width="0.03"`;
+      return `<rect x="${n3(-w / 2)}" y="${n3(-th / 2)}" width="${n3(w)}" height="${n3(th)}" ${f} fill-opacity="0.35"/>` +
+        `<rect x="${n3(-w / 2)}" y="${n3(-h / 2)}" width="${n3(w)}" height="${n3(bd)}" ${f} fill-opacity="0.6"/><rect x="${n3(-w / 2)}" y="${n3(h / 2 - bd)}" width="${n3(w)}" height="${n3(bd)}" ${f} fill-opacity="0.6"/>`;
+    },
     tableGrid(it) {
       const L = tableLayout(it), x0 = -L.W / 2, y0 = -L.H / 2;
       let tab = "", ch = "";
       for (let r = 0; r < L.R; r++) for (let c = 0; c < L.C; c++) {
-        const cx = x0 + c * (L.cw + L.e) + L.cw / 2, cy = y0 + r * (L.chh + L.e) + L.chh / 2;
-        tab += L.t.round ? `<circle cx="${n3(cx)}" cy="${n3(cy)}" r="${n3(L.tw / 2)}"/>` : `<rect x="${n3(cx - L.tw / 2)}" y="${n3(cy - L.th / 2)}" width="${n3(L.tw)}" height="${n3(L.th)}"/>`;
-        if (!L.t.standing) seatsAround(L.t, L.tw, L.th, L.places).forEach(([sx, sy, a]) => { ch += `<rect x="-0.21" y="-0.2" width="0.42" height="0.4" transform="translate(${n3(cx + sx)},${n3(cy + sy)}) rotate(${n3(a)})"/>`; });
+        const cx = x0 + c * (L.cw + L.eL) + L.cw / 2, cy = y0 + r * (L.chh + L.e) + L.chh / 2;
+        const [a, b] = tableSvg(L.cell, cx, cy); tab += a; ch += b;
       }
       return `<g fill="${it.color}" fill-opacity="0.35" stroke="${it.color}" stroke-width="0.03">${tab}</g><g fill="none" stroke="${it.color}" stroke-width="0.03">${ch}</g>` +
-        `<g class="lbl">${label({ w: L.W, h: 0.6 }, `${L.count} tables · ${L.seats} places`, Math.min(0.7, L.W / 14), "#111").replace('y="', `y="${n3(L.H / 2 + 0.8)}" data-y="`)}</g>`;
+        `<g class="lbl">${label({ w: L.W, h: 0.6 }, L.t.bench ? `${L.count} sets brasserie · ${L.seats} places` : `${L.count} tables · ${L.seats} places`, Math.min(0.7, L.W / 14), "#111").replace('y="', `y="${n3(L.H / 2 + 0.8)}" data-y="`)}</g>`;
     },
     symbol(it, d) {
       const s = Math.min(it.w, it.h);
@@ -524,19 +553,20 @@
   def({ type: "tableRect", name: "Table 1,8 m", cat: "Mobilier", layer: "mobilier", w: 1.8, h: 0.75, color: "#64748b", ref: "TAB", shape: "table", props: [{ key: "chaises", label: "Avec chaises", type: "checkbox" }], defaults: { chaises: true } });
   def({ type: "tableRound", name: "Table ronde Ø1,8", cat: "Mobilier", layer: "mobilier", w: 2.6, h: 2.6, color: "#64748b", ref: "TR", shape: "roundTable", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 10 } });
   def({ type: "mangedebout", name: "Mange-debout", cat: "Mobilier", layer: "mobilier", w: 0.8, h: 0.8, color: "#64748b", ref: "MD", shape: "roundTable", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 4 } });
-  def({ type: "brasserie", name: "Set brasserie", cat: "Mobilier", layer: "mobilier", w: 2.2, h: 1.8, color: "#78716c", ref: "BR", shape: "box", short: "", text: " ", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 8 } });
+  def({ type: "brasserie", name: "Set brasserie (table + 2 bancs)", cat: "Mobilier", layer: "mobilier", w: 2.2, h: 1.3, color: "#78716c", ref: "BR", shape: "brasserie", props: [{ key: "places", label: "Places", type: "number" }], defaults: { places: 8 } });
   def({ type: "chair", name: "Chaise", cat: "Mobilier", layer: "mobilier", w: 0.45, h: 0.45, color: "#475569", noRef: true, shape: "chair", props: [], defaults: {} });
   const NUM = (key, label, step) => ({ key, label, type: "number", step: step || 1 });
   const TABLE_CUSTOM = [{ key: "tableForme", label: "Sur mesure : forme", type: "select", options: ["Rectangle", "Ronde"], when: p => p.table === "Sur mesure" },
     { key: "tableL", label: "Sur mesure : longueur / Ø (m)", type: "number", step: 0.05, when: p => p.table === "Sur mesure" }, { key: "tableP", label: "Sur mesure : largeur (m)", type: "number", step: 0.05, when: p => p.table === "Sur mesure" && p.tableForme !== "Ronde" }];
+  const ESPACE_L = { key: "espaceL", label: "Espace entre tables dans une rangée (m)", type: "number", step: 0.1 };
   def({ type: "chairBlock", name: "Gradin / bloc de chaises", cat: "Mobilier", layer: "mobilier", w: 10, h: 6.3, color: "#475569", ref: "GR", shape: "chairBlock", seats: true, auto: "seats",
     props: [NUM("places", "Sièges par rang"), NUM("rangs", "Nombre de rangs"), NUM("siegeL", "Largeur d'un siège (m)", 0.01), NUM("esp", "Espace entre sièges (m)", 0.01), NUM("siegeP", "Profondeur d'un siège (m)", 0.01), NUM("pasP", "Pas entre rangs (m)", 0.05),
       NUM("alleeC", "Allée centrale (m, 0 = aucune)", 0.1), NUM("alleeN", "Allée tous les N sièges (0 = non)"), NUM("alleeW", "Largeur de ces allées (m)", 0.1), NUM("alleeX", "Allée transversale tous les N rangs"), NUM("alleeXW", "Largeur allée transversale (m)", 0.1),
       { key: "quinconce", label: "Rangs en quinconce", type: "checkbox" }, { key: "numeros", label: "Lettres de rang", type: "checkbox" }],
     defaults: Object.assign({}, SEAT_DEF) });
   def({ type: "tableGrid", name: "Tables en grille (banquet)", cat: "Mobilier", layer: "mobilier", w: 10, h: 6, color: "#64748b", ref: "TG", shape: "tableGrid", auto: "tables",
-    props: [{ key: "table", label: "Table", type: "select", options: Object.keys(TABLES) }, ...TABLE_CUSTOM, NUM("places", "Places par table"), NUM("colonnes", "Colonnes"), NUM("rangees", "Rangées"), NUM("espace", "Espace entre tables + chaises (m)", 0.1)],
-    defaults: { table: "Ronde Ø1,8 (10 pl.)", tablePrec: "Ronde Ø1,8 (10 pl.)", tableForme: "Rectangle", tableL: 1.8, tableP: 0.8, places: 10, colonnes: 4, rangees: 3, espace: 1.2 } });
+    props: [{ key: "table", label: "Table", type: "select", options: Object.keys(TABLES) }, ...TABLE_CUSTOM, NUM("places", "Places par table"), NUM("colonnes", "Colonnes"), NUM("rangees", "Rangées"), NUM("espace", "Espace entre rangées de tables (m)", 0.1), ESPACE_L],
+    defaults: { table: "Ronde Ø1,8 (10 pl.)", tablePrec: "Ronde Ø1,8 (10 pl.)", tableForme: "Rectangle", tableL: 1.8, tableP: 0.8, places: 10, colonnes: 4, rangees: 3, espace: 1.2, espaceL: 1.2 } });
 
   // Électricité & éclairage
   elec("elec16", "Coffret 16A", 16, 0.6, 0.4, "#fde047");
@@ -639,7 +669,7 @@
   const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    TABLE_CUSTOM, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
+    TABLE_CUSTOM, tableCell, tableSvg, BENCH, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
     /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
     autoSize(it) {
       const d = BY[it.type]; if (!d || !d.auto) return;
@@ -658,7 +688,7 @@
         }
       } else {
         const L = tableLayout(it), p = it.props;
-        p.colonnes = Math.max(1, Math.floor((w + L.e) / (L.cw + L.e) + 1e-6)); p.rangees = Math.max(1, Math.floor((h + L.e) / (L.chh + L.e) + 1e-6));
+        p.colonnes = Math.max(1, Math.floor((w + L.eL) / (L.cw + L.eL) + 1e-6)); p.rangees = Math.max(1, Math.floor((h + L.e) / (L.chh + L.e) + 1e-6));
       }
       this.autoSize(it);
     },
@@ -700,8 +730,9 @@
       const d = BY[it.type];
       const q = {};
       if (d && d.auto === "seats") { const L = seatLayout(it); return { seats: L.count, rows: L.R, maxSeg: L.maxSeg, passage: L.passage }; }
-      if (d && d.auto === "tables") { const L = tableLayout(it); return { tables: L.count, seats: L.t.standing ? 0 : L.seats, standing: L.t.standing ? L.count * L.places : 0 }; }
-      if (d && (d.type === "tableRound" || d.type === "mangedebout" || d.type === "brasserie")) return { seats: +it.props.places || 0 };
+      if (d && d.auto === "tables") { const L = tableLayout(it); return { tables: L.count, seats: L.t.standing ? 0 : L.seats, standing: L.t.standing ? L.count * L.places : 0, benches: L.t.bench ? 2 * L.count : 0 }; }
+      if (d && d.type === "brasserie") return { seats: +it.props.places || 0, tables: 1, benches: 2 };
+      if (d && (d.type === "tableRound" || d.type === "mangedebout")) return { seats: +it.props.places || 0 };
       if (d && d.type === "tableRect") return { seats: it.props.chaises ? 2 * Math.max(1, Math.floor(it.w / 0.6)) : 0 };
       if (d && d.type === "chair") return { seats: 1 };
       if (!d || !d.path) return q;

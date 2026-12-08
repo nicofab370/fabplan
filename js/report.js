@@ -23,7 +23,7 @@
         r.length += q.withSlack || q.length || 0;
         r.units += q.units || 0; r.feet += q.feet || 0; r.clamps += q.clamps || 0;
         r.area += q.area || 0; r.capacity += q.capacity || 0; r.weight = (r.weight || 0) + (q.weight || 0); r.pieces = (r.pieces || 0) + (q.pieces || 0); r.cubes = (r.cubes || 0) + (q.cubes || 0); r.modules = (r.modules || 0) + (q.modules || 0); r.ends = (r.ends || 0) + (q.ends || 0);
-        r.seats = (r.seats || 0) + (q.seats || 0); r.tables = (r.tables || 0) + (q.tables || 0); r.places = (r.places || 0) + (q.places || 0);
+        r.seats = (r.seats || 0) + (q.seats || 0); r.tables = (r.tables || 0) + (q.tables || 0); r.benches = (r.benches || 0) + (q.benches || 0); r.places = (r.places || 0) + (q.places || 0);
       });
       return Object.values(rows).sort((a, b) => a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
     },
@@ -39,6 +39,7 @@
       if (d.kind === "cable") return `${r.n} câble(s) · ${Math.ceil(r.length)} m (mou compris)`;
       if (d.kind === "dim") return `${r.n} cote(s)`;
       if (d.kind === "fill" && !r.tables) return `${r.n} zone(s) · ${r.seats} chaises`;
+      if (r.benches) return `${r.n} élément(s) · ${r.tables} tables brasserie + ${r.benches} bancs · ${r.seats} places`;
       if (r.tables) return `${r.n} bloc(s) · ${r.tables} tables · ${r.seats} chaises`;
       if (d.auto === "seats") return `${r.n} bloc(s) · ${r.seats} sièges`;
       return `${r.n}`;

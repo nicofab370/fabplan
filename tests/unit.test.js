@@ -446,6 +446,31 @@ test("type de tables dans les zones : changement de modèle, sur mesure, chaises
   FP.fill.setContent(z, "tableFill"); assert.strictEqual(z.props.places, 10);
 });
 
+test("tables et bancs de brasserie : sets dans une zone, en grille et seuls", () => {
+  S.reset();
+  const z = S.addPath("brasserieFill", [[0, 0], [30, 0], [30, 20], [0, 20]]);
+  let q = C.quantities(z);
+  // rangée : 29 m utiles → 11 sets de 2,2 m espacés de 0,3 ; rangées de 1,3 m (table + bancs) + 1,2 m de passage → 8 rangées
+  assert.strictEqual(q.tables, 11 * 8, JSON.stringify(q)); assert.strictEqual(q.benches, 2 * q.tables); assert.strictEqual(q.seats, 8 * q.tables);
+  assert.ok(/sets brasserie \(88 tables \+ 176 bancs\)/.test(C.summary(z)), C.summary(z));
+  const svg = C.draw(z); assert.ok((svg.match(/<rect/g) || []).length >= 3 * 88, "table + 2 bancs dessinés");
+  // set large 0,7 m : 10 places, rangées plus larges
+  z.props.table = "Set brasserie 2,2 × 0,7 large (10 pl.)"; C.autoSize(z);
+  assert.strictEqual(z.props.places, 10); assert.ok(C.quantities(z).tables < 88);
+  // passer à des tables rondes : chaises autour, plus de bancs, même espace partout
+  z.props.table = "Ronde Ø1,8 (10 pl.)"; C.autoSize(z); q = C.quantities(z);
+  assert.ok(!q.benches); assert.strictEqual(z.props.espaceL, z.props.espace);
+  // tables en grille : sets brasserie bout à bout
+  const g = S.add("tableGrid", 100, 0); Object.assign(g.props, { table: "Set brasserie 2,2 × 0,5 (8 pl.)", colonnes: 3, rangees: 2 }); C.autoSize(g);
+  assert.strictEqual(g.props.espaceL, 0.3); assert.ok(Math.abs(g.w - (3 * 2.2 + 2 * 0.3)) < 1e-6, "largeur " + g.w); assert.ok(Math.abs(g.h - (2 * 1.3 + 1.2)) < 1e-6, "profondeur " + g.h);
+  assert.strictEqual(C.quantities(g).benches, 12);
+  // set seul + rapport
+  const b = S.add("brasserie", 200, 0); assert.strictEqual(b.h, 1.3); assert.deepStrictEqual(C.quantities(b), { seats: 8, tables: 1, benches: 2 });
+  assert.ok(C.draw(b).split("<rect").length - 1 === 3);
+  assert.ok(/1 tables brasserie \+ 2 bancs · 8 places/.test(R.qtyText(R.quantities().find(r => r.type === "brasserie"))));
+  assert.ok(/6 tables brasserie \+ 12 bancs/.test(R.qtyText(R.quantities().find(r => r.type === "tableGrid"))));
+});
+
 test("évacuation : zones voisines (bar collé à la zone public qui a les sorties)", () => {
   S.reset();
   const a = S.addPath("zonePublic", [[0, 0], [30, 0], [30, 20], [0, 20]]); Object.assign(a.props, { nom: "PLAINE", densite: 1 });

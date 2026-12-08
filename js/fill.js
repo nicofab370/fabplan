@@ -75,10 +75,8 @@
   function spec(it) {
     const p = it.props || {}, d = C.by[it.type];
     if (d.fill === "tables") {
-      const t = C.tableOf(p);
-      const tw = t.round || t.w, th = t.round || t.h, ch = t.standing ? 0 : 0.55;
-      const places = Math.max(0, Math.round(+p.places || t.places)), e = Math.max(0, +p.espace || 0);
-      return { tables: true, t, tw, th, places, w: tw + 2 * ch, h: th + 2 * ch, gapX: e, pitch: th + 2 * ch + e, every: 0, aisle: 0, X: 0, XW: 0 };
+      const c = C.tableCell(p);
+      return { tables: true, cell: c, t: c.t, tw: c.tw, th: c.th, places: c.places, w: c.cw, h: c.chh, gapX: c.eL, pitch: c.chh + c.e, every: 0, aisle: 0, X: 0, XW: 0 };
     }
     const sl = Math.max(0.2, +p.siegeL || 0.45), sp = Math.max(0.2, +p.siegeP || 0.45);
     return { tables: false, w: sl, h: sp, gapX: Math.max(0, +p.esp || 0), pitch: Math.max(sp, +p.pasP || 0.9), every: Math.max(0, Math.round(+p.alleeN || 0)), aisle: Math.max(0, +p.alleeW || 0),
@@ -165,8 +163,7 @@
     let g = "", ch = "", lbl = "";
     if (s.tables) {
       L.rows.forEach(r => r.xs.forEach(x => {
-        g += s.t.round ? `<circle cx="${n3(x)}" cy="${n3(r.y)}" r="${n3(s.tw / 2)}"/>` : `<rect x="${n3(x - s.tw / 2)}" y="${n3(r.y - s.th / 2)}" width="${n3(s.tw)}" height="${n3(s.th)}"/>`;
-        if (!s.t.standing) C.seatsAround(s.t, s.tw, s.th, s.places).forEach(([sx, sy, a]) => { ch += `<rect x="-0.21" y="-0.2" width="0.42" height="0.4" transform="translate(${n3(x + sx)},${n3(r.y + sy)}) rotate(${n3(a)})"/>`; });
+        const [a, b] = C.tableSvg(s.cell, x, r.y); g += a; ch += b;
       }));
       g = `<g fill="${col}" fill-opacity="0.35" stroke="${col}" stroke-width="0.03">${g}</g><g fill="none" stroke="${col}" stroke-width="0.03">${ch}</g>`;
     } else {
@@ -183,7 +180,7 @@
     }
     out += `<g transform="translate(${n3(L.c[0])},${n3(L.c[1])}) rotate(${n3(L.ang)})">${g}</g>`;
     if (it.id && (!FP.view || FP.view.opts.labels !== false)) {
-      const area = G.area(it.pts), fs = Math.max(0.5, Math.min(1.4, Math.sqrt(area) * 0.06)), t = (p.nom ? p.nom + " · " : "") + (s.tables ? `${L.count} tables · ${L.seats} places` : `${L.count} places`);
+      const area = G.area(it.pts), fs = Math.max(0.5, Math.min(1.4, Math.sqrt(area) * 0.06)), t = (p.nom ? p.nom + " · " : "") + (s.tables ? `${L.count} ${s.t.bench ? "sets brasserie" : "tables"} · ${L.seats} places` : `${L.count} places`);
       out += `<text class="lbl" x="${n3(L.c[0])}" y="${n3(L.c[1])}" text-anchor="middle" font-size="${n3(fs)}" font-weight="700" font-family="Arial,Helvetica,sans-serif" fill="#111" stroke="#fff" stroke-width="${n3(fs * 0.18)}" paint-order="stroke">${esc(t)}</text>`;
     }
     return out;
@@ -200,9 +197,13 @@
     defaults: { nom: "", angle: 0, marge: 0.5, siegeL: 0.45, esp: 0.05, siegeP: 0.45, pasP: 0.9, alleeN: 0, alleeW: 1.2, alleeX: 0, alleeXW: 1.2, numeros: true } }));
   C.by.chairFill = C.list[C.list.length - 1];
   C.list.push(Object.assign({}, base, { type: "tableFill", name: "Tables dans une zone (polygone)", color: "#64748b", ref: "ZT", fill: "tables",
-    props: [common[0], { key: "table", label: "Type de table", type: "select", options: Object.keys(C.TABLES) }, ...C.TABLE_CUSTOM, NUM("places", "Places par table"), NUM("espace", "Espace entre tables + chaises (m)", 0.1), common[1], common[2]],
-    defaults: { nom: "", angle: 0, marge: 0.5, table: "Ronde Ø1,8 (10 pl.)", tablePrec: "Ronde Ø1,8 (10 pl.)", tableForme: "Rectangle", tableL: 1.8, tableP: 0.8, places: 10, espace: 1.2 } }));
+    props: [common[0], { key: "table", label: "Type de table", type: "select", options: Object.keys(C.TABLES) }, ...C.TABLE_CUSTOM, NUM("places", "Places par table"), NUM("espace", "Espace entre rangées de tables (m)", 0.1), NUM("espaceL", "Espace entre tables dans une rangée (m)", 0.1), common[1], common[2]],
+    defaults: { nom: "", angle: 0, marge: 0.5, table: "Ronde Ø1,8 (10 pl.)", tablePrec: "Ronde Ø1,8 (10 pl.)", tableForme: "Rectangle", tableL: 1.8, tableP: 0.8, places: 10, espace: 1.2, espaceL: 1.2 } }));
   C.by.tableFill = C.list[C.list.length - 1];
+  // sets brasserie (table + 2 bancs) posés bout à bout en longues rangées, comme sous un chapiteau
+  C.list.push(Object.assign({}, C.by.tableFill, { type: "brasserieFill", name: "Sets brasserie dans une zone (polygone)", color: "#78716c", ref: "ZB",
+    defaults: Object.assign({}, C.by.tableFill.defaults, { table: "Set brasserie 2,2 × 0,5 (8 pl.)", tablePrec: "Set brasserie 2,2 × 0,5 (8 pl.)", places: 8, espace: 1.2, espaceL: 0.3 }) }));
+  C.by.brasserieFill = C.list[C.list.length - 1];
 
   // allée tracée à la main dans les chaises / tables (même objet qu'une allée, largeur d'allée de salle)
   C.list.push(Object.assign({}, C.by.allee, { type: "alleeSieges", name: "Allée dans les chaises (tracé)", cat: "Mobilier", color: "#0891b2", ref: "AS",
@@ -213,13 +214,13 @@
   C.quantities = function (it) {
     if (!isFill(it)) return oQ.call(this, it);
     const L = layout(it), q = { area: G.area(it.pts), length: G.length(it.pts, true), rows: L.rows.length, seats: L.seats };
-    if (L.s.tables) { q.tables = L.count; if (L.s.t.standing) q.standing = L.count * L.s.places; }
+    if (L.s.tables) { q.tables = L.count; if (L.s.t.standing) q.standing = L.count * L.s.places; if (L.s.t.bench) q.benches = 2 * L.count; }
     return q;
   };
   C.summary = function (it) {
     if (!isFill(it)) return oSum.call(this, it);
     const q = C.quantities(it);
-    return (q.tables != null ? `${q.tables} tables · ${q.seats || q.standing || 0} places` : `${q.seats} places en ${q.rows} rangs`) + ` — ${G.fmt(q.area, 0)} m², rangs à ${G.fmt(+it.props.angle || 0, 0)}°`;
+    return (q.tables != null ? `${q.tables} ${q.benches ? "sets brasserie (" + q.tables + " tables + " + q.benches + " bancs)" : "tables"} · ${q.seats || q.standing || 0} places` : `${q.seats} places en ${q.rows} rangs`) + ` — ${G.fmt(q.area, 0)} m², rangs à ${G.fmt(+it.props.angle || 0, 0)}°`;
   };
   C.autoSize = function (it) { if (!isFill(it)) return oAuto.call(this, it); if (C.by[it.type].fill === "tables") C.syncTable(it.props); };
   C.icon = function (d, size) {
@@ -227,7 +228,8 @@
     size = size || 34;
     const P = [[-1.7, -1.1], [1.5, -1.3], [1.8, 1.2], [-0.6, 1.3], [-1.6, 0.4]];
     let s = `<path d="${C.pathD(P, true)}" fill="${d.color}" fill-opacity="0.1" stroke="${d.color}" stroke-width="0.1" stroke-dasharray="0.3 0.15"/>`;
-    for (let y = -0.8; y < 1; y += 0.55) for (let x = -1.3; x < 1.5; x += d.fill === "tables" ? 0.9 : 0.42) s += d.fill === "tables" ? `<circle cx="${n3(x + 0.3)}" cy="${n3(y + 0.1)}" r="0.2" fill="${d.color}"/>` : `<rect x="${n3(x)}" y="${n3(y)}" width="0.32" height="0.3" fill="${d.color}" fill-opacity="0.7"/>`;
+    if (d.type === "brasserieFill") for (let y = -0.85; y < 1.1; y += 0.6) for (let x = -1.35; x < 1.3; x += 1.35) s += `<rect x="${n3(x)}" y="${n3(y)}" width="1.25" height="0.16" fill="${d.color}"/><rect x="${n3(x)}" y="${n3(y - 0.13)}" width="1.25" height="0.07" fill="${d.color}" fill-opacity="0.6"/><rect x="${n3(x)}" y="${n3(y + 0.22)}" width="1.25" height="0.07" fill="${d.color}" fill-opacity="0.6"/>`;
+    else for (let y = -0.8; y < 1; y += 0.55) for (let x = -1.3; x < 1.5; x += d.fill === "tables" ? 0.9 : 0.42) s += d.fill === "tables" ? `<circle cx="${n3(x + 0.3)}" cy="${n3(y + 0.1)}" r="0.2" fill="${d.color}"/>` : `<rect x="${n3(x)}" y="${n3(y)}" width="0.32" height="0.3" fill="${d.color}" fill-opacity="0.7"/>`;
     return `<svg viewBox="-2 -1.5 4 3" width="${size}" height="${size * 0.75}" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;
   };
 

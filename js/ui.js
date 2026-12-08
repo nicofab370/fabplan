@@ -206,8 +206,8 @@
       }
       if (d.kind === "fill") {
         const L = FP.fill.layout(it);
-        h += this.field("Contenu", `<select data-act-sel="fillcontent">${C().list.filter(x => x.kind === "fill").map(x => `<option value="${x.type}" ${x.type === it.type ? "selected" : ""}>${x.fill === "tables" ? "Tables (+ chaises autour)" : "Chaises en rangs"}</option>`).join("")}</select>`);
-        h += this.field("Remplissage", `<b>${L.s.tables ? `${L.count} tables · ${L.seats} places` : `${L.count} places`}</b> en ${L.rows.length} rang(s)`);
+        h += this.field("Contenu", `<select data-act-sel="fillcontent">${C().list.filter(x => x.kind === "fill").map(x => `<option value="${x.type}" ${x.type === it.type ? "selected" : ""}>${x.type === "brasserieFill" ? "Sets brasserie (table + 2 bancs)" : x.fill === "tables" ? "Tables (+ chaises autour)" : "Chaises en rangs"}</option>`).join("")}</select>`);
+        h += this.field("Remplissage", `<b>${L.s.tables ? `${L.count} ${L.s.t.bench ? `sets brasserie (${2 * L.count} bancs)` : "tables"} · ${L.seats} places` : `${L.count} places`}</b> en ${L.rows.length} rang(s)`);
         h += this.field("Tourner les rangs", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillrot" data-d="-15">⟲ 15°</button><button data-act="fillrot" data-d="-1">⟲ 1°</button><button data-act="fillrot" data-d="1">⟳ 1°</button><button data-act="fillrot" data-d="15">⟳ 15°</button></span>`);
         h += this.field("", `<span style="display:flex;flex-wrap:wrap;gap:4px"><button data-act="fillside" title="Rangs parallèles au plus long côté">∥ Plus long côté</button><button data-act="fillflip" title="Retourner : les chaises regardent de l'autre côté">⇅ Retourner</button></span>`);
         h += this.field("Allées", `${L.aisles.length ? L.aisles.map(id => { const b = S.item(id); return `<b>${esc(b.ref || b.props.nom || "allée")}</b> (${G.fmt(+b.props.largeur || 0, 1)} m)`; }).join(", ") + "<br>" : `<span class="muted">aucune — tracez-les sur le plan : les places dessous sont retirées</span><br>`}<button data-act="fillaisle">✏ Tracer une allée</button>`);
