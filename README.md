@@ -101,13 +101,13 @@ Cliquez **Exemple** pour voir un plan complet.
      - Sorties : impression / PDF, SVG et CSV. Elles couvrent tout le plan ou la sélection.
    - ⚠ Les poids sont indicatifs. Les charges admissibles, l'élingage et le lestage se valident avec les tables du fabricant et, si besoin, un ingénieur structure.
 
-12. **Passages de câble** (bibliothèque Électricité) : passe-câbles en modules chaînés le long du câble, avec ou sans embouts.
-   - **Modèles** : piéton 2 canaux, moyen 3 canaux (véhicules légers), lourd 5 canaux (camions / engins), PMR à rampes douces.
-   - **Pose** : on règle le nombre de modules, ou on étire l'élément et il se cale sur des modules entiers.
+12. **Passages de câble** (bibliothèque « Passages de câble (tracé) ») : **ils se dessinent comme les barrières**, avec un tracé par modèle.
+   - **Modèles** : piéton 2 canaux (module 1 m), moyen 3 canaux pour véhicules légers, lourd 5 canaux pour camions et engins de secours, PMR à rampes douces (modules de 0,9 m).
+   - **Tracé** : un clic par point, double-clic pour finir. Chaque segment s'accroche sur un nombre entier de modules ; **Alt** donne une longueur libre, et le dernier module chevauche alors le précédent (signalé). Le tracé peut faire des angles. Le bouton « Ajuster en éléments entiers » est disponible comme pour les barrières.
+   - **Quantités** : modules, **embouts** aux deux bouts d'un tracé ouvert (sauf modèle piéton), longueur, poids indicatif.
    - **Croisements** : chaque câble posé au sol qui traverse une allée, une voie pompiers ou une circulation véhicules est détecté. Les câbles aériens ou enterrés sont ignorés.
-     - Les propriétés du câble (ou de l'allée) et le rapport proposent **« Poser les passe-câbles manquants »**.
-     - Le passe-câble est placé dans l'axe du câble, avec un modèle adapté à l'usage et une longueur qui couvre la largeur, biais compris.
-   - **Contrôle** : passage manquant (erreur sur une voie véhicules / pompiers), modèle piéton sur une voie véhicules, passe-câble trop court. Un passe-câble n'est pas compté comme obstacle sur la voie pompiers.
+     - **« Poser les passe-câbles manquants »**, dans les propriétés du câble (ou de l'allée) et dans le rapport, dessine un tracé dans l'axe du câble. Le modèle suit l'usage, et la longueur couvre la largeur, biais compris.
+   - **Contrôle** : passage manquant, modèle piéton sur une voie véhicules, passe-câble trop court. Un passe-câble n'est ni une barrière ni un obstacle : il ne bloque pas une sortie, une voie pompiers ni un passage d'évacuation, et il n'apparaît pas dans le barrièrage automatique.
    - Dimensions et poids sont indicatifs ; la charge admissible se vérifie chez le fournisseur.
 
 Également : utilisable au doigt sur tablette (**pincer pour zoomer**), calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.

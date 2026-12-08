@@ -20,7 +20,7 @@
     ro = ro || FP.rules.opts(FP.store.doc);
     const zs = all.filter(i => PUBLIC.includes(i.type) && i.pts && i.pts.length > 2);
     const exits = all.filter(isExit);
-    const blockers = all.filter(i => { const d = C().get(i.type) || {}; return d.kind === "barrier" || d.kind === "wall"; }).map(i => ({ pts: i.pts, closed: !!i.closed }));
+    const blockers = all.filter(i => { const d = C().get(i.type) || {}; return (d.kind === "barrier" && !d.ramp) || d.kind === "wall"; }).map(i => ({ pts: i.pts, closed: !!i.closed }));
     const Z = new Map(zs.map(z => [z.id, { z, area: G.area(z.pts), q: C().quantities(z), children: [], parent: null, open: [], in: [], via: null }]));
     const info = id => Z.get(id);
     // imbrication : parent = plus petite zone qui contient entièrement la zone
