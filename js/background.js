@@ -416,7 +416,7 @@
         </section>
         <section>
           <h3>Plan fourni (DAO, PDF, image)</h3>
-          <p class="muted"><b>DXF</b> (plan d'architecte, levé de géomètre, GRB / PICC / UrbIS…) : importé en <b>vectoriel</b>, calques au choix, et <b>posé automatiquement au bon endroit</b> s'il est en Lambert 72 / 2008, Lambert 93 ou UTM ; les outils s'accrochent à ses traits. Un DWG doit d'abord être enregistré en DXF.</p>
+          <p class="muted"><b>DXF</b> (plan d'architecte, levé de géomètre, GRB / PICC / UrbIS…) : importé en <b>vectoriel</b>, calques au choix, et <b>posé automatiquement au bon endroit</b> s'il est en Lambert 72 / 2008, Lambert 93 ou UTM ; les outils s'accrochent à ses traits. <b>DWG</b> (AutoCAD, exports Capture…) : lu directement, comme un DXF. Un modèle (scène, structure…) peut aussi devenir un élément de ★ Mes éléments.</p>
           <p class="muted">PDF / image : un PDF à échelle connue (ex. 1:200) est calé automatiquement. Sinon : <b>Calibrer</b> en cliquant 2 points + la distance réelle.</p>
           <button id="bg-file" class="primary">📄 Importer un DXF / PDF / image…</button>
           <p class="muted">Astuce : vous pouvez aussi glisser-déposer le fichier directement sur le plan.</p>

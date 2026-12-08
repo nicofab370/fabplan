@@ -26,7 +26,11 @@ Cliquez **Exemple** pour voir un plan complet.
      - **Géoréférencé automatiquement** s'il est en **Lambert belge 72**, **Lambert 2008**, **Lambert 93** ou **UTM 31/32** : le plan se pose exactement à sa place sur la carte (conversion vérifiée au millimètre près contre PROJ).
      - Plan local (sans coordonnées) : posé à l'échelle au centre de l'écran, à déplacer / tourner / calibrer.
      - Les outils **s'accrochent aux traits du DAO** (murs, bordures…).
-     - **DWG** : format fermé, illisible par un navigateur ; FabPlan explique comment le convertir en DXF (ODA File Converter gratuit, ou « Enregistrer sous DXF » dans le logiciel de l'architecte).
+     - **DWG** (AutoCAD, exports Capture, Vectorworks…) : lu directement dans le navigateur, puis importé comme un DXF (calques, unités, géoréférencement).
+       - Le lecteur (LibreDWG en WebAssembly, ≈ 8 Mo, licence GPL-3.0) est téléchargé depuis jsDelivr la première fois qu'on ouvre un DWG. Il faut donc une connexion internet ce jour-là.
+       - Si la lecture échoue (DWG trop récent ou abîmé, hors ligne), FabPlan explique comment le convertir en DXF.
+       - Les volumes 3D ACIS (3DSOLID) ne sont pas dessinés. Les faces 3D (3DFACE), les lignes et les polylignes le sont, vues de dessus.
+     - **Importer comme élément ★ Mes éléments** (dans la fenêtre d'import) : un modèle DWG/DXF (scène, structure, objet exporté de Capture…) devient un élément de bibliothèque. Il est vu de dessus à l'échelle, réutilisable dans tous les plans et posé au centre de l'écran.
    - **Plan fourni (PDF ou image)** : PDF d'architecte, export DWG, scan… Si l'échelle du PDF est connue (1:200…), le calage est automatique. Sinon, **Calibrer** : 2 clics + la distance réelle. Glisser-déposer du fichier sur le plan accepté.
    - **🧭 Orienter la carte** : fait tourner toute la carte (carte en ligne, fond vectoriel, import OSM figé, plans importés) pour **aligner les rues et bâtiments sur la grille**. Curseur et pas de ±0,1° / 1° / 15°, ou **📐 Aligner sur 2 points** : cliquez le long d'une rue ou d'une façade, ce trait devient horizontal / vertical. Les objets déjà posés tournent avec (ils restent au même endroit sur le terrain, coordonnées GPS inchangées), la flèche du nord du PDF suit, l'accroche aux bâtiments OSM fonctionne toujours. « N ↑ » remet le nord en haut.
    - **Ajuster le fond importé** (automatique après l'import, ou double-clic sur le fond, ou ✥ dans Calques) : glisser = déplacer, **coins = redimensionner** (proportions gardées, coin opposé fixe), **rond = tourner** (Maj = pas de 15°), barre avec largeur / hauteur / angle exacts, ±90°, opacité, calibrage.
@@ -185,6 +189,7 @@ js/view.js            rendu (zoom, grille, objets, cartes, poignées)
 js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
 js/background.js      fonds : cartes en ligne (tuiles), images, PDF, calibrage
 js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import OSM détaillé (Overpass)
+js/dwg.js             lecture des DWG (LibreDWG WebAssembly chargé à la demande) → DXF, puis import DAO
 js/truss.js           truss : catalogue Global Truss (séries, longueurs, références), décomposition, géométrie 3D, nomenclature
 js/cables.js          passages de câble : modèles, croisements câble × circulation, pose automatique
 js/view3d.js          vue 3D / iso / dessus / face / côté (canvas), déplacement en hauteur
