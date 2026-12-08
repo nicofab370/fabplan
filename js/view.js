@@ -98,7 +98,8 @@
         let ref = "";
         if (it.ref && !it.pts && d.shape !== "text") {
           const fs = Math.max(0.22, Math.min(0.7, Math.max(it.w, it.h) * 0.12));
-          const [rx, ry] = G.rotate([it.x + it.w / 2, it.y + it.h / 2 + fs * 1.05], [it.x, it.y], it.rot || 0);
+          let [rx, ry] = G.rotate([it.x + it.w / 2, it.y + it.h / 2 + fs * 1.05], [it.x, it.y], it.rot || 0);
+          if (it.lbl) { rx += +it.lbl.dx || 0; ry += +it.lbl.dy || 0; } // la référence suit le texte déplacé
           ref = `<text class="lbl ref" x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" text-anchor="end" font-size="${fs.toFixed(2)}" font-family="Arial,Helvetica,sans-serif" fill="#334155">${esc(it.ref)}</text>`;
         }
         const body = interactive ? this.thin(FP.catalog.draw(it), k) : FP.catalog.draw(it);

@@ -186,6 +186,7 @@
         h += this.field("Longueur", `<b>${G.fmt(q.length)} m</b>`);
         if (d.kind === "barrier") {
           h += this.field("Matériel", `<b>${q.units} ${d.unit} de ${G.fmt(q.module)} m</b>${q.feet ? ` + ${q.feet} plots${q.plot ? " " + q.plot : ""}` : ""}${q.clamps ? ` + ${q.clamps} colliers` : ""}${q.stays ? ` + ${q.stays} étais (+ ${q.stays} plots)` : ""}${q.feetKg ? `<br><span class="muted">Lest au sol : ≈ ${G.fmt(q.feetKg, 0)} kg de plots</span>` : ""}`);
+          if (q.gaps && q.gaps.length) h += this.field("Ouvertures", q.gaps.map(g => `<span class="${g.ok ? "" : "warn"}">${g.ok ? "✔" : "⚠"} <b>${G.fmt(g.free)} m libres</b>${g.req ? ` / ${G.fmt(g.req)} m requis` : ""} (${g.es.map(e => esc(e.ref || C().get(e.type).name)).join(", ")})</span>`).join("<br>") + `<br><span class="muted">passage au sol entre les ${d.style === "heras" ? "plots" : "pieds"}</span>`);
           h += this.field("Éléments", d.fixed ? `<span class="muted">longueur fixe ${G.fmt(q.module)} m — jamais redimensionnés. Tracé en éléments entiers ; <b>Alt</b> en dessinant / en déplaçant un sommet = longueur libre (chevauchement manuel).</span>` : `<span class="muted">longueur réglable ci-dessous</span>`);
           if (q.overlaps.length) h += `<label></label><div class="${it.props.chevauchement ? "muted" : "warnbox"}">${it.props.chevauchement ? "Chevauchements (manuels)" : "⚠ Chevauchement non autorisé"} : ${q.overlaps.map(o => `segment ${o.seg + 1} → ${G.fmt(o.m)} m`).join(", ")}<br><button data-act="fitpanels">↔ Ajuster en éléments entiers</button></div>`;
         }
@@ -217,10 +218,12 @@
       }
       if (C().OPEN_TYPES.includes(it.type)) {
         const fences = S.doc.items.filter(b => (C().get(b.type) || {}).kind === "barrier" && !C().get(b.type).ramp && C().openingsOf(b).some(o => o.e === it));
-        h += this.field("Sens", `<button data-act="flipopen" title="Retourner la flèche (rotation 180°)">⇅ Inverser le sens</button> <span class="muted">${it.type === "entree" ? "flèche vers l'intérieur" : it.type === "acces_secours" ? "" : "flèche vers l'extérieur"}</span>`);
-        h += this.field("Clôture", fences.length ? fences.map(b => `ouverture dans <b>${esc(b.ref || C().get(b.type).name)}</b>`).join(", ") + ` <span class="muted">(éléments retirés automatiquement)</span>` : `<span class="muted">posez-la sur une ligne de Heras / Nadar : elle s'y accroche et ouvre la clôture</span>`);
+        h += this.field("Sens", `<button data-act="flipopen" title="Retourner la flèche (le texte reste lisible)">⇅ Inverser le sens</button> <span class="muted">${it.type === "entree" ? "flèche vers l'intérieur" : it.type === "acces_secours" ? "" : "flèche vers l'extérieur"}</span>`);
+        const gapTxt = b => { const g = (C().quantities(b).gaps || []).find(x => x.es.includes(it)); return g ? ` — <b class="${g.ok ? "" : "warn"}">${G.fmt(g.free)} m libres${g.ok ? "" : " ⚠ trop étroit"}</b>` : ""; };
+        h += this.field("Clôture", fences.length ? fences.map(b => `ouverture dans <b>${esc(b.ref || C().get(b.type).name)}</b>${gapTxt(b)}`).join(", ") + ` <span class="muted">(éléments retirés automatiquement)</span>` : `<span class="muted">posez-la sur une ligne de Heras / Nadar : elle s'y accroche et ouvre la clôture</span>`);
       }
       if (it.type === "issue" || it.type === "sortie") { const o = FP.rules.opts(S.doc), w = +(it.props.largeur) || Math.max(it.w, it.h); h += this.field("Capacité", `<b>${esc(FP.rules.exitText(w, o))}</b> <span class="muted">(${esc(o.country)})</span>`); }
+      h += this.field("Texte", it.lbl ? `<button data-act="lblreset">↺ Remettre le texte à sa place</button>` : `<span class="muted">objet sélectionné : glissez son texte pour le déplacer</span>`);
       h += this.field("Calque", `<select data-f="layer">${C().LAYERS.map(l => `<option value="${l.id}" ${l.id === it.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`);
       h += this.field("Couleur", `<input type="color" data-f="color" value="${it.color}">`);
       d.props.filter(p => !p.when || p.when(it.props)).forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key], it.props)); });
@@ -294,7 +297,8 @@
       }));
       const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
       act("rot90", () => { it.rot = ((it.rot || 0) + 90) % 360; S.commit(); });
-      act("flipopen", () => { it.rot = ((it.rot || 0) + 180) % 360; S.commit(); });
+      act("lblreset", () => { delete it.lbl; S.commit(); });
+      act("flipopen", () => { it.props.inverse = !it.props.inverse; S.commit(); }); // flèche seule : le texte ne bouge pas
       act("dup", () => S.duplicate([it.id]));
       act("del", () => S.remove([it.id]));
       act("front2", () => S.toFront([it.id], true));

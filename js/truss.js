@@ -205,7 +205,20 @@
   const ANG2 = [45, 60, 90, 120, 135, 180];
   const angDeg = (u, v) => (Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))) * 180) / Math.PI;
   const uniq = dirs => dirs.reduce((a, d) => (a.some(e => angDeg(e, d) < 5) ? a : a.concat([d])), []);
+  /* références officielles Global Truss des jonctions (série F34 : F34C21… ; F44P : F44C21P…) */
+  const OFF2 = { 45: "C19", 60: "C20", 90: "C21", 120: "C22", 135: "C23" };
+  const cornerRef = (serie, off) => serie && off ? serie.replace(/P$/, "") + off + (/P$/.test(serie) ? "P" : "") : "";
+  const OFF_LABEL = { C19: "coin 2 dir. 45°", C20: "coin 2 dir. 60°", C21: "coin 2 dir. 90°", C22: "coin 2 dir. 120°", C23: "coin 2 dir. 135°", C30: "coin 3 dir. 90°", T35: "T 3 dir.", T40: "T 4 dir.", C41: "croix 4 dir.", C55: "croix 5 dir.", MultiBox: "boîte 6 dir." };
   function corner(dirsIn) {
+    const r = corner0(dirsIn);
+    if (r.ok && r.n >= 2 && r.code !== "J") {
+      const opp = r.opp || 0;
+      r.off = r.n === 2 ? OFF2[r.ang] : r.n === 3 ? (opp ? "T35" : "C30") : r.n === 4 ? (opp >= 2 ? "C41" : "T40") : r.n === 5 ? "C55" : "MultiBox";
+      if (r.off) { const t = OFF_LABEL[r.off]; r.label = t[0].toUpperCase() + t.slice(1) + (r.n === 2 && /vertical/.test(r.label) ? " (vertical)" : "") + ` — ${r.off}`; }
+    }
+    return r;
+  }
+  function corner0(dirsIn) {
     const dirs = uniq(dirsIn), n = dirs.length, vert = dirs.filter(d => Math.abs(d[2]) > 0.9).length, hor = dirs.filter(d => Math.abs(d[2]) <= 0.9);
     const angs = [];
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) angs.push(angDeg(dirs[i], dirs[j]));
@@ -224,7 +237,7 @@
     if (n === 3) label = flat ? "T 3 directions" : opp ? "T 3 directions (3D)" : "Coin 3 directions (3D)";
     else if (n === 4) label = flat ? "Croix 4 directions" : opp >= 2 ? "Croix 4 directions (3D)" : "Coin 4 directions (3D)";
     else label = `Jonction ${n} directions (3D)`;
-    return { n, label, ok: true, code: "C" + n + (flat ? "" : "D") + "-" + opp };
+    return { n, label, ok: true, code: "C" + n + (flat ? "" : "D") + "-" + opp, opp };
   }
   /* fusion des cubes de plusieurs éléments au même endroit (ligne qui arrive sur une tour, lignes qui se croisent) */
   function joints(items) {
@@ -250,7 +263,7 @@
       else if (pt.k === "cube") {
         const co = corner(pt.dirs || []);
         key = `C|${cm(pt.s)}|${info.serie}|${co.label}`; kg = cubeKg(pt.s); q.cubes++; if (!co.ok) q.badCorners = (q.badCorners || 0) + 1;
-        row = { k: "cube", b: pt.s, col: co.ok ? CUBE_COL : "#f97316", serie: info.serie, ref: `${info.serie} ${co.label}`, label: co.label, ok: co.ok };
+        row = { k: "cube", b: pt.s, col: co.ok ? CUBE_COL : "#f97316", serie: info.serie, ref: cornerRef(info.serie, co.off) || `${info.serie} ${co.label}`, label: co.label, ok: co.ok };
       }
       else { key = `B|${cm(pt.s)}`; kg = plateKg(pt.s); q.bases++; row = { k: "base", s: pt.s, col: BASE_COL }; }
       q.weight += kg;
@@ -272,7 +285,7 @@
     const J = joints(items);
     J.forEach(j => {
       const k = `C|${cm(j.s)}|${j.serie}|${j.label}`, kg = cubeKg(j.s);
-      const o = rows[k] || (rows[k] = { k: "cube", b: j.s, col: j.ok ? CUBE_COL : "#f97316", serie: j.serie, ref: `${j.serie} ${j.label}`, label: j.label, ok: j.ok, n: 0, kg: 0 });
+      const o = rows[k] || (rows[k] = { k: "cube", b: j.s, col: j.ok ? CUBE_COL : "#f97316", serie: j.serie, ref: cornerRef(j.serie, j.off) || `${j.serie} ${j.label}`, label: j.label, ok: j.ok, n: 0, kg: 0 });
       o.n++; o.kg += kg; weight += kg;
     });
     const ord = { piece: 0, cube: 1, base: 2 };
@@ -434,6 +447,6 @@
     return [last[0] + ((p[0] - last[0]) / L) * L2, last[1] + ((p[1] - last[1]) / L) * L2];
   }
 
-  FP.truss = { corner, joints, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
+  FP.truss = { corner, cornerRef, OFF_LABEL, joints, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
   if (typeof module !== "undefined") module.exports = FP.truss;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -127,6 +127,7 @@
       // 0. barrières : éléments de longueur fixe, chevauchements non voulus
       its.filter(i => (C().get(i.type) || {}).kind === "barrier").forEach(b => {
         const q = C().quantities(b);
+        (q.gaps || []).filter(g => !g.ok).forEach(g => add("err", `${b.ref || C().get(b.type).name} : ouverture trop étroite (${G.fmt(g.free)} m libres)`, `${g.es.map(e => e.ref || C().get(e.type).name).join(", ")} demande ${G.fmt(g.req)} m ; passage au sol entre les plots ${G.fmt(g.free)} m. Retirez un panneau de plus ou décalez la sortie.`, [b.id].concat(g.es.map(e => e.id))));
         if (q.overlaps && q.overlaps.length && !b.props.chevauchement) add("warn", `${b.ref || C().get(b.type).name} : longueur non multiple de ${G.fmt(q.module)} m`, `${q.overlaps.length} segment(s) avec élément qui chevauche (${q.overlaps.map(o => G.fmt(o.m) + " m").join(", ")}). Ajustez le tracé en éléments entiers, ou cochez « Chevauchement autorisé ».`, [b.id]);
       });
 

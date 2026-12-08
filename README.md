@@ -45,11 +45,24 @@ Cliquez **Exemple** pour voir un plan complet.
    - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
 - **Épaisseur des traits** (barre d'outils) : curseur « Traits » de 20 % à 150 %, touches **[** et **]**. Avec « suivant le zoom », les traits s'affinent quand on zoome au-delà de 1:190, sinon ils grossiront avec le plan. C'est un réglage d'affichage, mémorisé dans le navigateur. Les PDF et PNG gardent les épaisseurs réelles.
+- **Déplacer le texte d'un élément** : sélectionnez l'objet ou la zone, puis glissez son texte. Le décalage est gardé quand on déplace l'objet. « ↺ Remettre le texte à sa place » dans les propriétés.
 - **Menus repliés au démarrage** : les catégories de la bibliothèque et de l'onglet Objets s'ouvrent d'un clic, et une recherche les ouvre toutes.
 
 3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
    - **Alignements prioritaires 0° / 90° / 180° / 270°** : dès que le segment est à moins de 8° de l'horizontale ou de la verticale, il s'y cale (même avec « Aimanter » décoché), même si le curseur est accroché à un objet ou à la grille (l'autre coordonnée de l'accroche est gardée). Un trait violet pointillé le signale. C'est aussi vrai quand on déplace un sommet : il s'aligne sur ses voisins, et entre deux voisins on obtient l'angle droit. La poignée de rotation des objets et des fonds se cale sur 0/90/180/270° à ±5°. **Alt** = tracé ou rotation libre.
    - **Repérage « en face » (carrés et rectangles faciles)** : le point se cale sur le même X ou le même Y qu'un sommet déjà posé du tracé (le 1er point en priorité) ou qu'un coin d'objet voisin. Des guides bleus pointillés le montrent. Pour fermer un rectangle, il suffit de viser à peu près le 4e coin. Une ligne de grille plus proche que l'objet reste prioritaire.
+   - **Références officielles Global Truss des coins** dans la nomenclature, selon la série (F34 : F34C21 ; F44P : F44C21P…) :
+
+     | Jonction | Référence |
+     |---|---|
+     | Coin 2 directions 45° / 60° / 90° / 120° / 135° | C19 / C20 / C21 / C22 / C23 |
+     | Coin 3 directions 90° | C30 |
+     | T 3 directions | T35 |
+     | T 4 directions | T40 |
+     | Croix 4 directions | C41 |
+     | Croix 5 directions | C55 |
+
+     Les cubes d'extrémité et de jonction droite restent génériques.
    - **Coins de truss** : en traçant une ligne de truss, chaque changement de direction se cale sur un coin du catalogue (45°, 60°, 90°, 120°, 135° ou droit). L'info-bulle affiche « coin 90° ✔ ». Même chose en déplaçant un sommet. Alt = libre (coin hors catalogue signalé).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
    - **Longueurs fixes** : un panneau Heras fait 3,5 m, point. Le tracé s'adapte aux panneaux (et pas l'inverse) : chaque segment est recalé sur un nombre **entier** d'éléments, en dessinant comme en déplaçant un sommet.
@@ -101,7 +114,8 @@ Cliquez **Exemple** pour voir un plan complet.
    - **Sorties et entrées dans les Heras / Nadar** : déposez une sortie de secours, une sortie, une entrée ou un accès secours sur une ligne de barrières.
      - Elle s'accroche à la ligne, se cale sur les panneaux et devient une **ouverture**.
      - Les panneaux en face sont retirés du quantitatif, et les plots et colliers sont recomptés.
-     - La **flèche traverse l'ouverture et pointe vers l'extérieur** : côté opposé à la zone public desservie, ou à l'intérieur d'une clôture fermée. Bouton « ⇅ Inverser le sens » dans les propriétés.
+     - **Passage libre réel** : l'ouverture est dessinée avec sa largeur libre au sol, entre les plots (le demi-plot de chaque côté mord sur le passage). Exemple : 1 panneau Heras de 3,5 m retiré donne 3,27 m libres. En vert si la sortie a sa largeur, en rouge « ⚠ trop étroit » sinon, avec une alerte au rapport. En posant une sortie, assez de panneaux sont retirés pour garantir la largeur demandée.
+     - La **flèche traverse l'ouverture et pointe vers l'extérieur** : côté opposé à la zone public desservie, ou à l'intérieur d'une clôture fermée. Bouton « ⇅ Inverser le sens » dans les propriétés : seule la flèche s'inverse, le texte reste en place. Les textes des objets tournés de 180° restent toujours à l'endroit.
      - Une sortie dans l'axe de la clôture n'est pas « bloquée ». Une sortie posée en travers l'est toujours.
      - Les entrées ouvrent la clôture mais ne comptent pas comme sorties de secours.
    - **Sanitaires & eau** : WC (femmes / hommes), urinoirs, WC PMR, robinets d'eau potable, lave-mains requis selon l'effectif (repères Purple Guide, ratios modifiables) comparés à ce qui est sur le plan.

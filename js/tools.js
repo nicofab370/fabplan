@@ -176,6 +176,11 @@
         if (it) { S.select([it.id]); this.drag = { kind: "card", id: it.id, start: w, dx: it.card.dx, dy: it.card.dy }; }
         return;
       }
+      // texte d'un élément déjà sélectionné : on le déplace (décalage mémorisé dans it.lbl)
+      if (sel.length === 1 && !S.locked(sel[0]) && !e.shiftKey && document.elementsFromPoint) {
+        const it = sel[0], txt = document.elementsFromPoint(e.clientX, e.clientY).find(el => el.tagName === "text" && el.closest(`.it[data-id="${it.id}"]`));
+        if (txt) { this.capture(e); this.drag = { kind: "label", id: it.id, start: w, dx: (it.lbl && it.lbl.dx) || 0, dy: (it.lbl && it.lbl.dy) || 0 }; return; }
+      }
       const g = t.closest && t.closest(".it");
       if (g) {
         const id = g.dataset.id;
@@ -297,6 +302,10 @@
         a = e.altKey ? Math.round(a * 2) / 2 : this.snapRot(a, e.shiftKey);
         it.rot = ((a % 360) + 360) % 360;
         d.moved = true; V.render(); FP.ui.refreshSoft(); return;
+      }
+      if (d.kind === "label") {
+        it.lbl = { dx: +(d.dx + w[0] - d.start[0]).toFixed(2), dy: +(d.dy + w[1] - d.start[1]).toFixed(2) };
+        d.moved = true; V.render(); return;
       }
       if (d.kind === "card") {
         it.card.dx = d.dx + w[0] - d.start[0]; it.card.dy = d.dy + w[1] - d.start[1];
@@ -636,7 +645,7 @@
         if ((w.type !== "mur" && !fence) || !S.visible(w)) return;
         G.segs(w.pts, w.closed).forEach(([a, b]) => {
           const q = G.projSeg([it.x, it.y], a, b), dd = G.dist(q, [it.x, it.y]);
-          if (dd < bd) { bd = dd; best = { q, a, b, fence, closed: fence && w.closed && w.pts.length > 2, cen: fence && w.closed ? G.centroid(w.pts) : null, mod: fence ? FP.catalog.modOf(w) : 0, ep: +w.props.epaisseur || 0.2, c: !fence && w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
+          if (dd < bd) { bd = dd; best = { q, a, b, fence, w, style: wd.style, closed: fence && w.closed && w.pts.length > 2, cen: fence && w.closed ? G.centroid(w.pts) : null, mod: fence ? FP.catalog.modOf(w) : 0, ep: +w.props.epaisseur || 0.2, c: !fence && w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
         });
       });
       if (!best) return false;
@@ -663,7 +672,9 @@
       if (best.fence && best.mod > 0) {
         // calage sur les panneaux : ouverture centrée sur un panneau (ou un joint) -> le moins d'éléments retirés
         const L = G.dist(best.a, best.b), t = G.dist(best.a, best.q), m = best.mod, wd = +(it.props && it.props.largeur) || it.w;
-        const k = Math.max(1, Math.ceil(wd / m - 0.005)), off = k % 2 ? m / 2 : 0;
+        // la largeur demandée doit rester libre AU SOL, entre les plots (Heras : demi-plot de chaque côté)
+        const foot = best.style === "heras" ? FP.catalog.plotOf(best.w).W : 0;
+        const k = Math.max(1, Math.ceil((wd + foot) / m - 0.005)), off = k % 2 ? m / 2 : 0;
         const t2 = Math.max(0, Math.min(L, Math.round((t - off) / m) * m + off));
         best.q = [best.a[0] + ((best.b[0] - best.a[0]) * t2) / L, best.a[1] + ((best.b[1] - best.a[1]) * t2) / L];
       }

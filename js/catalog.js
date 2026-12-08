@@ -28,7 +28,16 @@
   function label(it, txt, size, color) {
     if (!txt) return "";
     const fs = size || Math.max(0.25, Math.min(it.h * 0.32, (it.w / Math.max(3, txt.length)) * 1.5, 2.2));
-    return `<text x="0" y="${n3(fs * 0.35)}" text-anchor="middle" font-size="${n3(fs)}" font-weight="700" font-family="Arial,Helvetica,sans-serif" fill="${color || "#111"}">${esc(txt)}</text>`;
+    // texte toujours lisible : retourné quand l'objet est tourné « tête en bas » (90° < rot ≤ 270°)
+    const r = (((+it.rot || 0) % 360) + 360) % 360;
+    let tr = r > 90.5 && r <= 270.5 ? "rotate(180)" : "";
+    // texte déplacé à la souris : décalage it.lbl (m, repère du plan) ramené dans le repère de l'objet
+    if (it.lbl && it.type && (it.lbl.dx || it.lbl.dy)) {
+      const k = (FP.catalog && FP.catalog.visK(it)) || 1, a = (-(+it.rot || 0) * Math.PI) / 180;
+      tr = `translate(${n3((it.lbl.dx * Math.cos(a) - it.lbl.dy * Math.sin(a)) / k)},${n3((it.lbl.dx * Math.sin(a) + it.lbl.dy * Math.cos(a)) / k)}) ` + tr;
+    }
+    const up = tr ? ` transform="${tr.trim()}"` : "";
+    return `<text${up} x="0" y="${n3(fs * 0.35)}" text-anchor="middle" font-size="${n3(fs)}" font-weight="700" font-family="Arial,Helvetica,sans-serif" fill="${color || "#111"}">${esc(txt)}</text>`;
   }
   function rect(it, o = {}) {
     const w = it.w, h = it.h;
@@ -187,7 +196,7 @@
     foh(it) { return rect(it, { op: 0.2, dash: "0.4 0.25" }) + label(it, "FOH"); },
     vehicle(it, d) {
       const cab = Math.min(it.w * 0.25, 2);
-      return rect(it, { op: 0.3, rx: 0.2 }) + `<rect x="${n3(it.w / 2 - cab)}" y="${n3(-it.h / 2)}" width="${n3(cab)}" height="${n3(it.h)}" fill="${it.color}" fill-opacity="0.6"/>` + label({ w: it.w - cab, h: it.h }, it.props.nom || d.short);
+      return rect(it, { op: 0.3, rx: 0.2 }) + `<rect x="${n3(it.w / 2 - cab)}" y="${n3(-it.h / 2)}" width="${n3(cab)}" height="${n3(it.h)}" fill="${it.color}" fill-opacity="0.6"/>` + label(Object.assign({}, it, { w: it.w - cab }), it.props.nom || d.short);
     },
     roundTable(it) {
       const r = Math.min(it.w, it.h) / 2;
@@ -255,14 +264,14 @@
       const s = Math.min(it.w, it.h);
       return `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="#16a34a" stroke="#fff" stroke-width="${n3(s * 0.05)}"/>` +
         // flèche à travers l'ouverture, vers l'extérieur (−y local ; +y = côté public / intérieur)
-        `<path d="M0 ${n3(it.h * 0.36)} L0 ${n3(-it.h * 0.3)} M${n3(-it.h * 0.24)} ${n3(-it.h * 0.08)} L0 ${n3(-it.h * 0.36)} L${n3(it.h * 0.24)} ${n3(-it.h * 0.08)}" stroke="#fff" stroke-width="${n3(s * 0.12)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+        `<path${it.props && it.props.inverse ? ' transform="scale(1,-1)"' : ""} d="M0 ${n3(it.h * 0.36)} L0 ${n3(-it.h * 0.3)} M${n3(-it.h * 0.24)} ${n3(-it.h * 0.08)} L0 ${n3(-it.h * 0.36)} L${n3(it.h * 0.24)} ${n3(-it.h * 0.08)}" stroke="#fff" stroke-width="${n3(s * 0.12)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     },
     entrance(it, d) {
       const c = it.color;
       return `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="${c}" fill-opacity="0.12" stroke="${c}" stroke-width="0.08" stroke-dasharray="0.4 0.2"/>` +
         // entrée : flèche vers +y (vers l'intérieur) ; sortie public : vers −y (vers l'extérieur)
-        `<path d="M0 ${n3(-it.h / 2)} L0 ${n3(it.h / 2 - 0.2)} M${n3(-Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)} L0 ${n3(it.h / 2 - 0.1)} L${n3(Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)}" stroke="${c}" stroke-width="0.25" fill="none"${it.type === "sortie" ? ' transform="scale(1,-1)"' : ""}/>` +
-        label({ w: it.w, h: it.h }, it.props.nom || d.short, Math.min(0.9, it.w / 6), c);
+        `<path d="M0 ${n3(-it.h / 2)} L0 ${n3(it.h / 2 - 0.2)} M${n3(-Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)} L0 ${n3(it.h / 2 - 0.1)} L${n3(Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)}" stroke="${c}" stroke-width="0.25" fill="none"${(it.type === "sortie") !== !!(it.props && it.props.inverse) ? ' transform="scale(1,-1)"' : ""}/>` +
+        label(it, it.props.nom || d.short, Math.min(0.9, it.w / 6), c);
     },
     foot(it) {
       return `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="#6b7280" stroke="#111" stroke-width="0.03"/><circle r="${n3(Math.min(it.w, it.h) * 0.18)}" fill="#111"/>`;
@@ -360,6 +369,33 @@
   }
 
   /* repère de chevauchement : orange si autorisé (manuel), rouge sinon */
+  /* ouvertures : groupes d'éléments retirés consécutifs → passage réellement libre.
+     Heras : entre les tubes, moins la demi-largeur du plot de chaque côté (le plot dépasse dans le passage au sol). */
+  function gapsOf(it, d, g) {
+    const { L, mod, starts, removed, ops } = g, out = [];
+    const ks = [...removed].sort((x, y) => x - y), foot = d.style === "heras" ? plotOf(it).W : d.style === "nadar" ? 0.1 : 0.05;
+    ks.forEach((k, i) => {
+      if (i && ks[i - 1] === k - 1) { out[out.length - 1].k2 = k; return; }
+      out.push({ k1: k, k2: k });
+    });
+    return out.map(o => {
+      const t0 = Math.max(0, starts[o.k1]), t1 = Math.min(L, starts[o.k2] + mod), free = Math.max(0, t1 - t0 - foot);
+      const es = ops.filter(op => Math.min(op.t1, t1) - Math.max(op.t0, t0) > 0.05), req = Math.max(0, ...es.map(op => op.w));
+      return { t0, t1, free, req, ok: free + 0.005 >= req, es: es.map(op => op.e) };
+    });
+  }
+  function gapsSvg(it, d, g) {
+    const { a, ux, uy } = g, foot = d.style === "heras" ? plotOf(it).W / 2 : 0.05;
+    let ang = (Math.atan2(uy, ux) * 180) / Math.PI;
+    const up = ang > 90 || ang < -90 ? ang + 180 : ang;
+    return gapsOf(it, d, g).map(o => {
+      const c = o.ok ? "#16a34a" : "#dc2626", p0 = o.t0 + foot, p1 = o.t1 - foot, m = (p0 + p1) / 2;
+      const x = a[0] + ux * m, y = a[1] + uy * m;
+      return `<g class="gap" transform="translate(${n3(a[0] + ux * p0)},${n3(a[1] + uy * p0)}) rotate(${n3(ang)})"><rect x="0" y="-0.45" width="${n3(Math.max(0, p1 - p0))}" height="0.9" fill="${c}" fill-opacity="0.12" stroke="${c}" stroke-width="0.04" stroke-dasharray="0.2 0.12"/>` +
+        `<path d="M0.05 0 H${n3(Math.max(0.1, p1 - p0 - 0.05))} M0.3 -0.18 L0.05 0 L0.3 0.18 M${n3(p1 - p0 - 0.3)} -0.18 L${n3(p1 - p0 - 0.05)} 0 L${n3(p1 - p0 - 0.3)} 0.18" stroke="${c}" stroke-width="0.05" fill="none"/></g>` +
+        `<g transform="translate(${n3(x)},${n3(y)}) rotate(${n3(up)})"><text class="lbl" y="-0.6" text-anchor="middle" font-size="0.45" font-weight="700" font-family="Arial,Helvetica,sans-serif" fill="${c}" stroke="#fff" stroke-width="0.1" paint-order="stroke">${o.ok ? "" : "⚠ "}${G.fmt(o.free)} m libres${o.req ? ` (${G.fmt(o.req)} m requis)` : ""}</text></g>`;
+    }).join("");
+  }
   function overTag(it, a, ux, uy, at, over, ang) {
     const ok = !!it.props.chevauchement, c = ok ? "#d97706" : "#dc2626";
     const x = a[0] + ux * (at + Math.min(over, 3.5) / 2), y = a[1] + uy * (at + Math.min(over, 3.5) / 2);
@@ -450,7 +486,8 @@
       const lay = barrierLayout(it, d), feet = [];
       lay.forEach(({ a, b, n, L, mod, over, starts, ux, uy, removed, ops }) => {
         // ouvertures (sorties / entrées dans la clôture) : trait vert pointillé à la place des éléments retirés
-        ops.forEach(o => { const t0 = Math.max(0, o.t0), t1 = Math.min(L, o.t1); if (t1 > t0) s += `<line x1="${n3(a[0] + ux * t0)}" y1="${n3(a[1] + uy * t0)}" x2="${n3(a[0] + ux * t1)}" y2="${n3(a[1] + uy * t1)}" stroke="#16a34a" stroke-width="0.08" stroke-dasharray="0.25 0.15"/>`; });
+        if (d.style !== "crash" && removed.size) s += gapsSvg(it, d, { a, L, mod, starts, removed, ops, ux, uy });
+        else ops.forEach(o => { const t0 = Math.max(0, o.t0), t1 = Math.min(L, o.t1); if (t1 > t0) s += `<line x1="${n3(a[0] + ux * t0)}" y1="${n3(a[1] + uy * t0)}" x2="${n3(a[0] + ux * t1)}" y2="${n3(a[1] + uy * t1)}" stroke="#16a34a" stroke-width="0.08" stroke-dasharray="0.25 0.15"/>`; });
         const ang = (Math.atan2(uy, ux) * 180) / Math.PI;
         if (d.style === "crash") {
           const sg = sideSign(it, a, b), dep = +it.props.profondeur || 1.2;
@@ -492,7 +529,7 @@
       const nest = it.id && FP.evac && FP.store ? FP.evac.nested(it) : { kids: [] };
       if (nest.own != null) q.capacity = nest.own;
       const corner = d.type === "perimetre" || nest.kids.length;
-      const c = corner ? [bb.x0 + fs * 0.6, bb.y0 + fs * 1.6] : G.centroid(it.pts);
+      const c0 = corner ? [bb.x0 + fs * 0.6, bb.y0 + fs * 1.6] : G.centroid(it.pts), c = it.lbl ? [c0[0] + (+it.lbl.dx || 0), c0[1] + (+it.lbl.dy || 0)] : c0;
       const anchor = corner ? "start" : "middle";
       let s = "";
       if (d.hatch) s += `<defs><pattern id="h-${it.id}" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.2" stroke="${it.color}" stroke-width="0.1" stroke-opacity="0.55"/></pattern></defs>`;
@@ -726,7 +763,7 @@
   const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    TABLE_CUSTOM, HERAS_PLOTS, ETAIS, tableCell, tableSvg, BENCH, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
+    TABLE_CUSTOM, HERAS_PLOTS, ETAIS, plotOf, gapsOf, tableCell, tableSvg, BENCH, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
     /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
     autoSize(it) {
       const d = BY[it.type]; if (!d || !d.auto) return;
@@ -803,6 +840,7 @@
         // ouvertures : chaque groupe d'éléments retirés coupe la clôture en une portion de plus (2 pieds, plus de collier)
         q.openings = lay.reduce((a, s) => a.concat(s.ops.filter(o => [...s.removed].some(k => Math.min(s.starts[k] + s.mod, o.t1) - Math.max(s.starts[k], o.t0) > 0.05)).map(o => o.e)), []);
         q.removed = lay.reduce((a, s) => a + s.removed.size, 0);
+        q.gaps = d.style === "crash" ? [] : lay.reduce((a, sg) => a.concat(sg.removed.size ? gapsOf(it, d, sg) : []), []);
         const groups = lay.reduce((a, s) => a + [...s.removed].filter(k => !s.removed.has(k - 1)).length, 0);
         if (d.style === "heras") {
           q.feet = q.units + (it.closed ? 0 : 1) + breaks + groups; q.clamps = Math.max(0, (it.closed ? q.units : q.units - 1) - breaks - groups);

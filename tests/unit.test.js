@@ -344,17 +344,24 @@ test("truss : coins selon les directions raccordées (angles, T, croix, 3D), fus
   const cubes = it => Object.values(C.quantities(it).bom).filter(r => r.k === "cube");
   // L à 90° : 2 extrémités + 1 coin 90°
   const L = S.addPath("trussLine", [[0, 0], [6.29, 0], [6.29, 4.29]]);
-  assert.deepStrictEqual(lab(cubes(L)), ["1× Coin 2 directions 90°", "2× Cube d'extrémité"]);
+  assert.deepStrictEqual(lab(cubes(L)), ["1× Coin 2 dir. 90° — C21", "2× Cube d'extrémité"]);
   // cadre fermé : 4 coins 90°
   const Q = S.addPath("trussLine", [[20, 0], [26.29, 0], [26.29, 4.29], [20, 4.29]]); Q.closed = true;
-  assert.deepStrictEqual(lab(cubes(Q)), ["4× Coin 2 directions 90°"]);
+  assert.deepStrictEqual(lab(cubes(Q)), ["4× Coin 2 dir. 90° — C21"]);
+  // références officielles Global Truss selon la série
+  assert.ok(cubes(Q).every(r => r.ref === "F34C21"), JSON.stringify(cubes(Q).map(r => r.ref)));
+  assert.strictEqual(T.cornerRef("F44P", "C21"), "F44C21P"); assert.strictEqual(T.cornerRef("F33", "T35"), "F33T35");
+  assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1]]).off, "T40");
+  assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1]]).off, "C55");
+  assert.strictEqual(T.corner([[1, 0, 0], [Math.cos(Math.PI / 4), Math.sin(Math.PI / 4), 0]]).off, "C19");
+  assert.strictEqual(T.corner([[1, 0, 0], [-0.5, Math.sqrt(3) / 2, 0]]).off, "C22");
   // angles du catalogue (135°, 60°) et hors catalogue (100°)
-  assert.strictEqual(T.corner([[-1, 0, 0], [Math.cos(Math.PI / 4), Math.sin(Math.PI / 4), 0]]).label, "Coin 2 directions 135°");
-  assert.strictEqual(T.corner([[1, 0, 0], [0.5, Math.sqrt(3) / 2, 0]]).label, "Coin 2 directions 60°");
+  assert.strictEqual(T.corner([[-1, 0, 0], [Math.cos(Math.PI / 4), Math.sin(Math.PI / 4), 0]]).label, "Coin 2 dir. 135° — C23");
+  assert.strictEqual(T.corner([[1, 0, 0], [0.5, Math.sqrt(3) / 2, 0]]).label, "Coin 2 dir. 60° — C20");
   const bad = T.corner([[1, 0, 0], [Math.cos(1.745), Math.sin(1.745), 0]]); assert.ok(!bad.ok && /100° \(hors catalogue\)/.test(bad.label), bad.label);
   assert.ok(!T.corner([[1, 0, 0], [-1, 0, 0], [0.5, 0.866, 0]]).ok, "T à 60° : hors catalogue");
-  assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]).label, "Croix 4 directions");
-  assert.strictEqual(T.corner([[1, 0, 0], [0, 1, 0], [0, 0, -1]]).label, "Coin 3 directions (3D)");
+  assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]).label, "Croix 4 dir. — C41");
+  assert.strictEqual(T.corner([[1, 0, 0], [0, 1, 0], [0, 0, -1]]).label, "Coin 3 dir. 90° — C30");
   assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0]]).label, "Cube de jonction (droit)");
   const Lb = S.addPath("trussLine", [[40, 0], [46.29, 0], [46.29 + 4 * Math.cos(1.745), 4 * Math.sin(1.745)]]);
   assert.ok(C.quantities(Lb).badCorners === 1 && /hors catalogue/.test(C.summary(Lb)));
@@ -363,21 +370,21 @@ test("truss : coins selon les directions raccordées (angles, T, croix, 3D), fus
   S.remove([Lb.id]);
   // tours, portique, grill : coins 3D
   const g = S.add("trussGoal", 100, 0); C.autoSize(g);
-  assert.deepStrictEqual(lab(cubes(g)), ["2× Coin 2 directions 90° (vertical)"]);
+  assert.deepStrictEqual(lab(cubes(g)), ["2× Coin 2 dir. 90° (vertical) — C21"]);
   const gr = S.add("trussGrid", 200, 0); C.autoSize(gr);
-  assert.deepStrictEqual(lab(cubes(gr)), ["4× Coin 3 directions (3D)"]);
+  assert.deepStrictEqual(lab(cubes(gr)), ["4× Coin 3 dir. 90° — C30"]);
   // T : une ligne qui part du milieu d'une autre (sommet commun) → un seul T, pas deux cubes
   S.reset();
   const A = S.addPath("trussLine", [[0, 0], [5.29, 0], [10.58, 0]]), B = S.addPath("trussLine", [[5.29, 0], [5.29, 6.29]]);
   A.props.z = B.props.z = 4;
   let Bm = T.bom(S.doc.items), cs = Bm.rows.filter(r => r.k === "cube");
-  assert.deepStrictEqual(lab(cs), ["1× T 3 directions", "3× Cube d'extrémité"]);
+  assert.deepStrictEqual(lab(cs), ["1× T 3 dir. — T35", "3× Cube d'extrémité"]);
   // ligne posée sur le cube d'une tour (même hauteur) : coin vertical, compté une fois
   const t = S.add("trussTower", 30, 0); Object.assign(t.props, { hauteur: 4 }); C.autoSize(t);
   const top = C.quantities(t).info.top - 0.29; // dessous du cube
   const Ln = S.addPath("trussLine", [[30, 0], [36.29, 0]]); Ln.props.z = top;
   Bm = T.bom(S.doc.items); cs = Bm.rows.filter(r => r.k === "cube");
-  assert.ok(cs.some(r => r.label === "Coin 2 directions 90° (vertical)" && r.n === 1), JSON.stringify(lab(cs)));
+  assert.ok(cs.some(r => r.label === "Coin 2 dir. 90° (vertical) — C21" && r.n === 1), JSON.stringify(lab(cs)));
   assert.strictEqual(cs.reduce((a, r) => a + r.n, 0), 4 + 1 + 1, "A/B : 4 (fusionnés) + coin tour/ligne + bout de ligne");
 });
 
