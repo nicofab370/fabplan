@@ -544,6 +544,53 @@ const SHOTS = process.env.SHOTS;
     await closeModal();
   });
 
+  await test("truss : tracé d'une ligne accrochée (cube + éléments entiers), vue 3D, déplacement en hauteur en vue de face", async () => {
+    await closeModal();
+    await ev(() => { FP.view.fit({ x0: 90, y0: -10, x1: 130, y1: 20 }); FP.tools.setTool("select"); FP.view.opts.snap = false; });
+    await page.click('.lib-item[data-type="trussLine"]');
+    for (const [x, y] of [[100, 0], [109.1, 0]]) { const [sx, sy] = await toScreen(x, y); await page.mouse.click(sx, sy); }
+    { const [sx, sy] = await toScreen(109.1, 0); await page.mouse.dblclick(sx, sy); }
+    const l = await ev(() => FP.store.doc.items.filter(i => i.type === "trussLine").pop());
+    assert.ok(l && Math.abs(l.pts[1][0] - 109.29) < 0.02, "recalé sur cube + 9 m : " + JSON.stringify(l && l.pts));
+    const q = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)), l.id);
+    assert.strictEqual(q.short, 0); assert.strictEqual(q.cubes, 2); assert.strictEqual(q.length, 9);
+    // une tour posée depuis la bibliothèque
+    await ev(() => { const t = FP.store.add("trussTower", 120, 5); t.props.hauteur = 3; FP.catalog.autoSize(t); FP.store.commit(); });
+    await page.click('[data-cmd="v3d"]');
+    assert.ok(await page.isVisible("#v3d canvas"));
+    for (const m of ["iso", "top", "side", "face"]) { await page.click(`#v3d [data-m="${m}"]`); assert.ok(await page.locator(`#v3d [data-m="${m}"].on`).count()); }
+    await page.evaluate(id => { FP.store.select([id]); FP.view3d.fit(); FP.view3d.draw(); }, l.id);
+    assert.ok(/Bas du truss/.test(await page.textContent("#v3d .v3-sel")));
+    const z0 = await page.evaluate(id => +FP.store.item(id).props.z, l.id);
+    const hit = await page.evaluate(id => { const h = FP.view3d.hits.filter(x => x[2] === id).sort((a, b) => Math.hypot(b[1][0] - b[0][0], b[1][1] - b[0][1]) - Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]))[0]; return [(h[0][0] + h[1][0]) / 2, (h[0][1] + h[1][1]) / 2]; }, l.id);
+    const cb = await page.locator("#v3d canvas").boundingBox(), zoom = await ev(() => FP.view3d.zoom);
+    await page.mouse.move(cb.x + hit[0], cb.y + hit[1]); await page.mouse.down();
+    await page.mouse.move(cb.x + hit[0], cb.y + hit[1] - zoom * 1.5, { steps: 6 }); await page.mouse.up();
+    const it = await page.evaluate(id => FP.store.item(id), l.id);
+    assert.ok(Math.abs(+it.props.z - (z0 + 1.5)) < 0.06, "z " + z0 + " -> " + it.props.z);
+    assert.ok(Math.abs(it.pts[0][0] - 100) < 1e-6, "pas de déplacement horizontal");
+    await shot("truss_face");
+    await page.keyboard.press("PageDown");
+    assert.ok(Math.abs(await page.evaluate(id => +FP.store.item(id).props.z, l.id) - (+it.props.z - 0.25)) < 1e-6, "PgDn = −25 cm");
+    await page.keyboard.press("Escape");
+    assert.ok(!(await page.isVisible("#v3d")));
+  });
+
+  await test("export structure : vues colorées par longueur, nomenclature, CSV", async () => {
+    await page.click('[data-cmd="structure"]');
+    await page.waitForSelector("#modal-body .st-sheet");
+    assert.strictEqual(await page.locator("#modal-body .st-views svg").count(), 4);
+    const html = await page.innerHTML("#modal-body .st-views");
+    assert.ok(html.includes("#eab308") && html.includes("#22c55e"), "couleurs 4 m et 3 m (ligne 4+4+1 → 1 m rouge aussi)");
+    assert.ok(html.includes("#ef4444"));
+    assert.ok(/Nomenclature/.test(await page.textContent("#modal-body")));
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#st-csv")]);
+    const csv = require("node:fs").readFileSync(await dl.path(), "utf8");
+    assert.ok(/Élément droit";"Carré";"29";"4"/.test(csv) && /Cube/.test(csv) && /Embase/.test(csv), csv.slice(0, 300));
+    await shot("structure");
+    await closeModal();
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });

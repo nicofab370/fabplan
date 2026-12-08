@@ -349,6 +349,11 @@
         // moins d'un demi-élément : pas de nouveau point (évite un panneau parasite au double-clic)
         sn = G.dist(last, sn.p) < d.module / 2 ? { p: last.slice(), how: "panel" } : { p: FP.catalog.fitPanels([last, sn.p], d.module)[1], how: sn.how === "angle" ? "angle" : "panel" };
       }
+      // truss : segment = cube + éléments entiers (Alt = longueur libre)
+      if (d && d.kind === "truss" && this.pts.length && !(e && e.altKey)) {
+        const last = this.pts[this.pts.length - 1];
+        sn = G.dist(last, sn.p) < 0.3 ? { p: last.slice(), how: "panel" } : { p: FP.truss.snapSeg(this.drawType, last, sn.p), how: sn.how === "angle" ? "angle" : "panel" };
+      }
       return sn;
     },
     addPoint(w, e) {
@@ -395,6 +400,9 @@
           const mod = d.module;
           const q = FP.catalog.quantities({ type: d.type, pts: all, closed: false, props: { module: mod } });
           info += ` = ${Math.max(1, Math.ceil(L / mod - 0.005))} × ${G.fmt(mod)} m · total ${q.units} ${d.unit}` + (q.overlaps.length ? " · ⚠ chevauchement" : "") + (e && e.altKey ? "" : " · Alt = libre");
+        } else if (d.kind === "truss") {
+          const q = FP.catalog.quantities({ type: d.type, pts: all, closed: false, props: Object.assign({}, d.defaults) });
+          info += ` · ${q.pieces} éléments + ${q.cubes} cubes` + (q.short > 0.004 ? ` · ⚠ manque ${G.fmt(q.short)} m` : "") + (e && e.altKey ? "" : " · Alt = libre");
         } else if (all.length > 2) info += ` · total ${G.fmt(tot, 1)} m`;
         if (d.kind === "zone" && all.length > 2) info += ` · ${G.fmt(G.area(all), 0)} m²`;
         const ang = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
