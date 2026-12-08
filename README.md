@@ -96,6 +96,15 @@ Cliquez **Exemple** pour voir un plan complet.
      - Sorties : impression / PDF, SVG et CSV. Elles couvrent tout le plan ou la sélection.
    - ⚠ Les poids sont indicatifs. Les charges admissibles, l'élingage et le lestage se valident avec les tables du fabricant et, si besoin, un ingénieur structure.
 
+12. **Passages de câble** (bibliothèque Électricité) : passe-câbles en modules chaînés le long du câble, avec ou sans embouts.
+   - **Modèles** : piéton 2 canaux, moyen 3 canaux (véhicules légers), lourd 5 canaux (camions / engins), PMR à rampes douces.
+   - **Pose** : on règle le nombre de modules, ou on étire l'élément et il se cale sur des modules entiers.
+   - **Croisements** : chaque câble posé au sol qui traverse une allée, une voie pompiers ou une circulation véhicules est détecté. Les câbles aériens ou enterrés sont ignorés.
+     - Les propriétés du câble (ou de l'allée) et le rapport proposent **« Poser les passe-câbles manquants »**.
+     - Le passe-câble est placé dans l'axe du câble, avec un modèle adapté à l'usage et une longueur qui couvre la largeur, biais compris.
+   - **Contrôle** : passage manquant (erreur sur une voie véhicules / pompiers), modèle piéton sur une voie véhicules, passe-câble trop court. Un passe-câble n'est pas compté comme obstacle sur la voie pompiers.
+   - Dimensions et poids sont indicatifs ; la charge admissible se vérifie chez le fournisseur.
+
 Également : utilisable au doigt sur tablette (**pincer pour zoomer**), calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
 
 ### Où trouver un plan DAO du site ?
@@ -138,6 +147,7 @@ js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
 js/background.js      fonds : cartes en ligne (tuiles), images, PDF, calibrage
 js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import OSM détaillé (Overpass)
 js/truss.js           truss : sections, largeurs, longueurs, décomposition, géométrie 3D, nomenclature
+js/cables.js          passages de câble : modèles, croisements câble × circulation, pose automatique
 js/view3d.js          vue 3D / iso / dessus / face / côté (canvas), déplacement en hauteur
 js/structure.js       export structure (vues colorées par longueur, nomenclature, PDF / SVG / CSV)
 js/rules.js           règles par pays (capacité des sorties) et ratios sanitaires

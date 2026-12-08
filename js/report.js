@@ -22,13 +22,14 @@
         const q = C().quantities(it);
         r.length += q.withSlack || q.length || 0;
         r.units += q.units || 0; r.feet += q.feet || 0; r.clamps += q.clamps || 0;
-        r.area += q.area || 0; r.capacity += q.capacity || 0; r.weight = (r.weight || 0) + (q.weight || 0); r.pieces = (r.pieces || 0) + (q.pieces || 0); r.cubes = (r.cubes || 0) + (q.cubes || 0);
+        r.area += q.area || 0; r.capacity += q.capacity || 0; r.weight = (r.weight || 0) + (q.weight || 0); r.pieces = (r.pieces || 0) + (q.pieces || 0); r.cubes = (r.cubes || 0) + (q.cubes || 0); r.modules = (r.modules || 0) + (q.modules || 0); r.ends = (r.ends || 0) + (q.ends || 0);
         r.seats = (r.seats || 0) + (q.seats || 0); r.tables = (r.tables || 0) + (q.tables || 0); r.places = (r.places || 0) + (q.places || 0);
       });
       return Object.values(rows).sort((a, b) => a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
     },
     qtyText(r) {
       const d = C().get(r.type);
+      if (d.auto === "cableramp") return `${r.n} passage(s) · ${r.modules} modules${r.ends ? ` + ${r.ends} embouts` : ""} · ≈ ${Math.round(r.weight)} kg`;
       if (d.truss) return `${r.n} · ${r.pieces} élément(s) = ${G.fmt(r.length, 1)} m${r.cubes ? ` · ${r.cubes} cubes` : ""} · ≈ ${Math.round(r.weight)} kg (détail : 🏗 Structure)`;
       if (d.kind === "barrier") return `${r.units} ${d.unit}${r.feet ? ` · ${r.feet} plots` : ""}${r.clamps ? ` · ${r.clamps} colliers` : ""} · ${G.fmt(r.length, 1)} m`;
       if (d.kind === "zone") return `${r.n} zone(s) · ${G.fmt(r.area, 0)} m²${d.per ? ` · ${r.places} ${d.per.unit}` : ""}${r.capacity ? ` · ${r.capacity} pers.` : ""}`;
@@ -185,11 +186,22 @@
         const lw = +v.props.largeur || 0;
         if (v.type === "voiePompiers" && lw < 4) add("warn", `${v.ref} : largeur ${G.fmt(lw, 1)} m < 4 m`, "", [v.id]);
         const line = { pts: v.pts, closed: false };
-        const obst = its.filter(o => isPoint(o) && !["annot"].includes(o.layer) && !["issue", "sortie", "entree", "acces_secours", "baes", "extincteur", "refpoint", "text"].includes(o.type) && G.shapeDist(line, sh(o)) < lw / 2 - 0.05);
+        const obst = its.filter(o => isPoint(o) && !["annot"].includes(o.layer) && !["issue", "sortie", "entree", "acces_secours", "baes", "extincteur", "refpoint", "text", "passeCable"].includes(o.type) && G.shapeDist(line, sh(o)) < lw / 2 - 0.05);
         const bar = barriers.filter(b => G.shapeDist(line, sh(b)) < lw / 2 - 0.05);
         if (obst.length) add("err", `${v.ref} obstruée`, obst.map(o => o.ref || def(o).name).join(", ") + " empiète sur la largeur libre.", [v.id].concat(obst.map(o => o.id)));
         else add("ok", `${v.ref} : largeur libre ${G.fmt(lw, 1)} m dégagée`, bar.length ? `Attention : barrière(s) ${bar.map(b => b.ref).join(", ")} sur le tracé — prévoir une ouverture.` : "", [v.id]);
       });
+
+      // 5 bis. câbles au sol qui traversent une circulation : passe-câble adapté
+      const xs = FP.cables ? FP.cables.crossings(its) : [];
+      const miss = xs.filter(x => !x.ramp);
+      miss.forEach(x => add(x.veh ? "err" : "warn", `${x.cable.ref || "Câble"} traverse ${x.band.ref || "une circulation"} sans passe-câble`, `${x.band.props.usage || ""} ${G.fmt(+x.band.props.largeur || 0, 1)} m : il faut ≈ ${G.fmt(x.len, 1)} m de passe-câble ${x.veh ? "« véhicules / camions »" : "piéton"}. Bouton « Poser les passe-câbles manquants » dans les propriétés du câble, ou ci-dessous.`, [x.cable.id, x.band.id]));
+      xs.filter(x => x.ramp).forEach(x => {
+        const m = FP.cables.quantities(x.ramp).model;
+        if (x.veh && !m.veh) add("err", `${x.ramp.ref} : modèle piéton sur ${x.band.ref} (${x.band.props.usage})`, "Choisissez un passe-câble pour véhicules / camions (charge à vérifier auprès du fournisseur).", [x.ramp.id, x.band.id]);
+        else if (x.ramp.w + 0.05 < x.len) add("warn", `${x.ramp.ref} trop court pour ${x.band.ref}`, `${G.fmt(x.ramp.w, 2)} m posés pour ${G.fmt(x.len, 2)} m de largeur à franchir : ajoutez des modules.`, [x.ramp.id, x.band.id]);
+      });
+      if (xs.length && !miss.length) add("ok", `Passages de câble : ${xs.length} croisement(s) câble × circulation protégé(s)`, "");
 
       // 6. secours
       const cap = this.totals().capacity;
@@ -243,7 +255,7 @@
         <div data-rp="chk">
           <div class="kpis"><div><b>${t.capacity}</b><span>pers. (zones public)</span></div><div><b>${G.fmt(t.publicArea, 0)}</b><span>m² public</span></div><div><b>${t.exits}</b><span>sorties de secours</span></div><div><b>${t.exitCap === Infinity ? "—" : t.exitCap}</b><span>pers. max. selon les sorties (${esc(FP.rules.opts(S.doc).country)})</span></div><div><b>${t.extinguishers}</b><span>extincteurs</span></div><div><b>${G.fmt(t.kvaGenerators, 0)}</b><span>kVA groupes</span></div></div>
           <p class="muted">Vérifications automatiques <b>indicatives</b> (règles usuelles : 1 UP = 0,60 m / 100 pers., 2 sorties dès 50 pers., extincteur ≤ 15 m des risques, voie engins 4 m…). Le service prévention / les pompiers restent seuls juges. Cliquez une ligne pour sélectionner les éléments concernés.</p>
-          <div class="checks">${chk.map((c, i) => `<div class="chk-row ${c.lvl}" data-ci="${i}"><span class="ico">${c.lvl === "err" ? "✖" : c.lvl === "warn" ? "⚠" : "✔"}</span><div><b>${esc(c.title)}</b>${c.detail ? `<div class="muted">${esc(c.detail)}</div>` : ""}</div></div>`).join("")}</div>
+          ${FP.cables && FP.cables.crossings().some(x => !x.ramp) ? `<p><button id="rp-ramps">🟨 Poser les passe-câbles manquants</button></p>` : ""}<div class="checks">${chk.map((c, i) => `<div class="chk-row ${c.lvl}" data-ci="${i}"><span class="ico">${c.lvl === "err" ? "✖" : c.lvl === "warn" ? "⚠" : "✔"}</span><div><b>${esc(c.title)}</b>${c.detail ? `<div class="muted">${esc(c.detail)}</div>` : ""}</div></div>`).join("")}</div>
         </div>
         <div data-rp="qty" class="hidden">
           <table class="tbl"><thead><tr><th>Catégorie</th><th>Élément</th><th>Quantité</th></tr></thead><tbody>
@@ -269,6 +281,8 @@
         FP.view.fit({ x0: b.x0 - 10, y0: b.y0 - 10, x1: b.x1 + 10, y1: b.y1 + 10 });
       });
       const name = (S.doc.meta.event || "plan").replace(/[^\w-]+/g, "_");
+      const rb = document.getElementById("rp-ramps");
+      if (rb) rb.onclick = () => { const m = FP.cables.placeMissing(); ui.msg(`${m.length} passe-câble(s) posé(s)`); this.open(); };
       document.getElementById("rp-csv").onclick = () => FP.app.download(name + "_implantation.csv", this.csv(), "text/csv");
       document.getElementById("rp-qcsv").onclick = () => FP.app.download(name + "_quantitatif.csv", "﻿" + [["Catégorie", "Élément", "Nombre", "Quantité"]].concat(q.map(r => [r.cat, r.name, r.n, this.qtyText(r)])).map(l => l.map(v => `"${v}"`).join(";")).join("\r\n"), "text/csv");
       const gpx = document.getElementById("rp-gpx");
