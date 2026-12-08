@@ -187,6 +187,10 @@
           h += this.field("Éléments", d.fixed ? `<span class="muted">longueur fixe ${G.fmt(q.module)} m — jamais redimensionnés. Tracé en éléments entiers ; <b>Alt</b> en dessinant / en déplaçant un sommet = longueur libre (chevauchement manuel).</span>` : `<span class="muted">longueur réglable ci-dessous</span>`);
           if (q.overlaps.length) h += `<label></label><div class="${it.props.chevauchement ? "muted" : "warnbox"}">${it.props.chevauchement ? "Chevauchements (manuels)" : "⚠ Chevauchement non autorisé"} : ${q.overlaps.map(o => `segment ${o.seg + 1} → ${G.fmt(o.m)} m`).join(", ")}<br><button data-act="fitpanels">↔ Ajuster en éléments entiers</button></div>`;
         }
+        if ((d.kind === "cable" || d.kind === "band") && FP.cables) {
+          const xs = FP.cables.crossings().filter(x => x.cable === it || x.band === it), miss = xs.filter(x => !x.ramp).length;
+          if (xs.length) h += this.field("Passe-câbles", `${xs.length} croisement(s) câble × circulation${miss ? ` — <b class="warn">${miss} sans passe-câble</b><br><button data-act="ramps">🟨 Poser les passe-câbles manquants</button>` : " — tous protégés ✔"}`);
+        }
         if (q.area != null) h += this.field("Surface", `<b>${G.fmt(q.area, 1)} m²</b>`);
         if (d.kind === "zone") {
           const ev = FP.evac && FP.evac.PUBLIC.includes(it.type) ? FP.evac.analyse().info(it.id) : null;
@@ -278,6 +282,7 @@
         S.commit();
       });
       act("surround", () => this.surround([it.id]));
+      act("ramps", () => { const m = FP.cables.placeMissing(x => x.cable === it || x.band === it); this.msg(`${m.length} passe-câble(s) posé(s) aux croisements`); });
       act("cardfill", () => {
         const c = FP.cards.ensure(it), d = C().get(it.type);
         c.title = (it.ref ? it.ref + " — " : "") + (it.props.nom || d.name);

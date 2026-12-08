@@ -3,6 +3,7 @@
 const assert = require("node:assert");
 const path = require("node:path");
 ["geom", "catalog", "truss", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "cables", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -322,6 +323,35 @@ test("évacuation : zones voisines (bar collé à la zone public qui a les sorti
   const ev = FP.evac.analyse(), o = ev.info(b.id);
   assert.strictEqual(o.via, a); assert.ok(Math.abs(o.passW - 10) < 0.6, "côté commun 10 m : " + o.passW);
   assert.strictEqual(ev.info(a.id).load, 600 + 200);
+test("passages de câble : modules, embouts, croisements câble × circulation, pose auto, contrôle", () => {
+  S.reset();
+  const r = S.add("passeCable", 0, 0);
+  assert.strictEqual(r.w, 6 * 0.9 + 2 * 0.25); assert.strictEqual(r.h, 0.6);
+  C.fitToSize(r, 3, 0.6); assert.strictEqual(r.props.modules, 3, "redimensionner = nombre de modules entiers");
+  S.remove([r.id]);
+  S.addPath("voiePompiers", [[0, 0], [40, 0]]); S.addPath("allee", [[20, -20], [20, 20]]);
+  const cb = S.addPath("cable", [[5, -10], [5, 10], [30, 10], [30, -10]]);
+  const aerien = S.addPath("cable", [[10, -10], [10, 10]]); aerien.props.pose = "Aérien (≥ 4,5 m)";
+  let xs = FP.cables.crossings();
+  assert.strictEqual(xs.length, 3, "le câble aérien ne compte pas");
+  assert.deepStrictEqual(xs.map(x => x.veh), [true, false, true]);
+  let ck = R.checks().filter(c => /sans passe-câble/.test(c.title));
+  assert.strictEqual(ck.filter(c => c.lvl === "err").length, 2); assert.strictEqual(ck.filter(c => c.lvl === "warn").length, 1);
+  const made = FP.cables.placeMissing();
+  assert.strictEqual(made.length, 3);
+  assert.strictEqual(made[0].props.modele, FP.cables.DEF_MODEL); assert.strictEqual(made[1].props.modele, "Piéton 2 canaux");
+  assert.ok(made.every(m => m.w >= 4 - 1e-9 || m.props.modele === "Piéton 2 canaux" && m.w >= 3), "longueur couvre la largeur");
+  assert.strictEqual(Math.abs(made[0].rot), 90, "dans l'axe du câble");
+  assert.ok(FP.cables.crossings().every(x => x.ramp));
+  ck = R.checks();
+  assert.ok(ck.some(c => c.lvl === "ok" && /Passages de câble : 3/.test(c.title)));
+  assert.ok(!ck.some(c => /obstruée/.test(c.title)), "un passe-câble n'obstrue pas la voie pompiers");
+  // modèle piéton sur voie pompiers = erreur ; trop court = avertissement
+  made[0].props.modele = "Piéton 2 canaux"; C.autoSize(made[0]);
+  assert.ok(R.checks().some(c => c.lvl === "err" && /modèle piéton/.test(c.title)));
+  made[0].props.modele = FP.cables.DEF_MODEL; made[0].props.modules = 2; C.autoSize(made[0]);
+  assert.ok(R.checks().some(c => c.lvl === "warn" && /trop court/.test(c.title)));
+  assert.ok(/modules/.test(R.qtyText(R.quantities().find(q => q.type === "passeCable"))));
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);

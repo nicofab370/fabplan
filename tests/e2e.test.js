@@ -602,6 +602,17 @@ const SHOTS = process.env.SHOTS;
     const c = await page.evaluate(id => FP.report.checks().find(k => k.ids[0] === id), id);
     assert.ok(/via « PLAINE »/.test(c.detail), c.title + " " + c.detail);
     await shot("evac");
+  await test("passages de câble : croisement détecté dans les propriétés, pose auto, rapport OK", async () => {
+    await closeModal();
+    const cid = await ev(() => { const S = FP.store; S.addPath("routeVehicules", [[200, 0], [240, 0]]); const c = S.addPath("cable", [[220, -8], [221, 8]]); S.select([c.id]); FP.view.fit({ x0: 195, y0: -15, x1: 245, y1: 15 }); return c.id; });
+    await page.waitForSelector('#tab-props [data-act="ramps"]');
+    await page.click('#tab-props [data-act="ramps"]');
+    const r = await ev(() => FP.store.doc.items.filter(i => i.type === "passeCable").pop());
+    assert.ok(r && Math.abs(r.x - 220.5) < 0.01 && Math.abs(r.y) < 0.01, JSON.stringify(r));
+    assert.ok(r.w >= 3.5, "couvre 3,5 m : " + r.w);
+    await page.evaluate(id => FP.store.select([id]), cid);
+    assert.ok(/tous protégés/.test(await page.textContent("#tab-props")));
+    await shot("passe_cable");
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {
