@@ -165,3 +165,4 @@ body.ro [data-cmd=maprot] { display: none !important; }
   #modal .cols { grid-template-columns: 1fr; }
 }
 body.ro #tab-objects input[data-gname] { pointer-events: none; }
+#modal details.ov { margin: 6px 0; } #modal details.ov summary { cursor: pointer; font-weight: 600; font-size: 13px; }

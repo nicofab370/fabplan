@@ -6,27 +6,117 @@
   const G = FP.G, S = FP.store, esc = FP.esc;
   const R = 6378137, HALF = Math.PI * R;
 
-  const wms = (base, layer) => (z, x, y) => {
+  const wms = (base, layer, transp) => (z, x, y) => {
     const size = (2 * HALF) / 2 ** z, x0 = -HALF + x * size, y1 = HALF - y * size;
-    return `${base}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&SRS=EPSG:3857&BBOX=${x0},${y1 - size},${x0 + size},${y1}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=false`;
+    return `${base}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&SRS=EPSG:3857&BBOX=${x0},${y1 - size},${x0 + size},${y1}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=${transp ? "true" : "false"}`;
   };
+  /* Fonds en ligne. g = groupe dans la liste ; overlay = surcouche transparente (par-dessus le fond) ;
+     key = service à clé API (clé saisie par l'utilisateur, gardée dans CE navigateur, jamais dans le projet ni le lien de partage).
+     Tous les serveurs ci-dessous ont été testés (tuile réelle + en-tête CORS pour l'export PDF). */
+  const xyz = t => (z, x, y) => t.replace("{z}", z).replace("{x}", x).replace("{y}", y);
+  const wmts = (base, layer, set, fmt, style) => (z, x, y) => `${base}?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=${layer}&STYLE=${style || ""}&FORMAT=${fmt || "image/png"}&TILEMATRIXSET=${set}&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+  const esri = s => xyz(`https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`);
+  const K = name => keyOf(name) ? encodeURIComponent(keyOf(name)) : null;
+  const keyOf = name => { try { return (JSON.parse(localStorage.getItem("fabplan.keys") || "{}"))[name] || ""; } catch (e) { return ""; } };
   const PROVIDERS = {
-    osm: { name: "OpenStreetMap (plan)", zmax: 19, attr: "© OpenStreetMap", url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png` },
-    positron: { name: "Plan clair (CARTO Positron) — idéal impression", zmax: 20, attr: "© OpenStreetMap © CARTO", url: (z, x, y) => `https://basemaps.cartocdn.com/light_all/${z}/${x}/${y}.png` },
-    esri: { name: "Satellite (Esri World Imagery)", zmax: 19, attr: "© Esri, Maxar, Earthstar", url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}` },
-    vlortho: { name: "🇧🇪 Flandre/Bruxelles — orthophoto récente", zmax: 21, attr: "© Digitaal Vlaanderen", url: (z, x, y) => `https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=omwrgbmrvl&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}` },
-    vlgrb: { name: "🇧🇪 Flandre — plan GRB (cadastral)", zmax: 21, attr: "© Digitaal Vlaanderen", url: (z, x, y) => `https://geo.api.vlaanderen.be/GRB/wmts?SERVICE=WMTS&VERSION=1.0.0&REQUEST=GetTile&LAYER=grb_bsk&STYLE=&FORMAT=image/png&TILEMATRIXSET=GoogleMapsVL&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}` },
-    walortho: { name: "🇧🇪 Wallonie — orthophoto récente (SPW)", zmax: 21, attr: "© SPW", url: wms("https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer", "0") },
-    ngi: { name: "🇧🇪 Belgique — carte topo NGI", zmax: 17, attr: "© NGI-IGN", url: (z, x, y) => `https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/${z}/${y}/${x}.png` },
-    ignortho: { name: "🇫🇷 France — orthophoto IGN", zmax: 19, attr: "© IGN", url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/jpeg` },
-    ignplan: { name: "🇫🇷 France — Plan IGN v2", zmax: 19, attr: "© IGN", url: (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&TILEMATRIXSET=PM&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&STYLE=normal&FORMAT=image/png` },
+    // ---- monde, sans clé
+    osm: { g: "Monde", name: "OpenStreetMap (plan)", zmax: 19, attr: "© OpenStreetMap", url: xyz("https://tile.openstreetmap.org/{z}/{x}/{y}.png") },
+    positron: { g: "Monde", name: "Plan clair (CARTO Positron) — idéal impression", zmax: 20, attr: "© OpenStreetMap © CARTO", url: xyz("https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png") },
+    voyager: { g: "Monde", name: "Plan couleur (CARTO Voyager)", zmax: 20, attr: "© OpenStreetMap © CARTO", url: xyz("https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png"), px: 512 },
+    dark: { g: "Monde", name: "Plan sombre (CARTO Dark Matter)", zmax: 20, attr: "© OpenStreetMap © CARTO", url: xyz("https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png") },
+    esri: { g: "Monde", name: "Satellite (Esri World Imagery)", zmax: 19, attr: "© Esri, Maxar, Earthstar", url: esri("World_Imagery") },
+    esristreet: { g: "Monde", name: "Plan des rues (Esri World Street Map)", zmax: 19, attr: "© Esri", url: esri("World_Street_Map") },
+    esritopo: { g: "Monde", name: "Topographique (Esri World Topo)", zmax: 19, attr: "© Esri", url: esri("World_Topo_Map") },
+    opentopo: { g: "Monde", name: "OpenTopoMap (relief, courbes de niveau)", zmax: 17, attr: "© OpenStreetMap © OpenTopoMap", url: xyz("https://tile.opentopomap.org/{z}/{x}/{y}.png") },
+    cyclosm: { g: "Monde", name: "CyclOSM (chemins, pistes, sentiers)", zmax: 20, attr: "© OpenStreetMap © CyclOSM", url: xyz("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png") },
+    s2: { g: "Monde", name: "Sentinel-2 sans nuages 2023 (10 m, grands sites / campings)", zmax: 15, attr: "Sentinel-2 cloudless © EOX (données Copernicus 2023)", url: xyz("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg") },
+    // ---- Belgique
+    vlortho: { g: "🇧🇪 Belgique", name: "Flandre/Bruxelles — orthophoto récente (15 cm)", zmax: 21, attr: "© Digitaal Vlaanderen", url: wmts("https://geo.api.vlaanderen.be/OMWRGBMRVL/wmts", "omwrgbmrvl", "GoogleMapsVL") },
+    vlgrb: { g: "🇧🇪 Belgique", name: "Flandre — plan GRB (cadastral)", zmax: 21, attr: "© Digitaal Vlaanderen", url: wmts("https://geo.api.vlaanderen.be/GRB/wmts", "grb_bsk", "GoogleMapsVL") },
+    walortho: { g: "🇧🇪 Belgique", name: "Wallonie — orthophoto récente (SPW)", zmax: 21, attr: "© SPW", url: wms("https://geoservices.wallonie.be/arcgis/services/IMAGERIE/ORTHO_LAST/MapServer/WMSServer", "0") },
+    urbis: { g: "🇧🇪 Belgique", name: "Bruxelles — plan UrbIS (couleur)", zmax: 21, attr: "© UrbIS – paradigm.brussels", url: wms("https://geoservices-urbis.irisnet.be/geoserver/BaseMaps/wms", "UrbISFrenchLabeledColor") },
+    urbisgray: { g: "🇧🇪 Belgique", name: "Bruxelles — plan UrbIS (gris, impression)", zmax: 21, attr: "© UrbIS – paradigm.brussels", url: wms("https://geoservices-urbis.irisnet.be/geoserver/BaseMaps/wms", "UrbISFrenchLabeledGray") },
+    ngi: { g: "🇧🇪 Belgique", name: "Belgique — carte topo NGI", zmax: 17, attr: "© NGI-IGN", url: xyz("https://cartoweb.wmts.ngi.be/1.0.0/topo/default/3857/{z}/{y}/{x}.png") },
+    // ---- pays voisins (orthophotos officielles très précises)
+    ignortho: { g: "🇫🇷 France", name: "France — orthophoto IGN (20 cm)", zmax: 19, attr: "© IGN", url: wmts("https://data.geopf.fr/wmts", "ORTHOIMAGERY.ORTHOPHOTOS", "PM", "image/jpeg", "normal") },
+    ignplan: { g: "🇫🇷 France", name: "France — Plan IGN v2", zmax: 19, attr: "© IGN", url: wmts("https://data.geopf.fr/wmts", "GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2", "PM", "image/png", "normal") },
+    nlortho: { g: "🇳🇱 Pays-Bas", name: "Pays-Bas — luchtfoto PDOK (8 cm)", zmax: 21, attr: "© PDOK / Beeldmateriaal.nl", url: xyz("https://service.pdok.nl/hwh/luchtfotorgb/wmts/v1_0/Actueel_orthoHR/EPSG:3857/{z}/{x}/{y}.jpeg") },
+    nlbrt: { g: "🇳🇱 Pays-Bas", name: "Pays-Bas — BRT achtergrondkaart", zmax: 19, attr: "© PDOK / Kadaster", url: xyz("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png") },
+    debasemap: { g: "🇩🇪 Allemagne", name: "Allemagne — basemap.de", zmax: 18, attr: "© GeoBasis-DE / BKG", url: xyz("https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_farbe/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png") },
+    denrw: { g: "🇩🇪 Allemagne", name: "Rhénanie-du-Nord-Westphalie — orthophoto (10 cm)", zmax: 21, attr: "© Geobasis NRW", url: wms("https://www.wms.nrw.de/geobasis/wms_nw_dop", "nw_dop_rgb") },
+    chortho: { g: "🇨🇭 Suisse", name: "Suisse — SWISSIMAGE (10 cm)", zmax: 20, attr: "© swisstopo", url: xyz("https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.swissimage/default/current/3857/{z}/{x}/{y}.jpeg") },
+    chmap: { g: "🇨🇭 Suisse", name: "Suisse — carte nationale", zmax: 19, attr: "© swisstopo", url: xyz("https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg") },
+    luortho: { g: "🇱🇺 Luxembourg", name: "Luxembourg — orthophoto récente", zmax: 21, attr: "© ACT Luxembourg", url: xyz("https://wmts1.geoportail.lu/opendata/wmts/ortho_latest/GLOBAL_WEBMERCATOR_4_V3/{z}/{x}/{y}.jpeg") },
+    lumap: { g: "🇱🇺 Luxembourg", name: "Luxembourg — fond de plan", zmax: 20, attr: "© ACT Luxembourg", url: xyz("https://wmts1.geoportail.lu/opendata/wmts/basemap/GLOBAL_WEBMERCATOR/{z}/{x}/{y}.png") },
+    esortho: { g: "🇪🇸 Espagne", name: "Espagne — orthophoto PNOA", zmax: 20, attr: "© IGN España (PNOA)", url: wmts("https://www.ign.es/wmts/pnoa-ma", "OI.OrthoimageCoverage", "GoogleMapsCompatible", "image/jpeg", "default") },
+    esbase: { g: "🇪🇸 Espagne", name: "Espagne — IGN Base", zmax: 19, attr: "© IGN España", url: wmts("https://www.ign.es/wmts/ign-base", "IGNBaseTodo", "GoogleMapsCompatible", "image/jpeg", "default") },
+    // ---- surcouches transparentes (par-dessus un satellite / une orthophoto)
+    ovroads: { g: "Surcouche", overlay: true, name: "Rues et routes (Esri Transportation)", zmax: 19, attr: "© Esri", url: esri("Reference/World_Transportation") },
+    ovlabels: { g: "Surcouche", overlay: true, name: "Noms de lieux et limites (Esri)", zmax: 19, attr: "© Esri", url: esri("Reference/World_Boundaries_and_Places") },
+    ovfrcad: { g: "Surcouche", overlay: true, name: "🇫🇷 Cadastre (parcelles IGN)", zmax: 20, attr: "© IGN / DGFiP", url: wmts("https://data.geopf.fr/wmts", "CADASTRALPARCELS.PARCELLAIRE_EXPRESS", "PM", "image/png", "PCI%20vecteur") },
+    ovngi: { g: "Surcouche", overlay: true, name: "🇧🇪 Rues et noms NGI (surcouche)", zmax: 17, attr: "© NGI-IGN", url: xyz("https://cartoweb.wmts.ngi.be/1.0.0/overlay/default/3857/{z}/{y}/{x}.png") },
+    ovpicc: { g: "Surcouche", overlay: true, name: "🇧🇪 Wallonie — PICC (bordures, bâtiments, mobilier)", zmax: 21, attr: "© SPW – PICC", url: wms("https://geoservices.wallonie.be/arcgis/services/TOPOGRAPHIE/PICC_VDIFF/MapServer/WMSServer", "1,2,3,5,6,7,8,10,12,14", true) },
+    // ---- services à clé API (gratuits jusqu'à un quota ; clé saisie dans « 🔑 Clés API »)
+    gsat: { g: "🔑 Avec clé API", key: "google", name: "Google — satellite (Map Tiles API)", zmax: 21, attr: "© Google", google: "satellite" },
+    groad: { g: "🔑 Avec clé API", key: "google", name: "Google — plan (Map Tiles API)", zmax: 21, attr: "© Google", google: "roadmap" },
+    mbsat: { g: "🔑 Avec clé API", key: "mapbox", name: "Mapbox — satellite", zmax: 22, attr: "© Mapbox © Maxar", url: (z, x, y) => K("mapbox") && `https://api.mapbox.com/v4/mapbox.satellite/${z}/${x}/${y}@2x.jpg90?access_token=${K("mapbox")}`, px: 512 },
+    mbstreet: { g: "🔑 Avec clé API", key: "mapbox", name: "Mapbox — Streets", zmax: 22, attr: "© Mapbox © OpenStreetMap", url: (z, x, y) => K("mapbox") && `https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/${z}/${x}/${y}@2x?access_token=${K("mapbox")}`, px: 512 },
+    mtsat: { g: "🔑 Avec clé API", key: "maptiler", name: "MapTiler — satellite", zmax: 20, attr: "© MapTiler © OpenStreetMap", url: (z, x, y) => K("maptiler") && `https://api.maptiler.com/maps/satellite/256/${z}/${x}/${y}@2x.jpg?key=${K("maptiler")}`, px: 512 },
+    mtstreet: { g: "🔑 Avec clé API", key: "maptiler", name: "MapTiler — Streets", zmax: 20, attr: "© MapTiler © OpenStreetMap", url: (z, x, y) => K("maptiler") && `https://api.maptiler.com/maps/streets-v2/256/${z}/${x}/${y}@2x.png?key=${K("maptiler")}`, px: 512 },
+    azsat: { g: "🔑 Avec clé API", key: "azure", name: "Microsoft Azure Maps — imagerie (Bing)", zmax: 19, attr: "© Microsoft", url: (z, x, y) => K("azure") && `https://atlas.microsoft.com/map/tile?api-version=2.0&tilesetId=microsoft.imagery&zoom=${z}&x=${x}&y=${y}&subscription-key=${K("azure")}` },
+    stadia: { g: "🔑 Avec clé API", key: "stadia", name: "Stadia — Alidade Smooth (plan épuré)", zmax: 20, attr: "© Stadia Maps © OpenMapTiles © OpenStreetMap", url: (z, x, y) => K("stadia") && `https://tiles.stadiamaps.com/tiles/alidade_smooth/${z}/${x}/${y}@2x.png?api_key=${K("stadia")}`, px: 512 },
+    tfatlas: { g: "🔑 Avec clé API", key: "thunderforest", name: "Thunderforest — Atlas", zmax: 22, attr: "© Thunderforest © OpenStreetMap", url: (z, x, y) => K("thunderforest") && `https://tile.thunderforest.com/atlas/${z}/${x}/${y}@2x.png?apikey=${K("thunderforest")}`, px: 512 },
+    osuk: { g: "🔑 Avec clé API", key: "osuk", name: "🇬🇧 Ordnance Survey — Light (Royaume-Uni)", zmax: 20, attr: "© Crown copyright Ordnance Survey", url: (z, x, y) => K("osuk") && `https://api.os.uk/maps/raster/v1/zxy/Light_3857/${z}/${x}/${y}.png?key=${K("osuk")}` },
+  };
+  /* où obtenir une clé (offre gratuite / quota) */
+  const KEYS = {
+    google: { name: "Google Maps Platform (Map Tiles API)", url: "https://console.cloud.google.com/google/maps-apis/", note: "Activer « Map Tiles API » ; compte de facturation requis (quota mensuel gratuit). Satellite très net, mêmes images que Google Maps." },
+    mapbox: { name: "Mapbox", url: "https://account.mapbox.com/access-tokens/", note: "Jeton public « pk.… » ; 200 000 tuiles / mois gratuites." },
+    maptiler: { name: "MapTiler", url: "https://cloud.maptiler.com/account/keys/", note: "Offre gratuite (usage non commercial / quota)." },
+    azure: { name: "Microsoft Azure Maps", url: "https://portal.azure.com/", note: "Compte Azure, ressource « Azure Maps » ; imagerie Bing." },
+    stadia: { name: "Stadia Maps", url: "https://client.stadiamaps.com/", note: "Gratuit pour un usage non commercial." },
+    thunderforest: { name: "Thunderforest", url: "https://manage.thunderforest.com/", note: "150 000 tuiles / mois gratuites." },
+    osuk: { name: "Ordnance Survey Data Hub", url: "https://osdatahub.os.uk/", note: "Royaume-Uni uniquement." },
   };
 
   const merc = (lat, lon) => [(R * lon * Math.PI) / 180, R * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360))];
   const unmerc = (mx, my) => [(Math.atan(Math.exp(my / R)) * 360) / Math.PI - 90, (mx / R) * 180 / Math.PI];
 
   const B = (FP.bg = {
-    PROVIDERS, urls: {},
+    PROVIDERS, KEYS, urls: {}, gs: {},
+    isBase(b) { return (b.kind === "tiles" || b.kind === "vector") && !b.overlay; },
+    keyOf, needsKey(provider) { const P = PROVIDERS[provider]; return P && P.key && !keyOf(P.key) ? P.key : null; },
+    setKey(name, v) {
+      let all = {}; try { all = JSON.parse(localStorage.getItem("fabplan.keys") || "{}"); } catch (e) { /* vide */ }
+      if (v) all[name] = v.trim(); else delete all[name];
+      try { localStorage.setItem("fabplan.keys", JSON.stringify(all)); } catch (e) { /* stockage indisponible */ }
+      if (name === "google") this.gs = {};
+      FP.view.render();
+    },
+    /* Google Map Tiles API : une session (jeton valable ~2 semaines) puis les tuiles 2D */
+    googleUrl(type, z, x, y) {
+      const key = keyOf("google"); if (!key) return null;
+      const s = this.gs[type];
+      if (s && s.session && s.exp > Date.now()) return `https://tile.googleapis.com/v1/2dtiles/${z}/${x}/${y}?session=${encodeURIComponent(s.session)}&key=${encodeURIComponent(key)}`;
+      if (!s || (!s.pending && !s.err) || (s.session && s.exp <= Date.now())) {
+        this.gs[type] = { pending: true };
+        fetch("https://tile.googleapis.com/v1/createSession?key=" + encodeURIComponent(key), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mapType: type, language: "fr-BE", region: "BE", scale: "scaleFactor2x", highDpi: true }) })
+          .then(r => r.json())
+          .then(j => { if (!j.session) throw new Error((j.error && j.error.message) || "session refusée"); this.gs[type] = { session: j.session, exp: (+j.expiry || Date.now() / 1000 + 3600) * 1000 - 60000 }; })
+          .catch(e => { this.gs[type] = { err: e.message }; FP.ui && FP.ui.msg("Google Map Tiles : " + e.message + " (vérifiez la clé et l'activation de « Map Tiles API »)"); })
+          .finally(() => FP.view.render());
+      }
+      return null;
+    },
+    /* surcouche transparente au-dessus du fond (une seule fois par type ; re-cliquer la retire) */
+    toggleOverlay(provider) {
+      const i = S.doc.backgrounds.findIndex(b => b.overlay && b.provider === provider);
+      if (i >= 0) { S.doc.backgrounds.splice(i, 1); S.commit(); return false; }
+      const base = S.doc.backgrounds.find(b => this.isBase(b));
+      const at = base ? S.doc.backgrounds.indexOf(base) + 1 : 0;
+      S.doc.backgrounds.splice(at, 0, { id: S.uid(), kind: "tiles", provider, overlay: true, opacity: 1, ox: base ? base.ox || 0 : 0, oy: base ? base.oy || 0 : 0, name: "Surcouche — " + PROVIDERS[provider].name });
+      S.commit(); return true;
+    },
     k() { return Math.cos(((S.doc.geo ? S.doc.geo.lat : 0) * Math.PI) / 180); },
     /* ROTATION DE LA CARTE : doc.mapRot (degrés, sens horaire à l'écran) autour du point (0,0) du plan.
        Repère « local » = carte nord en haut ; plan = rotation(local) (+ décalage de recalage du fond). */
@@ -94,7 +184,8 @@
         list = [];
         for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
           const x = (-HALF + tx * size - mx0) * k + ox, y = -(HALF - ty * size - my0) * k + oy;
-          list.push({ key: `${bg.id}/${z}/${tx}/${ty}`, url: P.url(z, tx, ty), x, y, w: size * k, h: size * k });
+          const url = P.google ? this.googleUrl(P.google, z, tx, ty) : P.url(z, tx, ty);
+          if (url) list.push({ key: `${bg.id}/${z}/${tx}/${ty}`, url, x, y, w: size * k, h: size * k });
         }
         break;
       }
@@ -186,7 +277,7 @@
     addMap(provider, lat, lon, opacity) {
       if (!S.doc.geo) S.doc.geo = { lat, lon };
       const p = this.toPlan(lat, lon);
-      S.doc.backgrounds = S.doc.backgrounds.filter(b => b.kind !== "tiles" && b.kind !== "vector");
+      S.doc.backgrounds = S.doc.backgrounds.filter(b => !this.isBase(b));
       if (/^vec:/.test(provider)) {
         const style = provider.slice(4);
         S.doc.backgrounds.unshift({ id: S.uid(), kind: "vector", style, opacity: opacity == null ? 1 : opacity, ox: 0, oy: 0, name: "Fond vectoriel OSM — " + FP.vector.STYLES[style].name });
@@ -260,7 +351,10 @@
   B.openDialog = function () {
     const ui = FP.ui;
     const g = S.doc.geo;
-    const provOpts = `<optgroup label="Vectoriel (net à toutes les échelles, PDF vectoriel)">${Object.entries(FP.vector.STYLES).map(([k, st]) => `<option value="vec:${k}">⬡ Vectoriel OSM — ${esc(st.name)}</option>`).join("")}</optgroup><optgroup label="Images (tuiles)">` + Object.entries(PROVIDERS).map(([k, p]) => `<option value="${k}">${esc(p.name)}</option>`).join("") + "</optgroup>";
+    const provOpts = `<optgroup label="Vectoriel (net à toutes les échelles, PDF vectoriel)">${Object.entries(FP.vector.STYLES).map(([k, st]) => `<option value="vec:${k}">⬡ Vectoriel OSM — ${esc(st.name)}</option>`).join("")}</optgroup>` +
+      [...new Set(Object.values(PROVIDERS).filter(p => !p.overlay).map(p => p.g))].map(g => `<optgroup label="${esc(g)}">` + Object.entries(PROVIDERS).filter(([, p]) => p.g === g && !p.overlay).map(([k, p]) => `<option value="${k}">${esc(p.name)}${p.key && !keyOf(p.key) ? " (clé manquante)" : ""}</option>`).join("") + "</optgroup>").join("");
+    const ovOpts = Object.entries(PROVIDERS).filter(([, p]) => p.overlay).map(([k, p]) => `<label class="chk"><input type="checkbox" data-ov="${k}" ${S.doc.backgrounds.some(b => b.overlay && b.provider === k) ? "checked" : ""}> ${esc(p.name)}</label>`).join("<br>");
+    const keyRows = Object.entries(KEYS).map(([k, v]) => `<div class="row"><label style="width:150px">${esc(v.name)}</label><input data-key="${k}" type="password" autocomplete="off" spellcheck="false" placeholder="coller la clé" value="${esc(keyOf(k))}" style="flex:1"><a href="${v.url}" target="_blank" rel="noopener" title="${esc(v.note)}">obtenir ↗</a></div>`).join("");
     const list = S.doc.backgrounds.map(bg => `
       <div class="bgrow" data-id="${bg.id}">
         <div class="bgname">${{ tiles: "🗺", vector: "⬡", svg: "🏢" }[bg.kind] || "🖼"} ${esc(bg.name || bg.provider)}</div>
@@ -280,6 +374,10 @@
           <div class="row"><input id="bg-q" type="search" placeholder="Adresse, lieu… ex : Place Poelaert, Bruxelles" style="flex:1"><button id="bg-go" class="primary">Chercher</button></div>
           <div id="bg-res" class="results"></div>
           <div class="row"><label>Carte</label><select id="bg-prov">${provOpts}</select></div>
+          <details class="ov"><summary>➕ Surcouches (rues, noms, cadastre par-dessus le satellite)</summary><div style="padding:6px 0">${ovOpts}</div></details>
+          <details class="ov"><summary>🔑 Clés API (Google, Mapbox, MapTiler, Azure/Bing…)</summary>
+            <p class="muted">Ces services demandent une clé personnelle (gratuite jusqu'à un quota). Elle est gardée <b>uniquement dans ce navigateur</b> : jamais dans le fichier projet, le PDF ni le lien de partage. Restreignez la clé à votre domaine dans la console du fournisseur.</p>
+            ${keyRows}</details>
           <div class="row"><label>Lat / Lon</label><input id="bg-lat" value="${g ? g.lat.toFixed(6) : ""}" placeholder="50.8466"><input id="bg-lon" value="${g ? g.lon.toFixed(6) : ""}" placeholder="4.3528"><button id="bg-add">Afficher</button></div>
           <div class="row"><button id="bg-osm" title="Télécharge bâtiments, voiries, trottoirs, clôtures, arbres, bornes incendie de la zone visible et les fige dans le projet (hors-ligne, vectoriel, accroche sur les coins de bâtiments)">🏢 Importer OSM détaillé (zone visible)</button><select id="bg-osm-st">${Object.entries(FP.vector.STYLES).map(([k, st]) => `<option value="${k}" ${k === "nb" ? "selected" : ""}>${esc(st.name)}</option>`).join("")}</select></div>
           <div id="bg-osm-msg" class="muted"></div>
@@ -295,7 +393,7 @@
       <h3>Fonds actuels</h3>
       <div id="bg-list">${list}</div>`, "wide");
     const $ = id => document.getElementById(id);
-    { const cur = S.doc.backgrounds.find(b => b.kind === "tiles" || b.kind === "vector"); $("bg-prov").value = cur ? (cur.kind === "vector" ? "vec:" + cur.style : cur.provider) : "vec:plan"; }
+    { const cur = S.doc.backgrounds.find(b => B.isBase(b)); $("bg-prov").value = cur ? (cur.kind === "vector" ? "vec:" + cur.style : cur.provider) : "vec:plan"; }
     const search = async () => {
       const q = $("bg-q").value.trim(); if (!q) return;
       $("bg-res").innerHTML = '<p class="muted">Recherche…</p>';
@@ -311,14 +409,23 @@
       if (S.doc.geo && S.doc.items.length && (Math.abs(S.doc.geo.lat - lat) > 1e-7 || Math.abs(S.doc.geo.lon - lon) > 1e-7) &&
           confirm("Le plan est déjà géoréférencé. Recaler l'origine du plan sur cette nouvelle adresse ?\n(OK = déplacer l'origine ; Annuler = garder l'origine actuelle)")) S.doc.geo = { lat, lon };
       if (!S.doc.geo) S.doc.geo = { lat, lon };
+      if (askKey($("bg-prov").value)) return;
       B.addMap($("bg-prov").value, lat, lon);
       ui.closeModal();
     };
     $("bg-go").onclick = search;
     $("bg-q").onkeydown = e => { if (e.key === "Enter") search(); };
     $("bg-add").onclick = add;
+    const askKey = v => {
+      const nk = B.needsKey(v); if (!nk) return false;
+      const d = document.querySelectorAll("details.ov")[1]; d.open = true;
+      const inp = document.querySelector(`[data-key="${nk}"]`); inp.focus();
+      ui.msg(`Cette carte demande une clé ${KEYS[nk].name} : collez-la ci-dessous puis choisissez à nouveau la carte.`);
+      return true;
+    };
     $("bg-prov").onchange = () => {
-      const i = S.doc.backgrounds.findIndex(b => b.kind === "tiles" || b.kind === "vector");
+      if (askKey($("bg-prov").value)) return;
+      const i = S.doc.backgrounds.findIndex(b => B.isBase(b));
       if (i < 0) return;
       const t = S.doc.backgrounds[i], v = $("bg-prov").value, base = { id: t.id, ox: t.ox || 0, oy: t.oy || 0, hidden: t.hidden };
       S.doc.backgrounds[i] = /^vec:/.test(v)
@@ -326,6 +433,8 @@
         : { ...base, kind: "tiles", provider: v, opacity: t.kind === "tiles" ? t.opacity : 0.85, name: PROVIDERS[v].name };
       S.commit(); B.openDialog();
     };
+    document.querySelectorAll("[data-ov]").forEach(c => c.onchange = () => { if (!S.doc.geo) { c.checked = false; ui.msg("Placez d'abord une carte (adresse)."); return; } B.toggleOverlay(c.dataset.ov); });
+    document.querySelectorAll("[data-key]").forEach(i => { i.onkeydown = e => e.stopPropagation(); i.onchange = () => { B.setKey(i.dataset.key, i.value); ui.msg("Clé " + KEYS[i.dataset.key].name + (i.value ? " enregistrée dans ce navigateur" : " effacée")); }; });
     $("bg-osm").onclick = async () => {
       const v = FP.view, { w, h } = v.size(), [x0, y0] = v.toWorld(0, 0), [x1, y1] = v.toWorld(w, h);
       $("bg-osm-msg").textContent = "Téléchargement des données OpenStreetMap…";

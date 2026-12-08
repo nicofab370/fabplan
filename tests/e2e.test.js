@@ -450,6 +450,7 @@ const SHOTS = process.env.SHOTS;
     await page.click('[data-cmd="maprot"]');
     assert.ok(await page.isVisible("#rotbar"));
     await page.fill("#rot-val", "30"); await page.press("#rot-val", "Enter"); await page.press("#rot-val", "Tab");
+    await page.waitForTimeout(150);
     const st = await ev(() => ({ r: FP.store.doc.mapRot, north: FP.store.doc.north, it: FP.store.doc.items[0], tr: document.querySelector("#g-bg image") && document.querySelector("#g-bg image").getAttribute("transform") }));
     assert.strictEqual(st.r, 30); assert.strictEqual(st.north, 30);
     assert.ok(/rotate\(30\)/.test(st.tr || ""), "tuiles tournées " + st.tr);
@@ -471,6 +472,37 @@ const SHOTS = process.env.SHOTS;
     assert.strictEqual(await ev(() => FP.store.doc.mapRot), 30, "annuler");
     await page.click("#rot-done");
     assert.ok(!(await page.isVisible("#rotbar")));
+  });
+
+  await test("fonds de carte : surcouche, clés API gardées dans le navigateur (jamais dans le projet ni le lien)", async () => {
+    const r = await ev(async () => {
+      const S = FP.store, B = FP.bg; S.reset(); localStorage.removeItem("fabplan.keys");
+      B.addMap("esri", 50.85, 4.35);
+      const on = B.toggleOverlay("ovroads");
+      const order = S.doc.backgrounds.map(b => b.provider);
+      const need = B.needsKey("mbsat");
+      const before = B.tiles(S.doc.backgrounds[0], { x0: -50, y0: -50, x1: 50, y1: 50 }, 2).length;
+      B.setKey("mapbox", "pk.TESTKEY");
+      S.doc.backgrounds[0] = Object.assign({}, S.doc.backgrounds[0], { provider: "mbsat" });
+      const t = B.tiles(S.doc.backgrounds[0], { x0: -50, y0: -50, x1: 50, y1: 50 }, 2);
+      const link = await FP.app.shareLink();
+      return { on, order, need, before, url: t[0] && t[0].url, inDoc: S.serialize().includes("TESTKEY"), inLink: (await FP.app.unpackDoc(link.url.split("#v=")[1])).toString().includes("TESTKEY") || JSON.stringify(await FP.app.unpackDoc(link.url.split("#v=")[1])).includes("TESTKEY"), off: B.toggleOverlay("ovroads"), n: S.doc.backgrounds.length };
+    });
+    assert.ok(r.on && r.order[0] === "esri" && r.order[1] === "ovroads", JSON.stringify(r.order));
+    assert.strictEqual(r.need, "mapbox");
+    assert.ok(r.before > 0);
+    assert.ok(/api\.mapbox\.com.*access_token=pk\.TESTKEY/.test(r.url), r.url);
+    assert.ok(!r.inDoc && !r.inLink, "la clé ne doit pas sortir du navigateur");
+    assert.ok(r.off === false && r.n === 1);
+    await ev(() => localStorage.removeItem("fabplan.keys"));
+    // la boîte de dialogue liste les groupes de pays, les surcouches et les clés
+    await ev(() => FP.bg.openDialog());
+    assert.ok(await page.locator('#bg-prov optgroup[label="🇨🇭 Suisse"]').count() === 1);
+    assert.ok(await page.locator("[data-ov]").count() >= 4);
+    assert.ok(await page.locator('[data-key="google"]').count() === 1);
+    await page.selectOption("#bg-prov", "gsat");
+    assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.dataset.key === "google"), "clé demandée");
+    await closeModal();
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {
