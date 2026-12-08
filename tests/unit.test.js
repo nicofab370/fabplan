@@ -314,6 +314,49 @@ test("évacuation : zone intérieure (dancefloor) par les passages libres de la 
   assert.strictEqual(FP.evac.analyse().info(df.id).via, big, "80 pers. sans sortie propre -> via la zone autour");
 });
 
+test("sorties dans les Heras : ouverture (panneaux retirés, plots / colliers recomptés), pas « bloquée »", () => {
+  S.reset();
+  const h = S.addPath("heras", [[0, 0], [35, 0], [35, 21], [0, 21]], true);
+  let q = C.quantities(h); assert.strictEqual(q.units, 32); assert.strictEqual(q.feet, 32); assert.strictEqual(q.clamps, 32);
+  // sortie de 2 m centrée sur le 5e panneau du 1er côté -> 1 panneau retiré
+  const e = S.add("issue", 15.75, 0); e.props.largeur = 2;
+  q = C.quantities(h);
+  assert.strictEqual(q.units, 31); assert.strictEqual(q.removed, 1); assert.strictEqual(q.openings.length, 1);
+  assert.strictEqual(q.feet, 32, "anneau coupé en 1 portion : 31 panneaux + 1 pied"); assert.strictEqual(q.clamps, 30);
+  assert.ok(/1 ouverture/.test(C.summary(h)));
+  // entrée public de 6 m (2 panneaux) sur un autre côté
+  const en = S.add("entree", 35, 10.5, { rot: 90 }); en.props.largeur = 6;
+  q = C.quantities(h); assert.strictEqual(q.removed, 3); assert.strictEqual(q.openings.length, 2);
+  const svg = C.draw(h); assert.ok(svg.includes("#16a34a") && !/NaN/.test(svg));
+  assert.ok(!R.checks().some(c => /bloquée/.test(c.title)), "une sortie posée dans la clôture n'est pas bloquée");
+  assert.strictEqual(C.openingsOf(h).length, 2);
+  // sortie posée de travers sur la clôture : pas une ouverture -> « bloquée »
+  const x = S.add("issue", 0, 10.5, { rot: 0 }); x.props.largeur = 2;
+  assert.strictEqual(C.openingsOf(h).length, 2);
+  assert.ok(R.checks().some(c => c.lvl === "err" && /bloquée/.test(c.title)));
+});
+
+test("sorties éloignées : sorties sur la clôture à quelques mètres de la zone public, chemin libre", () => {
+  S.reset();
+  S.addPath("heras", [[0, 0], [35, 0], [35, 21], [0, 21]], true);
+  const z = S.addPath("zonePublic", [[8, 8], [27, 8], [27, 14], [8, 14]]); z.props.densite = 2;
+  for (const [x, y, r] of [[15.75, 0, 0], [35, 10.5, 90]]) { const e = S.add("issue", x, y, { rot: r }); e.props.largeur = 2; }
+  let o = FP.evac.analyse().info(z.id);
+  assert.strictEqual(o.direct.length, 2); assert.deepStrictEqual(o.far.map(f => Math.round(f.d)), [8, 8]);
+  let c = R.checks().find(k => k.ids[0] === z.id);
+  assert.strictEqual(c.lvl, "ok"); assert.ok(/2 sortie\(s\) éloignée\(s\)/.test(c.detail), c.detail);
+  // une barrière intérieure entre la zone et la clôture coupe le chemin
+  const inner = S.addPath("heras", [[5, 5], [30, 5], [30, 17], [5, 17]], true);
+  assert.strictEqual(FP.evac.analyse().info(z.id).direct.length, 0);
+  assert.ok(/aucune sortie ni passage/.test(R.checks().find(k => k.ids[0] === z.id).title));
+  // ... sauf si cette barrière a elle-même une ouverture face à la sortie ? le chemin à vol d'oiseau la traverse : non compté
+  S.remove([inner.id]);
+  // deux zones : la sortie va à la plus proche seulement (pas comptée deux fois)
+  const z2 = S.addPath("zonePublic", [[8, 16], [27, 16], [27, 18], [8, 18]]); z2.props.densite = 1;
+  o = FP.evac.analyse();
+  assert.strictEqual(o.info(z.id).direct.length + o.info(z2.id).direct.length, 2);
+});
+
 test("évacuation : zones voisines (bar collé à la zone public qui a les sorties)", () => {
   S.reset();
   const a = S.addPath("zonePublic", [[0, 0], [30, 0], [30, 20], [0, 20]]); Object.assign(a.props, { nom: "PLAINE", densite: 1 });

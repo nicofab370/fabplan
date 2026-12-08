@@ -10,7 +10,7 @@
   const PUBLIC = ["zonePublic", "salle"];
   const isExit = i => i.type === "issue" || i.type === "sortie" || ((i.type === "porte" || i.type === "porteSecours") && i.props && i.props.secours);
   const width = it => +(it.props && it.props.largeur) || (it.pts ? 0 : Math.max(it.w, it.h));
-  const STEP = 0.2, NEAR = 0.25, BLOCK = 0.3, EXIT_NEAR = 3;
+  const STEP = 0.2, NEAR = 0.25, BLOCK = 0.3, EXIT_NEAR = 3, FAR = 60;
 
   /* z entièrement dans p (sommets dedans ou sur le bord) */
   const within = (z, p) => z.pts.every(q => G.inside(q, p.pts) || G.ptShape(q, { pts: p.pts, closed: true }) < 0.05);
@@ -21,7 +21,9 @@
     const zs = all.filter(i => PUBLIC.includes(i.type) && i.pts && i.pts.length > 2);
     const exits = all.filter(isExit);
     const blockers = all.filter(i => { const d = C().get(i.type) || {}; return (d.kind === "barrier" && !d.ramp) || d.kind === "wall"; }).map(i => ({ pts: i.pts, closed: !!i.closed }));
-    const Z = new Map(zs.map(z => [z.id, { z, area: G.area(z.pts), q: C().quantities(z), children: [], parent: null, open: [], in: [], via: null }]));
+    // ouvertures dans les barrières (sorties / entrées posées sur la clôture) : le bord n'y est pas fermé
+    const gaps = all.filter(i => { const d = C().get(i.type) || {}; return d.kind === "barrier" && !d.ramp; }).flatMap(b => C().openingsOf(b));
+    const Z = new Map(zs.map(z => [z.id, { z, area: G.area(z.pts), q: C().quantities(z), children: [], parent: null, open: [], in: [], via: null, far: [] }]));
     const info = id => Z.get(id);
     // imbrication : parent = plus petite zone qui contient entièrement la zone
     zs.forEach(z => {
@@ -43,7 +45,7 @@
         for (let k = 0; k < n; k++) {
           const t = (k + 0.5) / n, s = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
           let to = null;
-          if (!blockers.some(bl => G.ptShape(s, bl) < BLOCK)) {
+          if (!blockers.some(bl => G.ptShape(s, bl) < BLOCK) || gaps.some(g => G.dist(s, [g.e.x, g.e.y]) <= g.w / 2 + 0.1)) {
             if (o.parent) to = o.parent;
             else to = zs.find(n2 => n2 !== z && !o.children.includes(n2) && G.ptShape(s, { pts: n2.pts, closed: true }) < NEAR) || null;
           }
@@ -54,6 +56,29 @@
         flush();
       });
     });
+    // sorties « éloignées » : placées sur la clôture / le périmètre, pas collées à la zone. Une sortie qui n'est
+    // à moins de 3 m d'aucune zone est rattachée à la zone public la plus proche (≤ FAR m) si le chemin
+    // à vol d'oiseau ne traverse ni barrière ni mur (hors celui où la sortie est percée).
+    const cut = (a, b, c, d) => {
+      const r = [b[0] - a[0], b[1] - a[1]], s = [d[0] - c[0], d[1] - c[1]], den = r[0] * s[1] - r[1] * s[0];
+      if (Math.abs(den) < 1e-12) return null;
+      const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
+      return t >= 0 && t <= 1 && u >= 0 && u <= 1 ? [a[0] + t * r[0], a[1] + t * r[1]] : null;
+    };
+    const nearestOn = (p, pts) => { let best = null, bd = Infinity; G.segs(pts, true).forEach(([a, b]) => { const q = G.projSeg(p, a, b), d = G.dist(p, q); if (d < bd) { bd = d; best = q; } }); return [best, bd]; };
+    const assigned = new Set(zs.flatMap(z => info(z.id).direct));
+    exits.filter(e => !assigned.has(e)).forEach(e => {
+      const c = G.center(e), skip = Math.max(1.5, width(e) / 2 + 0.5);
+      let best = null, bd = FAR;
+      zs.forEach(z => {
+        const [q, d] = nearestOn(c, z.pts);
+        if (!q || d >= bd) return;
+        const blocked = blockers.some(bl => G.segs(bl.pts, bl.closed).some(([a, b]) => { const x = cut(c, q, a, b); return x && G.dist(x, c) > skip; }));
+        if (!blocked) { bd = d; best = { z, d, q }; }
+      });
+      if (best) { const o = info(best.z.id); o.direct.push(e); o.far.push({ e, d: best.d, q: best.q }); }
+    });
+
     // charges : zones les plus profondes d'abord, puis celles qui ont le moins de sorties
     const depth = z => { let d = 0, p = info(z.id).parent; while (p) { d++; p = info(p.id).parent; } return d; };
     const order = zs.slice().sort((a, b) => depth(b) - depth(a) || info(a.id).direct.length - info(b.id).direct.length);

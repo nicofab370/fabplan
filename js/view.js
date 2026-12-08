@@ -137,6 +137,11 @@
             const a = this.toScreen(r.a[0], r.a[1]), b = this.toScreen(r.b[0], r.b[1]), used = o.via === r.to;
             out += `<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="${used ? "#16a34a" : "#86efac"}" stroke-width="7" stroke-linecap="round" stroke-opacity="0.75" pointer-events="none"/>`;
           });
+          // sorties éloignées rattachées : chemin en pointillé vert
+          if (o) o.far.forEach(f => {
+            const a = this.toScreen(f.q[0], f.q[1]), b = this.toScreen(f.e.x, f.e.y);
+            out += `<path d="M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}" stroke="#16a34a" stroke-width="2.5" stroke-dasharray="8 5" pointer-events="none"/><circle cx="${b[0].toFixed(1)}" cy="${b[1].toFixed(1)}" r="9" fill="none" stroke="#16a34a" stroke-width="2.5" pointer-events="none"/>`;
+          });
         }
         if (it.pts) {
           sp.forEach((p, i) => { out += `<rect class="hdl" data-h="vertex" data-i="${i}" x="${p[0] - 5}" y="${p[1] - 5}" width="10" height="10" fill="#fff" stroke="#0ea5e9" stroke-width="2"/>`; });

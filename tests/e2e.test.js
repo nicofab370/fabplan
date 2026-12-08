@@ -251,7 +251,9 @@ const SHOTS = process.env.SHOTS;
     const r = await ev(() => {
       const S = FP.store;
       const ex = S.doc.items.find(i => i.type === "issue");
-      S.addPath("heras", [[ex.x - 5, ex.y], [ex.x + 5, ex.y]]);
+      // barrière posée EN TRAVERS de la sortie (une barrière dans son axe serait une ouverture)
+      const r = ((ex.rot || 0) + 90) * Math.PI / 180;
+      S.addPath("heras", [[ex.x - 5 * Math.cos(r), ex.y - 5 * Math.sin(r)], [ex.x + 5 * Math.cos(r), ex.y + 5 * Math.sin(r)]]);
       const vp = S.doc.items.find(i => i.type === "voiePompiers");
       S.add("container", vp.pts[0][0], vp.pts[0][1] - 20);
       return FP.report.checks().filter(c => c.lvl === "err").map(c => c.title).join(" | ");
@@ -589,6 +591,20 @@ const SHOTS = process.env.SHOTS;
     assert.ok(/Élément droit";"Carré";"29";"4"/.test(csv) && /Cube/.test(csv) && /Embase/.test(csv), csv.slice(0, 300));
     await shot("structure");
     await closeModal();
+  });
+
+  await test("sortie de secours glissée sur une Heras : accrochée, calée sur un panneau, ouverture dans la clôture", async () => {
+    await closeModal();
+    const hid = await ev(() => { FP.tools.setTool("select"); const h = FP.store.addPath("heras", [[400, 0], [435, 0]]); FP.view.fit({ x0: 395, y0: -10, x1: 440, y1: 10 }); FP.store.select([]); return h.id; });
+    const [tx, ty] = await toScreen(416.3, 0.4);
+    const b = await svgBox();
+    await page.dragAndDrop('.lib-item[data-type="issue"]', "#svg", { targetPosition: { x: tx - b.x, y: ty - b.y } });
+    const e = await ev(() => FP.store.doc.items.filter(i => i.type === "issue").pop());
+    assert.ok(Math.abs(e.y) < 1e-6 && Math.abs(e.x - 415.75) < 1e-6, "calée au centre du 5e panneau : " + e.x + "," + e.y);
+    const q = await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)), hid);
+    assert.strictEqual(q.units, 9); assert.strictEqual(q.removed, 1); assert.strictEqual(q.feet, 11);
+    assert.ok(/ouverture dans/.test(await page.textContent("#tab-props")));
+    await shot("sortie_heras");
   });
 
   await test("évacuation : dancefloor au centre d'une zone public, passages affichés en vert", async () => {

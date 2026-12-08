@@ -247,9 +247,30 @@
      Par segment : n = ceil(L / module). Si L n'est pas un multiple, le dernier élément
      CHEVAUCHE le précédent (recouvrement = n·module − L) — à n'autoriser que manuellement. */
   const modOf = (it, d) => (d.fixed ? d.module : +it.props.module || d.module);
+  /* sorties / entrées posées SUR une barrière = ouvertures : les éléments à leur emplacement sont retirés */
+  const OPEN_TYPES = ["issue", "sortie", "entree", "acces_secours"];
+  const openW = e => +(e.props && e.props.largeur) || e.w;
+  function openingsOf(it) {
+    const out = [];
+    if (!it.id || !it.pts || !FP.store || !FP.store.doc) return out;
+    FP.store.doc.items.forEach(e => {
+      if (!OPEN_TYPES.includes(e.type) || e.pts) return;
+      let best = null;
+      G.segs(it.pts, it.closed).forEach(([a, b], i) => {
+        if (G.dist(a, b) < 1e-6) return;
+        const q = G.projSeg([e.x, e.y], a, b), dd = G.dist(q, [e.x, e.y]);
+        // la sortie doit être DANS l'axe de la clôture (sinon la barrière la traverse = sortie bloquée)
+        const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI, df = Math.abs(((((e.rot || 0) - ang) % 180) + 180) % 180);
+        if (dd <= 0.5 && (df < 20 || df > 160) && (!best || dd < best.dd)) best = { i, t: G.dist(a, q), dd };
+      });
+      if (best) { const w = openW(e); out.push({ i: best.i, t0: best.t - w / 2, t1: best.t + w / 2, e, w }); }
+    });
+    return out;
+  }
   function barrierLayout(it, d) {
     const mod = modOf(it, d);
     const out = [];
+    const ops = d.ramp ? [] : openingsOf(it);
     G.segs(it.pts, it.closed).forEach(([a, b], i) => {
       const L = G.dist(a, b);
       if (L < 1e-6) return;
@@ -257,7 +278,9 @@
       const over = n * mod - L > 0.005 ? n * mod - L : 0;
       const starts = [];
       for (let k = 0; k < n; k++) starts.push(k === n - 1 && over && n > 1 ? L - mod : k * mod);
-      out.push({ i, a, b, L, n, mod, over, starts, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L });
+      const sop = ops.filter(o => o.i === i), removed = new Set();
+      starts.forEach((st, k) => { if (sop.some(o => Math.min(st + mod, o.t1) - Math.max(st, o.t0) > 0.05)) removed.add(k); });
+      out.push({ i, a, b, L, n, mod, over, starts, removed, ops: sop, ux: (b[0] - a[0]) / L, uy: (b[1] - a[1]) / L });
     });
     return out;
   }
@@ -323,11 +346,14 @@
       const col = it.color;
       let s = "";
       const lay = barrierLayout(it, d);
-      lay.forEach(({ a, b, n, L, mod, over, starts, ux, uy }) => {
+      lay.forEach(({ a, b, n, L, mod, over, starts, ux, uy, removed, ops }) => {
+        // ouvertures (sorties / entrées dans la clôture) : trait vert pointillé à la place des éléments retirés
+        ops.forEach(o => { const t0 = Math.max(0, o.t0), t1 = Math.min(L, o.t1); if (t1 > t0) s += `<line x1="${n3(a[0] + ux * t0)}" y1="${n3(a[1] + uy * t0)}" x2="${n3(a[0] + ux * t1)}" y2="${n3(a[1] + uy * t1)}" stroke="#16a34a" stroke-width="0.08" stroke-dasharray="0.25 0.15"/>`; });
         const ang = (Math.atan2(uy, ux) * 180) / Math.PI;
         if (d.style === "crash") {
           const sg = sideSign(it, a, b), dep = +it.props.profondeur || 1.2;
           starts.forEach((st, k) => {
+            if (removed.has(k)) return;
             const ov = over && k === n - 1 && n > 1;
             s += `<g transform="translate(${n3(a[0] + ux * st)},${n3(a[1] + uy * st)}) rotate(${n3(ang)})"><rect x="0.02" y="${sg > 0 ? 0 : -dep}" width="${n3(mod - 0.04)}" height="${dep}" fill="${col}" fill-opacity="${ov ? 0.35 : 0.2}" stroke="${col}" stroke-width="0.04" ${ov ? 'stroke-dasharray="0.15 0.1"' : ""}/><line x1="0" y1="0" x2="${n3(mod)}" y2="0" stroke="${col}" stroke-width="0.2"/></g>`;
           });
@@ -337,11 +363,12 @@
         // un trait par élément ; l'élément qui chevauche est décalé pour rester lisible
         const off = d.style === "heras" ? 0.22 : 0.15;
         starts.forEach((st, k) => {
+          if (removed.has(k)) return;
           const ov = over && k === n - 1 && n > 1, nx = -uy * (ov ? off : 0), ny = ux * (ov ? off : 0);
           const x0 = a[0] + ux * st + nx, y0 = a[1] + uy * st + ny, x1 = x0 + ux * mod, y1 = y0 + uy * mod;
           s += `<line x1="${n3(x0)}" y1="${n3(y0)}" x2="${n3(x1)}" y2="${n3(y1)}" stroke="${col}" stroke-width="${d.style === "cloture" ? 0.1 : 0.16}" ${d.style === "cloture" ? 'stroke-dasharray="0.5 0.25"' : ""}/>`;
           [[x0, y0], [x1, y1]].forEach(([x, y], e) => {
-            if (!ov && e === 0 && k > 0) return; // pied partagé
+            if (!ov && e === 0 && k > 0 && !removed.has(k - 1)) return; // pied partagé
             if (d.style === "heras") s += `<rect transform="translate(${n3(x)},${n3(y)}) rotate(${n3(ang)})" x="-0.1" y="-0.3" width="0.2" height="0.6" fill="${col}"/>`;
             else if (d.style === "nadar") s += `<path d="M${n3(x + uy * 0.35)} ${n3(y - ux * 0.35)}L${n3(x - uy * 0.35)} ${n3(y + ux * 0.35)}" stroke="${col}" stroke-width="0.08"/>`;
             else s += `<circle cx="${n3(x)}" cy="${n3(y)}" r="0.08" fill="${col}"/>`;
@@ -590,7 +617,7 @@
   const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    fitPanels, modOf: it => modOf(it, BY[it.type] || {}), seatLayout, tableLayout, TABLES,
+    fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES,
     /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
     autoSize(it) {
       const d = BY[it.type]; if (!d || !d.auto) return;
@@ -659,11 +686,15 @@
       q.length = G.length(it.pts, it.closed);
       if (d.kind === "barrier") {
         const lay = barrierLayout(it, d);
-        q.units = lay.reduce((a, s) => a + s.n, 0);
+        q.units = lay.reduce((a, s) => a + s.n - s.removed.size, 0);
         q.module = modOf(it, d);
         q.overlaps = lay.filter(s => s.over).map(s => ({ seg: s.i, m: s.over }));
         const breaks = lay.filter(s => s.over && s.n > 1).length;
-        if (d.style === "heras") { q.feet = q.units + (it.closed ? 0 : 1) + breaks; q.clamps = Math.max(0, (it.closed ? q.units : q.units - 1) - breaks); }
+        // ouvertures : chaque groupe d'éléments retirés coupe la clôture en une portion de plus (2 pieds, plus de collier)
+        q.openings = lay.reduce((a, s) => a.concat(s.ops.filter(o => [...s.removed].some(k => Math.min(s.starts[k] + s.mod, o.t1) - Math.max(s.starts[k], o.t0) > 0.05)).map(o => o.e)), []);
+        q.removed = lay.reduce((a, s) => a + s.removed.size, 0);
+        const groups = lay.reduce((a, s) => a + [...s.removed].filter(k => !s.removed.has(k - 1)).length, 0);
+        if (d.style === "heras") { q.feet = q.units + (it.closed ? 0 : 1) + breaks + groups; q.clamps = Math.max(0, (it.closed ? q.units : q.units - 1) - breaks - groups); }
       }
       if (d.kind === "zone") {
         q.area = G.area(it.pts);
@@ -680,7 +711,7 @@
       const d = BY[it.type], p = it.props || {}, q = this.quantities(it);
       if (!d) return "";
       switch (d.kind) {
-        case "barrier": return `${G.fmt(q.length, 1)} m — ${q.units} ${d.unit} de ${G.fmt(q.module)} m` + (q.feet ? ` + ${q.feet} plots` : "") + (q.overlaps.length ? ` — ${q.overlaps.length} chevauchement(s)` : "");
+        case "barrier": return `${G.fmt(q.length, 1)} m — ${q.units} ${d.unit} de ${G.fmt(q.module)} m` + (q.feet ? ` + ${q.feet} plots` : "") + (q.openings && q.openings.length ? ` — ${q.openings.length} ouverture(s)` : "") + (q.overlaps.length ? ` — ${q.overlaps.length} chevauchement(s)` : "");
         case "zone": return `${G.fmt(q.area, 0)} m²` + (q.places != null ? ` — ${q.places} ${d.per.unit}` : "") + (q.capacity ? ` — ${q.capacity} pers.` : "");
         case "band": return `${G.fmt(q.length, 1)} m × ${G.fmt(+p.largeur, 1)} m`;
         case "cable": return `${Math.ceil(q.withSlack)} m (${p.section} mm², ${p.intensite} A)`;

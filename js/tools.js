@@ -542,13 +542,17 @@
     /* portes, fenêtres, sorties : se logent dans le mur le plus proche (position, angle, épaisseur) */
     wallSnap(it) {
       const d = it && FP.catalog.get(it.type);
-      if (!d || !(d.wallSnap || it.type === "issue") || it.pts) return false;
+      const opening = FP.catalog.OPEN_TYPES.includes(it.type);
+      if (!d || !(d.wallSnap || opening) || it.pts) return false;
       let best = null, bd = Math.max(0.8, 14 / V.s);
       S.doc.items.forEach(w => {
-        if (w.type !== "mur" || !S.visible(w)) return;
+        const wd = FP.catalog.get(w.type) || {};
+        // murs ; et pour les sorties / entrées : barrières (Heras, Nadar…) -> ouverture dans la clôture
+        const fence = opening && wd.kind === "barrier" && !wd.ramp;
+        if ((w.type !== "mur" && !fence) || !S.visible(w)) return;
         G.segs(w.pts, w.closed).forEach(([a, b]) => {
           const q = G.projSeg([it.x, it.y], a, b), dd = G.dist(q, [it.x, it.y]);
-          if (dd < bd) { bd = dd; best = { q, a, b, ep: +w.props.epaisseur || 0.2, c: w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
+          if (dd < bd) { bd = dd; best = { q, a, b, fence, mod: fence ? FP.catalog.modOf(w) : 0, ep: +w.props.epaisseur || 0.2, c: !fence && w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
         });
       });
       if (!best) return false;
@@ -560,8 +564,15 @@
         const r = (ang * Math.PI) / 180, iy = [-Math.sin(r), Math.cos(r)];
         if ((best.c[0] - best.q[0]) * iy[0] + (best.c[1] - best.q[1]) * iy[1] < 0) ang += 180;
       } else if (diff(ang + 180) < diff(ang)) ang += 180;
+      if (best.fence && best.mod > 0) {
+        // calage sur les panneaux : ouverture centrée sur un panneau (ou un joint) -> le moins d'éléments retirés
+        const L = G.dist(best.a, best.b), t = G.dist(best.a, best.q), m = best.mod, wd = +(it.props && it.props.largeur) || it.w;
+        const k = Math.max(1, Math.ceil(wd / m - 0.005)), off = k % 2 ? m / 2 : 0;
+        const t2 = Math.max(0, Math.min(L, Math.round((t - off) / m) * m + off));
+        best.q = [best.a[0] + ((best.b[0] - best.a[0]) * t2) / L, best.a[1] + ((best.b[1] - best.a[1]) * t2) / L];
+      }
       it.x = best.q[0]; it.y = best.q[1]; it.rot = ((Math.round(ang * 10) / 10) % 360 + 360) % 360;
-      if (d.wallSnap) it.h = best.ep;
+      if (d.wallSnap && !best.fence) it.h = best.ep;
       return true;
     },
     drop(e) {
