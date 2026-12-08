@@ -591,6 +591,17 @@ const SHOTS = process.env.SHOTS;
     await closeModal();
   });
 
+  await test("évacuation : dancefloor au centre d'une zone public, passages affichés en vert", async () => {
+    await closeModal();
+    const id = await ev(() => { const S = FP.store; const z = S.addPath("zonePublic", [[300, 0], [340, 0], [340, 30], [300, 30]]); z.props.nom = "PLAINE";
+      const d = S.addPath("zonePublic", [[312, 8], [328, 8], [328, 22], [312, 22]]); d.props.nom = "DANCEFLOOR"; d.props.densite = 3;
+      S.select([d.id]); FP.view.fit({ x0: 295, y0: -5, x1: 345, y1: 35 }); return d.id; });
+    const txt = await page.textContent("#tab-props");
+    assert.ok(/4 passage\(s\) libre\(s\), 60 m vers « PLAINE »/.test(txt), txt.slice(0, 400));
+    assert.ok(await page.locator('#g-ui path[stroke="#16a34a"]').count() === 4, "passages en vert");
+    const c = await page.evaluate(id => FP.report.checks().find(k => k.ids[0] === id), id);
+    assert.ok(/via « PLAINE »/.test(c.detail), c.title + " " + c.detail);
+    await shot("evac");
   await test("passages de câble : croisement détecté dans les propriétés, pose auto, rapport OK", async () => {
     await closeModal();
     const cid = await ev(() => { const S = FP.store; S.addPath("routeVehicules", [[200, 0], [240, 0]]); const c = S.addPath("cable", [[220, -8], [221, 8]]); S.select([c.id]); FP.view.fit({ x0: 195, y0: -15, x1: 245, y1: 15 }); return c.id; });

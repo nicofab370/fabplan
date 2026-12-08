@@ -357,8 +357,12 @@
       const bb = G.bbox(it.pts);
       const fs = Math.max(0.7, Math.min(2.2, Math.sqrt(q.area || 1) * 0.04));
       // le périmètre est étiqueté en haut à gauche pour ne pas masquer les zones intérieures
-      const c = d.type === "perimetre" ? [bb.x0 + fs * 0.6, bb.y0 + fs * 1.6] : G.centroid(it.pts);
-      const anchor = d.type === "perimetre" ? "start" : "middle";
+      // zone qui en contient d'autres (dancefloor au milieu) : étiquette en haut à gauche, effectif hors zones intérieures
+      const nest = it.id && FP.evac && FP.store ? FP.evac.nested(it) : { kids: [] };
+      if (nest.own != null) q.capacity = nest.own;
+      const corner = d.type === "perimetre" || nest.kids.length;
+      const c = corner ? [bb.x0 + fs * 0.6, bb.y0 + fs * 1.6] : G.centroid(it.pts);
+      const anchor = corner ? "start" : "middle";
       let s = "";
       if (d.hatch) s += `<defs><pattern id="h-${it.id}" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="1.2" stroke="${it.color}" stroke-width="0.1" stroke-opacity="0.55"/></pattern></defs>`;
       s += `<path d="${pathD(it.pts, true)}" fill="${d.hatch ? `url(#h-${it.id})` : it.color}" fill-opacity="${d.hatch ? 1 : d.fill}" stroke="${it.color}" stroke-width="${d.sw}" ${d.dash ? `stroke-dasharray="${d.dash}"` : ""} stroke-linejoin="round"/>`;

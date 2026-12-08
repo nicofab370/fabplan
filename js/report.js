@@ -47,7 +47,7 @@
       const kva = its.filter(i => def(i).layer === "elec" && i.props && +i.props.puissance).reduce((a, i) => a + +i.props.puissance, 0);
       const ge = its.filter(i => i.type === "groupe").reduce((a, i) => a + (+i.props.kva || 0), 0);
       return {
-        capacity: pub.reduce((a, i) => a + (C().quantities(i).capacity || 0), 0),
+        capacity: (() => { const ev = FP.evac.analyse(its); return pub.reduce((a, i) => a + (ev.own(i) || 0), 0); })(),
         publicArea: pub.reduce((a, i) => a + (C().quantities(i).area || 0), 0),
         kvaCabinets: kva, kvaGenerators: ge,
         exits: its.filter(isExit).length,
@@ -129,30 +129,34 @@
         if (q.passage < 0.35 - 1e-6) add("warn", `${nm} : passage entre rangs ${G.fmt(q.passage)} m`, "Repère usuel : passage libre d'au moins 0,35 m entre le dossier d'un rang et le siège suivant (pas entre rangs − profondeur du siège).", [b.id]);
       });
 
-      // 1. zones public : effectif, unités de passage, distance aux sorties
+      // 1. zones public : effectif, sorties directes + passages libres vers la zone qui l'entoure / une zone voisine
       const zones = its.filter(i => PUBLIC.includes(i.type));
       if (!zones.length) add("warn", "Aucune zone public tracée", "Tracez la zone accessible au public (outil « Zone public ») pour calculer l'effectif et vérifier les sorties.");
+      const EV = FP.evac.analyse(its, ro);
+      const zname = z => z.props.nom || z.ref;
       zones.forEach(z => {
-        const q = C().quantities(z);
-        const near = exits.filter(e => G.ptShape(G.center(e), sh(z)) <= 3);
-        const ws = near.map(width), wsum = ws.reduce((a, w) => a + w, 0);
-        const ec = FP.rules.exitCapacity(ws, ro), req = FP.rules.required(q.capacity, ro);
-        const name = z.props.nom || z.ref;
+        const o = EV.info(z.id), ec = o.ec, name = zname(z), N = o.load;
+        const req = FP.rules.required(N, ro);
         const how = `${ec.rule.flag} ${ec.rule.name} : ${ec.rule.short}.`;
-        const capTxt = `Capacité max. permise par les sorties : ${ec.cap === Infinity ? "—" : ec.cap + " pers."} (largeur → ${ec.byWidth === Infinity ? "∞" : ec.byWidth}, nombre de sorties → ${ec.byCount === Infinity ? "∞" : ec.byCount})` + (ec.ignored ? ` ; ${ec.ignored} sortie(s) trop étroite(s) non comptée(s)` : "");
-        if (!q.capacity) add("warn", `${name} : effectif nul`, "Renseignez une densité (pers./m²) ou un effectif imposé. " + capTxt + ".", [z.id]);
-        else if (ec.cap < q.capacity) add("err", `${name} : ${q.capacity} pers. > capacité des sorties (${ec.cap} pers.)`, `${capTxt}. Requis pour ${q.capacity} pers. : au moins ${req.exits} sorties et ≈ ${G.fmt(req.width, 1)} m de largeur utile${ec.rule.discount ? " (hors plus grande sortie)" : ""}. Trouvé : ${near.length} sortie(s), ${G.fmt(wsum, 1)} m à moins de 3 m du périmètre. ${how}`, [z.id].concat(near.map(e => e.id)));
-        else add("ok", `${name} : ${q.capacity} pers. — sorties OK (capacité max. ${ec.cap} pers.)`, `${near.length} sorties, ${G.fmt(wsum, 1)} m cumulés. ${capTxt}. ${how}`, [z.id]);
-        // distance maximale vers une sortie
-        if (near.length && q.area > 0) {
-          const b = G.bbox(z.pts), step = Math.max(1, Math.sqrt(q.area / 500));
-          let worst = 0, wp = null;
+        const route = o.via ? `Évacuation via « ${zname(o.via)} » par ${o.passages.length} passage(s) libre(s) (${G.fmt(o.passW, 1)} m)${o.direct.length ? ` + ${o.direct.length} sortie(s) directe(s)` : ""}. ` : "";
+        const incoming = o.in.length ? `Charge : ${o.own} pers. propres + ${o.in.map(c => `${EV.info(c.id).load} de « ${zname(c)} »`).join(", ")}. ` : o.children.length && !(+z.props.effectif > 0) ? `Effectif calculé hors zones intérieures (${o.children.map(zname).join(", ")}). ` : "";
+        const capTxt = `Capacité max. permise ${o.via ? "par les sorties et passages" : "par les sorties"} : ${ec.cap === Infinity ? "—" : ec.cap + " pers."} (largeur → ${ec.byWidth === Infinity ? "∞" : ec.byWidth}, nombre → ${ec.byCount === Infinity ? "∞" : ec.byCount})` + (ec.ignored ? ` ; ${ec.ignored} sortie(s) / passage(s) trop étroit(s) non compté(s)` : "");
+        const ids = [z.id].concat(o.via ? [o.via.id] : [], o.in.map(c => c.id));
+        if (!N) add("warn", `${name} : effectif nul`, "Renseignez une densité (pers./m²) ou un effectif imposé. " + capTxt + ".", [z.id]);
+        else if (!o.widths.length) add("err", `${name} : aucune sortie ni passage libre`, `${o.openW ? "" : o.parent || o.open.length ? "" : "La zone n'a pas de sortie à moins de 3 m de son bord et ne touche aucune autre zone public. "}${o.openW ? "" : "Bord entièrement fermé par des barrières / murs ? "}Placez une sortie, ou laissez une ouverture vers la zone qui a des sorties.`, [z.id]);
+        else if (ec.cap < N) add("err", `${name} : ${N} pers. > capacité ${o.via ? "sorties + passages" : "des sorties"} (${ec.cap} pers.)`, `${route}${incoming}${capTxt}. Requis pour ${N} pers. : au moins ${req.exits} sorties / passages et ≈ ${G.fmt(req.width, 1)} m de largeur utile${ec.rule.discount ? " (hors plus grand)" : ""}. ${how}`, ids);
+        else add("ok", `${name} : ${N} pers. — ${o.via ? `passages vers « ${zname(o.via)} » OK` : "sorties OK"} (capacité max. ${ec.cap} pers.)`, `${route}${incoming}${o.direct.length} sortie(s) directe(s), ${G.fmt(o.direct.map(width).reduce((a, w) => a + w, 0), 1)} m. ${capTxt}. ${how}`, ids);
+        // distance maximale vers une sortie atteignable (les siennes ou celles des zones traversées)
+        const near = o.reach;
+        if (near.length && o.q.area > 0) {
+          const b = G.bbox(z.pts), step = Math.max(1, Math.sqrt(o.q.area / 500));
+          let worst = 0;
           for (let x = b.x0 + step / 2; x < b.x1; x += step) for (let y = b.y0 + step / 2; y < b.y1; y += step) {
             if (!G.inside([x, y], z.pts)) continue;
             const dmin = Math.min(...near.map(e => G.dist([x, y], G.center(e))));
-            if (dmin > worst) { worst = dmin; wp = [x, y]; }
+            if (dmin > worst) worst = dmin;
           }
-          if (worst > 50) add("warn", `${name} : distance à une sortie ${G.fmt(worst, 0)} m`, "Distance à vol d'oiseau du point le plus éloigné jusqu'à la sortie la plus proche > 50 m (repère usuel, à confirmer).", [z.id]);
+          if (worst > 50) add("warn", `${name} : distance à une sortie ${G.fmt(worst, 0)} m`, "Distance à vol d'oiseau du point le plus éloigné jusqu'à la sortie atteignable la plus proche > 50 m (repère usuel, à confirmer).", [z.id]);
         }
       });
 
