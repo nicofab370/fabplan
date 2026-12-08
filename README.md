@@ -54,6 +54,8 @@ Cliquez **Exemple** pour voir un plan complet.
      - **Tourner le remplissage** dans la zone : boutons ±1° / ±15°, touche **R** (+15°, Maj+R = −15°), champ « Orientation des rangs », ou « Plus long côté » pour des rangs parallèles au plus long côté.
      - **Retourner** : les chaises regardent de l'autre côté, avec le même nombre de places.
      - **Allées dessinées** : tracez une « Allée dans les chaises » (bouton ✏ Tracer une allée, ou bibliothèque Mobilier, largeur 1,2 m réglable) en travers, en long ou en biais. Les places dessous sont retirées et se recalculent quand on déplace l'allée. Une allée ou un couloir d'évacuation normal marche aussi.
+     - **Type de table** changeable à tout moment : rondes Ø1,2 / 1,5 / 1,8 / 2,1, carrées, rectangulaires, brasserie, table pliante (un côté), mange-debout, ou **sur mesure** (forme ronde ou rectangle, dimensions). Les places par table suivent le modèle choisi, et restent modifiables à la main. Même liste pour les tables en grille.
+     - **Contenu** : une zone passe de chaises en rangs à tables (et inversement) sans redessiner le polygone.
      - **🎯 Optimiser** : essaie toutes les orientations et garde celle qui donne le plus de places.
      - Mêmes réglages que le gradin (siège, pas des rangs, allées tous les N sièges / N rangs, lettres de rang) ou que les tables (modèle, places, espace). Les places comptent dans le rapport et le PDF.
 3 ter. **Plans intérieurs** : **murs** (tracé avec épaisseur), **portes**, **portes de secours** (simples / doubles, largeur comptée dans la capacité d'évacuation), fenêtres, poteaux, escaliers, **salle** (zone avec effectif). Les portes et fenêtres **s'accrochent sur le mur** le plus proche et s'orientent toutes seules.

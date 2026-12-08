@@ -414,6 +414,38 @@ test("allées tracées dans les chaises / tables : les places dessous sont retir
   assert.ok(!/_fill|_cor/.test(JSON.stringify(S.doc)));
 });
 
+test("type de tables dans les zones : changement de modèle, sur mesure, chaises ↔ tables", () => {
+  S.reset();
+  const z = S.addPath("tableFill", [[0, 0], [30, 0], [30, 20], [0, 20]]);
+  C.autoSize(z);
+  const q0 = C.quantities(z); assert.strictEqual(q0.seats, q0.tables * 10);
+  // nouveau modèle : les places par table suivent le modèle, et plus de petites tables tiennent
+  z.props.table = "Rectangle 1,2 × 0,8 (4 pl.)"; C.autoSize(z);
+  assert.strictEqual(z.props.places, 4);
+  const q1 = C.quantities(z); assert.ok(q1.tables > q0.tables, q1.tables + " > " + q0.tables); assert.strictEqual(q1.seats, q1.tables * 4);
+  // places modifiées à la main : gardées tant que le modèle ne change pas
+  z.props.places = 3; C.autoSize(z); assert.strictEqual(C.quantities(z).seats, q1.tables * 3);
+  // sur mesure : rectangle 3 × 1 → 10 places ; rond Ø2 → 12 places
+  Object.assign(z.props, { table: "Sur mesure", tableForme: "Rectangle", tableL: 3, tableP: 1 }); C.autoSize(z);
+  assert.strictEqual(z.props.places, 10); assert.strictEqual(FP.fill.layout(z).s.tw, 3);
+  z.props.tableForme = "Ronde"; z.props.tableL = 2; C.autoSize(z);
+  assert.strictEqual(z.props.places, 12); assert.ok(C.draw(z).includes("<circle"));
+  // mange-debout : pas de chaises, places debout
+  z.props.table = "Mange-debout Ø0,6 (2 pl.)"; C.autoSize(z);
+  const qm = C.quantities(z); assert.strictEqual(qm.seats, 0); assert.strictEqual(qm.standing, qm.tables * 2);
+  // table pliante : chaises d'un seul côté
+  assert.ok(C.seatsAround(C.TABLES["Table pliante 1,8 × 0,45 (3 pl., un côté)"], 1.8, 0.45, 3).every(([, y]) => y > 0));
+  // tables en grille : même liste et même comportement
+  const g = S.add("tableGrid", 100, 0); g.props.table = "Carrée 0,8 × 0,8 (4 pl.)"; C.autoSize(g);
+  assert.strictEqual(g.props.places, 4); assert.strictEqual(C.quantities(g).seats, g.props.colonnes * g.props.rangees * 4);
+  // chaises ↔ tables : le tracé, le nom et l'orientation sont gardés
+  z.props.nom = "SALLE"; z.props.angle = 30; const pts = JSON.stringify(z.pts);
+  FP.fill.setContent(z, "chairFill");
+  assert.strictEqual(z.type, "chairFill"); assert.strictEqual(z.props.nom, "SALLE"); assert.strictEqual(z.props.angle, 30); assert.strictEqual(JSON.stringify(z.pts), pts);
+  assert.ok(C.quantities(z).seats > 500 && C.quantities(z).tables == null);
+  FP.fill.setContent(z, "tableFill"); assert.strictEqual(z.props.places, 10);
+});
+
 test("évacuation : zones voisines (bar collé à la zone public qui a les sorties)", () => {
   S.reset();
   const a = S.addPath("zonePublic", [[0, 0], [30, 0], [30, 20], [0, 20]]); Object.assign(a.props, { nom: "PLAINE", densite: 1 });
