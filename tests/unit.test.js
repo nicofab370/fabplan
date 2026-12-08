@@ -350,7 +350,11 @@ test("truss : coins selon les directions raccordées (angles, T, croix, 3D), fus
   assert.deepStrictEqual(lab(cubes(Q)), ["4× Coin 2 dir. 90° — C21"]);
   // références officielles Global Truss selon la série
   assert.ok(cubes(Q).every(r => r.ref === "F34C21"), JSON.stringify(cubes(Q).map(r => r.ref)));
-  assert.strictEqual((C.draw(Q).match(/class="lbl coinref"[^>]*>F34C21</g) || []).length, 4, "réf. du coin écrite sur le plan");
+  assert.strictEqual((T.jointSvg([Q]).match(/class="lbl coinref"[^>]*>F34C21</g) || []).length, 4, "réf. du coin écrite sur le plan");
+  // tour + grill : coins aussi pour les éléments posés (pas seulement les lignes)
+  const gq = S.add("trussGrid", 100, 100); C.autoSize(gq);
+  const gl = T.jointLabels([gq]);
+  assert.ok(gl.length >= 4 && gl.every(l => /F34/.test(l.txt)), JSON.stringify(gl.map(l => l.txt)));
   assert.strictEqual(T.cornerRef("F44P", "C21"), "F44C21P"); assert.strictEqual(T.cornerRef("F33", "T35"), "F33T35");
   assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1]]).off, "T40");
   assert.strictEqual(T.corner([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1]]).off, "C55");
