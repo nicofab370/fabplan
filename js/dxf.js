@@ -2,7 +2,7 @@
    Lignes, polylignes (arcs / bulges), cercles, arcs, ellipses, splines, textes, blocs (INSERT imbriqués),
    cotations, solides. Calques choisis à l'import. Placement exact sur la carte si le DXF est en
    Lambert 72 / 2008, Lambert 93 ou UTM (FP.proj), sinon plan local à caler (déplacer / tourner / calibrer).
-   Le DWG (format fermé) doit être converti en DXF (gratuit : ODA File Converter, ou « Enregistrer sous DXF »). */
+   Le DWG est converti en DXF dans le navigateur (js/dwg.js, LibreDWG) ; sinon, aide à la conversion. */
 "use strict";
 (function (root) {
   const FP = (root.FP = root.FP || {});
@@ -252,8 +252,15 @@
     async importFile(file) {
       const ui = FP.ui, S = FP.store, G = FP.G, esc = FP.esc;
       let text;
-      try { text = decode(await file.arrayBuffer()); }
-      catch (e) { if (e.dwg) { this.dwgHelp(file.name); return; } throw e; }
+      const buf = await file.arrayBuffer();
+      try { text = decode(buf); }
+      catch (e) {
+        if (!e.dwg) throw e;
+        if (!FP.dwg) { this.dwgHelp(file.name); return; }
+        ui.msg(`Conversion du DWG (AutoCAD ${FP.dwg.version(buf)})… la première fois, le lecteur (≈ 8 Mo) est téléchargé.`);
+        try { text = await FP.dwg.toDxf(buf); }
+        catch (err) { this.dwgHelp(file.name, err.message); return; }
+      }
       ui.msg("Lecture du plan DAO…");
       const dxf = parse(text), { prims, count } = flatten(dxf);
       if (!prims.length) throw new Error("aucun objet dessiné trouvé dans l'espace objet du DXF");
@@ -270,6 +277,7 @@
           <label>Unités du dessin</label><select id="dx-unit">${Object.entries(UNITS).map(([k, u]) => `<option value="${k}" ${+k === unit ? "selected" : ""}>${u[0]}</option>`).join("")}</select>
           <label>Coordonnées</label><select id="dx-crs"><option value="">Plan local (à caler sur la carte)</option>${Object.entries(FP.proj.CRS).map(([k, c]) => `<option value="${k}">${esc(c.name)}</option>`).join("")}</select>
           <label>Couleurs</label><select id="dx-mono"><option value="1">Gris foncé (plan de fond lisible)</option><option value="0">Couleurs du DAO</option></select>
+          <label>Importer comme</label><select id="dx-as"><option value="bg">Fond de plan (bâtiment, site, levé…)</option><option value="lib">Élément réutilisable ★ Mes éléments (scène, structure, modèle Capture…)</option></select>
         </div>
         <p id="dx-info" class="muted"></p>
         <h3>Calques (${names.length})</h3>
@@ -289,7 +297,11 @@
       $("dx-go").onclick = () => {
         const layers = {}; document.querySelectorAll("[data-dl]").forEach(c => { layers[c.dataset.dl] = c.checked; });
         const u = +$("dx-unit").value, k = UNITS[u][1], crs = $("dx-crs").value;
-        try { this.place(file.name, prims, ext, { k, crs, layers, mono: $("dx-mono").value === "1" }); ui.closeModal(); }
+        try {
+          if ($("dx-as").value === "lib") this.asElement(file.name, prims, ext, { k, layers, mono: $("dx-mono").value === "1" });
+          else this.place(file.name, prims, ext, { k, crs, layers, mono: $("dx-mono").value === "1" });
+          ui.closeModal();
+        }
         catch (e) { ui.msg("Import DAO impossible : " + e.message); }
       };
     },
@@ -321,9 +333,26 @@
       if (!o.crs) FP.tools.startBgEdit(bg.id);
       return bg;
     },
-    dwgHelp(name) {
+    /* modèle DAO (scène, structure, objet exporté de Capture…) → élément de bibliothèque « ★ Mes éléments »,
+       vu de dessus à l'échelle, posé au centre de l'écran et réutilisable dans tous les plans */
+    asElement(name, prims, ext, o) {
+      const ui = FP.ui, C = FP.catalog, S = FP.store, G = FP.G;
+      const center = [(ext.box.x0 + ext.box.x1) / 2, (ext.box.y0 + ext.box.y1) / 2];
+      const r = toSvg(prims, { k: o.k, center, layers: o.layers, mono: o.mono, box: ext.box });
+      if (!(r.W > 0.01 && r.H > 0.01)) throw new Error("modèle vide ou sans emprise");
+      const nm = name.replace(/\.(dwg|dxf)$/i, "");
+      const src = { type: "my_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: nm.slice(0, 60), short: "", w: +r.W.toFixed(3), h: +r.H.toFixed(3), forme: "Rectangle", color: "#334155", layer: "structures", img: "data:image/svg+xml;base64," + b64(r.svg) };
+      const d = C.register(src);
+      const l = ui.myLib(); l.push(d.src); ui.saveMyLib(l);
+      ui.renderLibrary();
+      FP.tools.placeAt(d.type);
+      ui.msg(`« ${nm} » ajouté dans ★ Mes éléments (${G.fmt(src.w, 2)} × ${G.fmt(src.h, 2)} m) et posé sur le plan`);
+      return d;
+    },
+    dwgHelp(name, why) {
       FP.ui.modal(`<h2>📐 ${FP.esc(name)} : fichier DWG</h2>
-        <p>Le DWG est le format fermé d'AutoCAD : aucun navigateur ne sait le lire directement. Il faut le convertir en <b>DXF</b> (même contenu, format ouvert), puis l'importer ici.</p>
+        ${why ? `<p class="warnbox">Lecture directe impossible : ${FP.esc(why)}.</p>` : ""}
+        <p>Convertissez-le en <b>DXF</b> (même contenu, format ouvert), puis importez-le ici.</p>
         <ul>
           <li><b>Le plus simple :</b> demandez à l'architecte / au géomètre « le plan en DXF » (tous les logiciels DAO l'exportent : AutoCAD, BricsCAD, ArchiCAD, Revit, Vectorworks, SketchUp…).</li>
           <li><b>Gratuit :</b> <a href="https://www.opendesign.com/guestfiles/oda_file_converter" target="_blank" rel="noopener">ODA File Converter</a> (Windows, Mac, Linux) : dossier d'entrée → format de sortie « ASCII DXF » (version 2013 par ex.).</li>

@@ -540,10 +540,42 @@ const SHOTS = process.env.SHOTS;
     assert.ok(Math.abs(bg.w - 40) < 1e-6 && Math.abs(bg.h - 25) < 1e-6, "taille " + bg.w + " × " + bg.h);
     assert.ok(await page.isVisible("#bgbar"), "barre d'ajustement ouverte");
     await page.keyboard.press("Escape");
+    // DWG : lecteur indisponible (hors ligne) → aide à la conversion avec la raison
+    await ev(() => { FP.dwg.load = async () => { throw new Error("lecteur DWG indisponible (hors ligne)"); }; });
     await page.setInputFiles("#file-bg", { name: "plan.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("AC1032\0\0\0\0") });
     await page.waitForSelector("#modal-body h2");
     assert.ok(/DWG/.test(await page.textContent("#modal-body h2")));
+    assert.ok(/Lecture directe impossible : lecteur DWG indisponible/.test(await page.textContent("#modal-body")));
     await closeModal();
+  });
+
+  await test("DWG lu directement (module LibreDWG simulé) : fond de plan, ou modèle Capture → ★ Mes éléments", async () => {
+    const dxf = require("node:fs").readFileSync(path.join(__dirname, "fixtures", "plan_salle_mm.dxf"), "latin1");
+    await page.evaluate(txt => {
+      const files = {};
+      const m = { FS: { writeFile: (f, d) => { files[f] = d; }, readFile: f => files[f], unlink: f => { delete files[f]; }, analyzePath: f => ({ exists: f in files }) },
+        dwg_write_dxf: (i, o) => { files[o] = Uint8Array.from(txt, c => c.charCodeAt(0)); return 0; } };
+      FP.dwg.load = async () => m;
+    }, dxf);
+    await ev(() => FP.store.reset());
+    await page.setInputFiles("#file-bg", { name: "salle.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("AC1027\0\0\0\0") });
+    await page.waitForSelector("#dx-go");
+    assert.strictEqual(await page.inputValue("#dx-unit"), "4", "unités du DWG");
+    await page.click("#dx-go");
+    const bg = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(bg && Math.abs(bg.w - 40) < 1e-6, "fond de plan DWG " + (bg && bg.w));
+    await page.keyboard.press("Escape");
+    // modèle (ex. export Capture) → élément réutilisable, posé sur le plan
+    await page.setInputFiles("#file-bg", { name: "Scene Capture.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("AC1032\0\0\0\0") });
+    await page.waitForSelector("#dx-as");
+    await page.selectOption("#dx-as", "lib");
+    await page.click("#dx-go");
+    const it = await ev(() => { const i = FP.store.doc.items[FP.store.doc.items.length - 1]; return i && { type: i.type, w: i.w, h: i.h, name: FP.catalog.get(i.type).name }; });
+    assert.ok(it && /^my_/.test(it.type) && it.name === "Scene Capture" && Math.abs(it.w - 40) < 1e-6 && Math.abs(it.h - 25) < 1e-6, JSON.stringify(it));
+    assert.ok(await page.locator(`.lib-item[data-type="${it.type}"]`).count() === 1, "dans ★ Mes éléments");
+    assert.ok(await ev(() => JSON.parse(localStorage.getItem("fabplan.mylib")).some(o => o.name === "Scene Capture")), "gardé dans la bibliothèque du navigateur");
+    await shot("dwg_element");
+    await ev(() => { localStorage.setItem("fabplan.mylib", JSON.stringify(JSON.parse(localStorage.getItem("fabplan.mylib")).filter(o => o.name !== "Scene Capture"))); });
   });
 
   await test("truss : tracé d'une ligne accrochée (cube + éléments entiers), vue 3D, déplacement en hauteur en vue de face", async () => {

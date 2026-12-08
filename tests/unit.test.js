@@ -2,12 +2,13 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "truss", "cables", "fill", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "cables", "fill", "store", "rules", "evac", "report", "vector", "proj", "dxf", "dwg"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
 
 let passed = 0, failed = 0;
+const pending = [];
 const test = (name, fn) => { try { fn(); passed++; console.log("  ✓ " + name); } catch (e) { failed++; console.log("  ✗ " + name + "\n    " + e.message); } };
 console.log("FabPlan — tests unitaires");
 
@@ -224,6 +225,27 @@ test("groupes : grouper, sélection du groupe, dissocier, lecture seule", () => 
   assert.deepStrictEqual(S.groupMembers(b.id), [b.id]);
   S.readonly = true; assert.ok(S.locked(c)); S.readonly = false; assert.ok(!S.locked(c));
 });
+
+{
+  // module LibreDWG simulé : système de fichiers en mémoire + dwg_write_dxf
+  const fs = require("node:fs");
+  const dxfTxt = fs.readFileSync(path.join(__dirname, "fixtures", "plan_salle_mm.dxf"));
+  const fake = code => { const files = {}; return { FS: { writeFile: (f, d) => { files[f] = d; }, readFile: f => files[f], unlink: f => { delete files[f]; }, analyzePath: f => ({ exists: f in files }) },
+    dwg_write_dxf: (i, o) => { assert.ok(files[i] && files[i][0] === 0x41, "DWG écrit dans le FS"); if (code < 128) files[o] = new Uint8Array(dxfTxt); return code; }, files }; };
+  const dwgBuf = new TextEncoder().encode("AC1032....").buffer;
+  const run = async () => {
+    try { FP.dxf.decode(dwgBuf); assert.fail("DWG non détecté"); } catch (e) { assert.ok(e.dwg); }
+    assert.strictEqual(FP.dwg.version(dwgBuf), "2018");
+    let m = fake(4); FP.dwg.load = async () => m; // avertissement (objets inconnus) : conversion quand même
+    const txt = await FP.dwg.toDxf(dwgBuf);
+    const { count } = FP.dxf.flatten(FP.dxf.parse(txt)); assert.strictEqual(count.MOBILIER, 102);
+    assert.deepStrictEqual(Object.keys(m.files), [], "fichiers temporaires effacés");
+    m = fake(128); FP.dwg.load = async () => m;
+    await assert.rejects(FP.dwg.toDxf(dwgBuf), /n'a pas pu être lu \(version 2018, code 128\)/);
+    assert.ok(/cdn\.jsdelivr\.net\/npm\/@mlightcad\/libredwg-web@\d+\.\d+\.\d+\/wasm\//.test(FP.dwg.BASE), "version figée");
+  };
+  pending.push(run().then(() => { passed++; console.log("  ✓ DWG : conversion en DXF (module simulé), avertissements acceptés, erreur bloquante signalée"); }, e => { failed++; console.log("  ✗ DWG\n    " + e.message); }));
+}
 
 test("DXF : blocs, splines, ellipses, textes, unités mm, objets égarés ignorés", () => {
   const fs = require("node:fs");
@@ -598,5 +620,7 @@ test("passages de câble : tracé comme une barrière (modules entiers, embouts)
   assert.ok(FP.cables.covers(old, FP.cables.crossings().find(x => Math.abs(x.p[0] - 30) < 1e-6)));
 });
 
-console.log(`\n${passed} OK, ${failed} échec(s)`);
-process.exitCode = failed ? 1 : 0;
+Promise.all(pending).then(() => {
+  console.log(`\n${passed} OK, ${failed} échec(s)`);
+  process.exitCode = failed ? 1 : 0;
+});
