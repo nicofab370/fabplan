@@ -17,6 +17,13 @@
       }));
       const opt = (id, k) => $(id).addEventListener("change", e => { V.opts[k] = e.target.checked; V.render(); });
       opt("opt-snap", "snap"); opt("opt-grid", "grid"); opt("opt-labels", "labels"); opt("opt-cards", "cards");
+      // épaisseur des traits (mémorisée dans ce navigateur)
+      const saveStroke = () => { try { localStorage.setItem("fabplan-stroke", JSON.stringify({ k: V.opts.stroke, z: V.opts.strokeZoom })); } catch (e) { /* stockage indisponible */ } };
+      try { const st = JSON.parse(localStorage.getItem("fabplan-stroke") || "null"); if (st) { V.opts.stroke = +st.k || 1; V.opts.strokeZoom = st.z !== false; } } catch (e) { /* rien */ }
+      const showStroke = () => { $("opt-stroke").value = V.opts.stroke; $("opt-stroke-v").textContent = Math.round(V.opts.stroke * 100) + " %"; $("opt-strokezoom").checked = V.opts.strokeZoom; };
+      showStroke();
+      $("opt-stroke").addEventListener("input", e => { V.opts.stroke = +e.target.value; showStroke(); V.render(); saveStroke(); });
+      $("opt-strokezoom").addEventListener("change", e => { V.opts.strokeZoom = e.target.checked; V.render(); saveStroke(); });
       $("scale-select").addEventListener("change", e => { const n = +e.target.value; if (n) V.setRatio(n); e.target.blur(); });
       $("file-open").addEventListener("change", e => { const f = e.target.files[0]; if (f) this.openFile(f); e.target.value = ""; });
       $("file-bg").addEventListener("change", e => { const f = e.target.files[0]; if (f) FP.bg.importFile(f); e.target.value = ""; });
