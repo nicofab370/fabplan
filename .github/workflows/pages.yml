@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  contents: read
   pages: write
   id-token: write
 
@@ -14,12 +15,12 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
-    name: Publier sur GitHub Pages
+  # 1) préparation de l'artefact ; 2) déploiement dans un job séparé :
+  # relancer un déploiement échoué (« Re-run failed jobs ») ne relance que le job 2
+  # et réutilise l'unique artefact « github-pages » (pas de doublon dans le run).
+  build:
+    name: Préparer le site
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -28,6 +29,14 @@ jobs:
         with:
           path: .
 
+  deploy:
+    name: Publier sur GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Déployer
         id: deployment
         uses: actions/deploy-pages@v4
