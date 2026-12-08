@@ -659,7 +659,7 @@
       const d = BY[it.type];
       if (!d) return "";
       if (d.path) {
-        if (!it.pts || it.pts.length < (d.kind === "zone" ? 3 : 2)) return "";
+        if (!it.pts || it.pts.length < (d.minPts || 2)) return "";
         return PATHS[d.kind](it, d);
       }
       const k = this.visK(it);

@@ -404,7 +404,7 @@
           const q = FP.catalog.quantities({ type: d.type, pts: all, closed: false, props: Object.assign({}, d.defaults) });
           info += ` · ${q.pieces} éléments + ${q.cubes} cubes` + (q.short > 0.004 ? ` · ⚠ manque ${G.fmt(q.short)} m` : "") + (e && e.altKey ? "" : " · Alt = libre");
         } else if (all.length > 2) info += ` · total ${G.fmt(tot, 1)} m`;
-        if (d.kind === "zone" && all.length > 2) info += ` · ${G.fmt(G.area(all), 0)} m²`;
+        if ((d.kind === "zone" || d.kind === "fill") && all.length > 2) info += ` · ${G.fmt(G.area(all), 0)} m²`;
         const ang = ((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI + 360) % 360;
         info += ` · ${G.fmt(ang, 1)}°`;
         const m = sp[sp.length - 1];
@@ -631,7 +631,7 @@
       else if (lk === "m") this.setTool("draw", "dim");
       else if (lk === "t") this.setTool("text");
       else if (lk === "f") V.fit();
-      else if (lk === "r" && S.sel.length) { S.selected().filter(i => !i.pts && !S.locked(i)).forEach(it => { it.rot = ((it.rot || 0) + (e.shiftKey ? -90 : 90) + 360) % 360; }); S.commit(); }
+      else if (lk === "r" && S.sel.length) { S.selected().filter(i => !i.pts && !S.locked(i)).forEach(it => { it.rot = ((it.rot || 0) + (e.shiftKey ? -90 : 90) + 360) % 360; }); S.selected().filter(i => FP.fill && FP.fill.isFill(i) && !S.locked(i)).forEach(it => { it.props.angle = ((+it.props.angle || 0) + (e.shiftKey ? -15 : 15) + 360) % 360; }); S.commit(); }
     },
   });
 })(typeof window !== "undefined" ? window : globalThis);

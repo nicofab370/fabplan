@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "truss", "cables", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "cables", "fill", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -355,6 +355,37 @@ test("sorties éloignées : sorties sur la clôture à quelques mètres de la zo
   const z2 = S.addPath("zonePublic", [[8, 16], [27, 16], [27, 18], [8, 18]]); z2.props.densite = 1;
   o = FP.evac.analyse();
   assert.strictEqual(o.info(z.id).direct.length + o.info(z2.id).direct.length, 2);
+});
+
+test("chaises / tables dans un polygone : remplissage maximal, rotation, optimisation", () => {
+  S.reset();
+  const z = S.addPath("chairFill", [[0, 0], [20, 0], [20, 10], [0, 10]]);
+  assert.ok(z.closed);
+  let q = C.quantities(z);
+  // 19 m utiles (marge 0,5) → 38 sièges de 0,45 + 0,05 ; 9 m utiles → 10 rangs au pas de 0,9
+  assert.strictEqual(q.rows, 10); assert.strictEqual(q.seats, 380);
+  // toutes les places sont dans le polygone, à la marge près
+  FP.fill.places(z).forEach(p => assert.ok(p.x >= 0.5 + 0.225 - 1e-6 && p.x <= 19.5 - 0.225 + 1e-6 && p.y > 0.5 && p.y < 9.5, p.x + "," + p.y));
+  // rotation : moins de places à 30°, l'optimisation revient à 0°
+  z.props.angle = 30; const q30 = C.quantities(z).seats; assert.ok(q30 < 380 && q30 > 250, "30° : " + q30);
+  const best = FP.fill.optimise(z); assert.strictEqual(best.count, 380); assert.ok(best.ang % 90 === 0);
+  FP.fill.places(z).forEach(p => assert.strictEqual(p.rot, 30));
+  // polygone en L : chaque rang remplit les deux branches ; triangle rempli aussi
+  const L = S.addPath("chairFill", [[0, 20], [20, 20], [20, 24], [6, 24], [6, 34], [0, 34]]);
+  const qL = C.quantities(L); assert.ok(qL.seats > 0 && qL.rows === Math.floor((13 - 0.45) / 0.9) + 1, JSON.stringify(qL));
+  const tri = S.addPath("chairFill", [[40, 0], [60, 0], [50, 15]]); assert.ok(C.quantities(tri).seats > 100);
+  FP.fill.places(tri).forEach(p => assert.ok(G.inside([p.x, p.y], tri.pts)));
+  // allée tous les 10 sièges : moins de places
+  z.props.angle = 0; z.props.alleeN = 10; assert.ok(C.quantities(z).seats < 380);
+  // tables rondes dans une zone en L : 4 + 2 tables
+  const t = S.addPath("tableFill", [[0, 40], [20, 40], [20, 44], [6, 44], [6, 54], [0, 54]]);
+  q = C.quantities(t); assert.strictEqual(q.tables, 6); assert.strictEqual(q.seats, 60);
+  assert.ok(/6 tables · 60 places/.test(C.summary(t)));
+  assert.ok(C.draw(t).includes("<circle") && C.draw(z).includes("rotate("));
+  // rapport : quantités et total des places
+  assert.ok(/chaises/.test(R.qtyText(R.quantities().find(r => r.type === "chairFill"))));
+  // sauvegarde : le cache du remplissage n'est pas enregistré
+  assert.ok(!/_fill/.test(JSON.stringify(S.doc)));
 });
 
 test("évacuation : zones voisines (bar collé à la zone public qui a les sorties)", () => {
