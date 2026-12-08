@@ -141,11 +141,12 @@
         const route = o.via ? `Évacuation via « ${zname(o.via)} » par ${o.passages.length} passage(s) libre(s) (${G.fmt(o.passW, 1)} m)${o.direct.length ? ` + ${o.direct.length} sortie(s) directe(s)` : ""}. ` : "";
         const incoming = o.in.length ? `Charge : ${o.own} pers. propres + ${o.in.map(c => `${EV.info(c.id).load} de « ${zname(c)} »`).join(", ")}. ` : o.children.length && !(+z.props.effectif > 0) ? `Effectif calculé hors zones intérieures (${o.children.map(zname).join(", ")}). ` : "";
         const capTxt = `Capacité max. permise ${o.via ? "par les sorties et passages" : "par les sorties"} : ${ec.cap === Infinity ? "—" : ec.cap + " pers."} (largeur → ${ec.byWidth === Infinity ? "∞" : ec.byWidth}, nombre → ${ec.byCount === Infinity ? "∞" : ec.byCount})` + (ec.ignored ? ` ; ${ec.ignored} sortie(s) / passage(s) trop étroit(s) non compté(s)` : "");
-        const ids = [z.id].concat(o.via ? [o.via.id] : [], o.in.map(c => c.id));
+        const ids = [z.id].concat(o.via ? [o.via.id] : [], o.in.map(c => c.id), o.far.map(f => f.e.id));
+        const farTxt = o.far.length ? `Dont ${o.far.length} sortie(s) éloignée(s) rattachée(s) à la zone (${o.far.map(f => `${f.e.ref || "sortie"} à ${G.fmt(f.d, 0)} m`).join(", ")}) : chemin libre, sans barrière ni mur. ` : "";
         if (!N) add("warn", `${name} : effectif nul`, "Renseignez une densité (pers./m²) ou un effectif imposé. " + capTxt + ".", [z.id]);
-        else if (!o.widths.length) add("err", `${name} : aucune sortie ni passage libre`, `${o.openW ? "" : o.parent || o.open.length ? "" : "La zone n'a pas de sortie à moins de 3 m de son bord et ne touche aucune autre zone public. "}${o.openW ? "" : "Bord entièrement fermé par des barrières / murs ? "}Placez une sortie, ou laissez une ouverture vers la zone qui a des sorties.`, [z.id]);
-        else if (ec.cap < N) add("err", `${name} : ${N} pers. > capacité ${o.via ? "sorties + passages" : "des sorties"} (${ec.cap} pers.)`, `${route}${incoming}${capTxt}. Requis pour ${N} pers. : au moins ${req.exits} sorties / passages et ≈ ${G.fmt(req.width, 1)} m de largeur utile${ec.rule.discount ? " (hors plus grand)" : ""}. ${how}`, ids);
-        else add("ok", `${name} : ${N} pers. — ${o.via ? `passages vers « ${zname(o.via)} » OK` : "sorties OK"} (capacité max. ${ec.cap} pers.)`, `${route}${incoming}${o.direct.length} sortie(s) directe(s), ${G.fmt(o.direct.map(width).reduce((a, w) => a + w, 0), 1)} m. ${capTxt}. ${how}`, ids);
+        else if (!o.widths.length) add("err", `${name} : aucune sortie ni passage libre`, `Aucune sortie atteignable : ni à moins de 3 m du bord, ni plus loin (≤ 60 m) sans traverser une barrière ou un mur. ${o.openW ? "" : o.parent || o.open.length ? "" : "La zone n'a pas de sortie à moins de 3 m de son bord et ne touche aucune autre zone public. "}${o.openW ? "" : "Bord entièrement fermé par des barrières / murs ? "}Placez une sortie, ou laissez une ouverture vers la zone qui a des sorties.`, [z.id]);
+        else if (ec.cap < N) add("err", `${name} : ${N} pers. > capacité ${o.via ? "sorties + passages" : "des sorties"} (${ec.cap} pers.)`, `${route}${incoming}${farTxt}${capTxt}. Requis pour ${N} pers. : au moins ${req.exits} sorties / passages et ≈ ${G.fmt(req.width, 1)} m de largeur utile${ec.rule.discount ? " (hors plus grand)" : ""}. ${how}`, ids);
+        else add("ok", `${name} : ${N} pers. — ${o.via ? `passages vers « ${zname(o.via)} » OK` : "sorties OK"} (capacité max. ${ec.cap} pers.)`, `${route}${incoming}${farTxt}${o.direct.length} sortie(s) directe(s), ${G.fmt(o.direct.map(width).reduce((a, w) => a + w, 0), 1)} m. ${capTxt}. ${how}`, ids);
         // distance maximale vers une sortie atteignable (les siennes ou celles des zones traversées)
         const near = o.reach;
         if (near.length && o.q.area > 0) {
@@ -164,7 +165,7 @@
       const barriers = its.filter(i => def(i).kind === "barrier");
       exits.filter(e => e.type === "issue").forEach(e => {
         if (!e.props.baes) add("warn", `${e.ref} : sortie non balisée`, "Cochez « Balisée » une fois le BAES / panneau prévu, ou ajoutez un élément BAES.", [e.id]);
-        barriers.forEach(b => { if (G.shapeDist(sh(e), sh(b)) === 0) add("err", `${e.ref} bloquée par ${b.ref}`, "Une barrière traverse la sortie de secours : laissez une ouverture de la largeur de la sortie.", [e.id, b.id]); });
+        barriers.forEach(b => { if (G.shapeDist(sh(e), sh(b)) === 0 && !C().openingsOf(b).some(o => o.e === e)) add("err", `${e.ref} bloquée par ${b.ref}`, "Une barrière traverse la sortie de secours : laissez une ouverture de la largeur de la sortie.", [e.id, b.id]); });
       });
       if (!exits.length) add("err", "Aucune sortie de secours", "Placez les sorties de secours (élément « Sortie de secours », largeur libre réelle).");
 

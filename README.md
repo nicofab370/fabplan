@@ -73,6 +73,12 @@ Cliquez **Exemple** pour voir un plan complet.
      - L'effectif de la zone intérieure s'ajoute à la charge de la zone qui la reçoit, dont les sorties doivent suffire.
      - La surface de la zone intérieure n'est pas comptée deux fois.
      - Sélectionnez une zone pour voir ses passages **en vert** sur le plan et le détail dans Propriétés → Évacuation.
+   - **Sorties éloignées** : une sortie posée sur la clôture du site, loin du bord de la zone public (jusqu'à 60 m), compte pour la zone la plus proche si le chemin est libre, sans barrière ni mur à traverser. Le chemin s'affiche en pointillé vert quand la zone est sélectionnée.
+   - **Sorties et entrées dans les Heras / Nadar** : déposez une sortie de secours, une sortie, une entrée ou un accès secours sur une ligne de barrières.
+     - Elle s'accroche à la ligne, se cale sur les panneaux et devient une **ouverture**.
+     - Les panneaux en face sont retirés du quantitatif, et les plots et colliers sont recomptés.
+     - Une sortie dans l'axe de la clôture n'est pas « bloquée ». Une sortie posée en travers l'est toujours.
+     - Les entrées ouvrent la clôture mais ne comptent pas comme sorties de secours.
    - **Sanitaires & eau** : WC (femmes / hommes), urinoirs, WC PMR, robinets d'eau potable, lave-mains requis selon l'effectif (repères Purple Guide, ratios modifiables) comparés à ce qui est sur le plan.
    - **Contrôle sécurité** (indicatif) : distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
    - **Quantitatif** : panneaux, plots, mètres linéaires, surfaces, nombre d'éléments (export CSV).

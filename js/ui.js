@@ -197,12 +197,16 @@
           h += this.field("Effectif", `<b>${ev ? ev.own : q.capacity} pers.</b>${ev && ev.children.length && !(+it.props.effectif > 0) ? ` <span class="muted">(hors ${ev.children.map(c => esc(c.props.nom || c.ref)).join(", ")})</span>` : ""}`);
           if (ev) {
             const nm = z => esc(z.props.nom || z.ref);
-            h += this.field("Évacuation", `${ev.direct.length} sortie(s) directe(s)` +
+            h += this.field("Évacuation", `${ev.direct.length} sortie(s)${ev.far.length ? ` dont ${ev.far.length} éloignée(s) <span class="muted">(${ev.far.map(f => esc(f.e.ref || "") + " " + G.fmt(f.d, 0) + " m").join(", ")}, en pointillé vert)</span>` : ""}` +
               (ev.via ? `<br>+ <b>${ev.passages.length} passage(s) libre(s), ${G.fmt(ev.passW, 1)} m</b> vers « ${nm(ev.via)} » <span class="muted">(en vert sur le plan)</span>` : ev.openW ? `<br><span class="muted">${G.fmt(ev.openW, 1)} m de bord libre vers d'autres zones (non nécessaires)</span>` : "") +
               (ev.in.length ? `<br>Reçoit : ${ev.in.map(c => `${nm(c)} (${ev && FP.evac.analyse().info(c.id).load} pers.)`).join(", ")} → charge <b>${ev.load} pers.</b>` : "") +
               `<br>Capacité ${ev.via ? "sorties + passages" : "sorties"} : <b class="${ev.ec.cap < ev.load ? "warn" : ""}">${ev.ec.cap === Infinity ? "—" : ev.ec.cap} pers.</b>`);
           }
         }
+      }
+      if (C().OPEN_TYPES.includes(it.type)) {
+        const fences = S.doc.items.filter(b => (C().get(b.type) || {}).kind === "barrier" && !C().get(b.type).ramp && C().openingsOf(b).some(o => o.e === it));
+        h += this.field("Clôture", fences.length ? fences.map(b => `ouverture dans <b>${esc(b.ref || C().get(b.type).name)}</b>`).join(", ") + ` <span class="muted">(éléments retirés automatiquement)</span>` : `<span class="muted">posez-la sur une ligne de Heras / Nadar : elle s'y accroche et ouvre la clôture</span>`);
       }
       if (it.type === "issue" || it.type === "sortie") { const o = FP.rules.opts(S.doc), w = +(it.props.largeur) || Math.max(it.w, it.h); h += this.field("Capacité", `<b>${esc(FP.rules.exitText(w, o))}</b> <span class="muted">(${esc(o.country)})</span>`); }
       h += this.field("Calque", `<select data-f="layer">${C().LAYERS.map(l => `<option value="${l.id}" ${l.id === it.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`);
