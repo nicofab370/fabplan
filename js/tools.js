@@ -271,8 +271,9 @@
         }
         const bd = FP.catalog.get(it.type);
         if (bd && bd.kind === "barrier" && it.pts.length > 1) {
-          const prev = it.pts[d.i - 1] || (it.closed ? it.pts[it.pts.length - 1] : it.pts[d.i + 1]);
-          if (!e.altKey) p = FP.catalog.fitPanels([prev, p], FP.catalog.modOf(it))[1];
+          const n = it.pts.length, prev = d.i > 0 ? it.pts[d.i - 1] : it.closed ? it.pts[n - 1] : null, next = d.i < n - 1 ? it.pts[d.i + 1] : it.closed ? it.pts[0] : null;
+          // 2 voisins : les deux segments restent en éléments entiers ; 1 voisin : celui-là
+          if (!e.altKey) p = prev && next ? FP.catalog.fitVertex(prev, next, p, FP.catalog.modOf(it)) : FP.catalog.fitPanels([prev || next, p], FP.catalog.modOf(it))[1];
           else if (!it.props.chevauchement) { it.props.chevauchement = true; FP.ui.msg("Chevauchement manuel activé pour ce tracé"); }
         }
         it.pts[d.i] = p;

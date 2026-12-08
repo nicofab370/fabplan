@@ -685,6 +685,23 @@ test("Heras : plots détaillés (1 par jonction, fusion aux angles), type de plo
   assert.ok(/2 étais/.test(R.qtyText(R.quantities([h])[0])), R.qtyText(R.quantities([h])[0]));
 });
 
+test("ajuster en éléments entiers : tracé fermé sans chevauchement restant, sommet déplacé entre 2 voisins", () => {
+  S.reset();
+  const ok = it => C.quantities(it).overlaps.length === 0;
+  for (const p of [[[0, 0], [10.2, 0], [10.2, 7.1], [0, 7.1]], [[0, 0], [13, 1], [15, 9], [2, 8.5], [-1, 4]], [[0, 0], [20, 0], [10, 15]]]) {
+    const h = S.addPath("heras", p); h.closed = true;
+    assert.ok(!ok(h), "chevauche au départ");
+    h.pts = C.fitClosed(h.pts, 3.5);
+    assert.ok(ok(h), "plus aucun chevauchement : " + JSON.stringify(h.pts));
+  }
+  // rectangle : angles droits gardés
+  const r = S.addPath("heras", [[0, 0], [10.2, 0], [10.2, 7.1], [0, 7.1]]); r.closed = true; r.pts = C.fitClosed(r.pts, 3.5);
+  assert.deepStrictEqual(r.pts.map(p => p.map(v => Math.round(v * 1000) / 1000 + 0)), [[0, 0], [10.5, 0], [10.5, 7], [0, 7]]);
+  // sommet déplacé : les 2 segments restent entiers
+  const v = C.fitVertex([0, 0], [14, 0], [6.6, 4.1], 3.5);
+  [G.dist([0, 0], v), G.dist(v, [14, 0])].forEach(L => assert.ok(Math.abs(L / 3.5 - Math.round(L / 3.5)) < 1e-9, "segment " + L));
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n${passed} OK, ${failed} échec(s)`);
   process.exitCode = failed ? 1 : 0;

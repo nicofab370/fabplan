@@ -356,6 +356,44 @@
   }
   /* recale un tracé en éléments entiers : chaque segment garde sa direction, sa longueur est
      arrondie au nombre entier d'éléments le plus proche (min. 1). Segment de fermeture laissé tel quel. */
+  /* point à distance r1 de A et r2 de B, le plus proche de near (intersection de 2 cercles) ; null si impossible */
+  function circlePt(A, r1, B, r2, near) {
+    const d = G.dist(A, B);
+    if (d < 1e-9 || d > r1 + r2 + 1e-9 || d < Math.abs(r1 - r2) - 1e-9) return null;
+    const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
+    const ux = (B[0] - A[0]) / d, uy = (B[1] - A[1]) / d, M = [A[0] + ux * a, A[1] + uy * a];
+    const c = [[M[0] - uy * h, M[1] + ux * h], [M[0] + uy * h, M[1] - ux * h]];
+    return G.dist(c[0], near) <= G.dist(c[1], near) ? c[0] : c[1];
+  }
+  /* sommet entre deux voisins : les DEUX segments en éléments entiers (sinon déplacer un sommet crée un chevauchement ailleurs) */
+  function fitVertex(prev, next, p, mod) {
+    const k1 = Math.max(1, Math.round(G.dist(prev, p) / mod)), k2 = Math.max(1, Math.round(G.dist(p, next) / mod));
+    let best = null;
+    [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].forEach(([a, b]) => {
+      if (k1 + a < 1 || k2 + b < 1) return;
+      const q = circlePt(prev, (k1 + a) * mod, next, (k2 + b) * mod, p);
+      if (q && (!best || G.dist(q, p) < G.dist(best, p))) best = q;
+    });
+    return best || fitPanels([prev, p], mod)[1];
+  }
+  /* tracé fermé : tous les segments, fermeture comprise, en éléments entiers. Les segments sont recalés à la suite
+     depuis un sommet de départ, le dernier sommet est placé pour que ses 2 segments soient entiers ;
+     on essaie chaque sommet de départ et on garde le résultat le plus proche du tracé d'origine. */
+  function fitClosed(pts, mod) {
+    const n = pts.length;
+    if (n < 3) return fitPanels(pts, mod);
+    let best = null, bd = Infinity;
+    for (let s0 = 0; s0 < n; s0++) {
+      const P = pts.slice(s0).concat(pts.slice(0, s0));
+      const out = fitPanels(P.slice(0, n - 1), mod);
+      const last = fitVertex(out[n - 2], out[0], P[n - 1], mod);
+      out.push(last);
+      const ok = G.segs(out, true).every(([a, b]) => { const L = G.dist(a, b); return L > 1e-6 && Math.abs(L / mod - Math.round(L / mod)) < 1e-6; });
+      const dev = out.reduce((t, p, i) => t + G.dist(p, P[i]), 0) + (ok ? 0 : 1e6);
+      if (dev < bd) { bd = dev; best = out.slice(n - s0).concat(out.slice(0, n - s0)); }
+    }
+    return best;
+  }
   function fitPanels(pts, mod, mode) {
     const out = [pts[0].slice()];
     for (let i = 1; i < pts.length; i++) {
@@ -763,7 +801,7 @@
   const BY_LAYER = k => (LAYERS.some(l => l.id === k) ? k : "structures");
 
   FP.catalog = {
-    TABLE_CUSTOM, HERAS_PLOTS, ETAIS, plotOf, gapsOf, tableCell, tableSvg, BENCH, fitPanels, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
+    TABLE_CUSTOM, HERAS_PLOTS, ETAIS, plotOf, gapsOf, tableCell, tableSvg, BENCH, fitPanels, fitClosed, fitVertex, modOf: it => modOf(it, BY[it.type] || {}), openingsOf, OPEN_TYPES, seatLayout, tableLayout, TABLES, tableOf, syncTable, seatsAround,
     /* recalcule l'emprise d'un objet paramétrique (gradin, tables) depuis ses réglages */
     autoSize(it) {
       const d = BY[it.type]; if (!d || !d.auto) return;
