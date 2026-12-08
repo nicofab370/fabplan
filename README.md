@@ -44,7 +44,7 @@ Cliquez **Exemple** pour voir un plan complet.
    - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards
    - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
-- **Épaisseur des traits** (barre d'outils) : curseur « Traits » de 20 % à 150 %, touches **[** et **]**. Avec « suivant le zoom », les traits s'affinent quand on zoome au-delà de 1:190, sinon ils grossiront avec le plan. C'est un réglage d'affichage, mémorisé dans le navigateur. Les PDF et PNG gardent les épaisseurs réelles.
+- **Épaisseur des traits** (barre d'outils) : curseur « Traits » de 20 % à 150 %, touches **[** et **]**. Avec « suivant le zoom », les traits s'affinent quand on zoome au-delà de 1:190, sinon ils grossiront avec le plan. C'est un réglage d'affichage, mémorisé dans le navigateur. Les PDF et PNG gardent les épaisseurs réelles. Les largeurs physiques ne changent jamais : bande d'un chemin, d'une allée, d'une voie pompiers ou véhicules, épaisseur d'un mur.
 - **Déplacer le texte d'un élément** : sélectionnez l'objet ou la zone, puis glissez son texte. Le décalage est gardé quand on déplace l'objet. « ↺ Remettre le texte à sa place » dans les propriétés.
 - **Menus repliés au démarrage** : les catégories de la bibliothèque et de l'onglet Objets s'ouvrent d'un clic, et une recherche les ouvre toutes.
 

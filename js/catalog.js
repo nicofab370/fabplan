@@ -587,7 +587,7 @@
     },
     wall(it) {
       const ep = Math.max(0.05, +it.props.epaisseur || 0.2), col = it.props.type === "Cloison légère" ? "#64748b" : "#1f2937";
-      let s = `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${col}" stroke-width="${n3(ep)}" stroke-linejoin="miter" stroke-linecap="square"/>`;
+      let s = `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${col}" stroke-width="${n3(ep)}" stroke-linejoin="miter" stroke-linecap="square" data-realw="1"/>`;
       // cotes de chaque pan de mur (côté extérieur)
       G.segs(it.pts, it.closed).forEach(([a, b]) => {
         const L = G.dist(a, b); if (L < 1) return;
@@ -599,7 +599,7 @@
     band(it) {
       const lw = +it.props.largeur || 1;
       const q = FP.catalog.quantities(it);
-      return `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${it.color}" stroke-opacity="0.2" stroke-width="${lw}" stroke-linejoin="round"/>` +
+      return `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${it.color}" stroke-opacity="0.2" stroke-width="${lw}" stroke-linejoin="round" data-realw="1"/>` +
         `<path d="${pathD(it.pts, it.closed)}" fill="none" stroke="${it.color}" stroke-width="0.1" stroke-dasharray="0.8 0.5"/>` + flowArrows(it, lw) +
         lengthTag(it, `${it.props.nom || ""} — larg. ${G.fmt(lw, 1)} m · ${G.fmt(q.length, 1)} m`);
     },

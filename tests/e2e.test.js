@@ -943,6 +943,11 @@ const SHOTS = process.env.SHOTS;
     assert.ok(Math.abs(await sw() - real * 0.6) < 1e-6, "touche ] = +10 %");
     // les exports gardent l'épaisseur réelle
     assert.ok((await ev(() => FP.view.itemsMarkup(false))).includes(`stroke-width="${real}"`));
+    // chemins / allées / murs : largeur physique fixe, jamais réduite par le réglage des traits
+    const real2 = await ev(() => { const S = FP.store; const al = S.addPath("allee", [[1300, 2], [1310, 2]]), m = S.addPath("mur", [[1300, 4], [1310, 4]]); FP.view.draw();
+      const w = id => [...document.querySelectorAll(`g[data-id="${id}"] [data-realw]`)].map(e => +e.getAttribute("stroke-width"));
+      const r = [w(al.id), w(m.id), +al.props.largeur, +m.props.epaisseur]; S.remove([al.id, m.id]); return r; });
+    assert.deepStrictEqual([real2[0], real2[1]], [[real2[2]], [real2[3]]], "largeur réelle conservée " + JSON.stringify(real2));
     await page.fill("#opt-stroke", "1"); await page.dispatchEvent("#opt-stroke", "input"); await page.check("#opt-strokezoom");
   });
 
