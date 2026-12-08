@@ -273,6 +273,21 @@
     q.length = +q.length.toFixed(3); q.weight = +q.weight.toFixed(1);
     return q;
   }
+  /* références officielles des coins à écrire sur le plan (vue de dessus) : jonctions fusionnées entre tous les éléments,
+     regroupées quand elles se superposent en plan (cubes empilés d'une tour…) */
+  function jointLabels(items) {
+    const L = [];
+    joints(items).forEach(j => {
+      const ref = j.ok ? cornerRef(j.serie, j.off) : "⚠ hors catalogue";
+      if (!ref) return;
+      const o = L.find(l => Math.hypot(l.x - j.c[0], l.y - j.c[1]) < Math.max(0.15, j.s * 0.6));
+      if (o) { o.refs[ref] = (o.refs[ref] || 0) + 1; o.ok = o.ok && j.ok; } else L.push({ x: j.c[0], y: j.c[1], s: j.s, refs: { [ref]: 1 }, ok: j.ok });
+    });
+    return L.map(l => Object.assign(l, { txt: Object.entries(l.refs).map(([r, n]) => (n > 1 ? n + "× " : "") + r).join(" + ") }));
+  }
+  function jointSvg(items, minFs) {
+    return jointLabels(items).map(l => { const fs = Math.max(0.35, l.s * 1.2, minFs || 0); return `<text class="lbl coinref" x="${n3(l.x + l.s * 0.7 + fs * 0.15)}" y="${n3(l.y - l.s * 0.7 - fs * 0.15)}" font-size="${n3(fs)}" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="${l.ok ? "#0f172a" : "#ea580c"}" stroke="#fff" stroke-width="${n3(fs * 0.2)}" paint-order="stroke" pointer-events="none">${esc(l.txt)}</text>`; }).join("");
+  }
   /* nomenclature cumulée de plusieurs éléments, triée : pièces (section, largeur, longueur décroissante), cubes, embases */
   function bom(items) {
     const rows = {}; let weight = 0, length = 0, towers = 0;
@@ -361,11 +376,6 @@
   function pathDraw(it) {
     const { parts, info } = build(it, false), p = it.props || {};
     let s = svg(parts, topProj, topDepth, {});
-    // référence officielle du coin, écrite à côté de chaque cube (C21, T35…)
-    parts.filter(pt => pt.k === "cube").forEach(pt => {
-      const co = corner(pt.dirs || []), ref = cornerRef(info.serie, co.off);
-      if (ref) s += `<text class="lbl coinref" x="${n3(pt.c[0] + pt.s * 0.8)}" y="${n3(pt.c[1] - pt.s * 0.8)}" font-size="${n3(Math.max(0.22, pt.s * 0.9))}" font-family="Arial,Helvetica,sans-serif" font-weight="700" fill="#0f172a" stroke="#fff" stroke-width="${n3(Math.max(0.05, pt.s * 0.18))}" paint-order="stroke">${esc(ref)}</text>`;
-    });
     parts.filter(pt => pt.k === "cube" && !corner(pt.dirs).ok).forEach(pt => { s += `<circle cx="${n3(pt.c[0])}" cy="${n3(pt.c[1])}" r="${n3(pt.s * 1.4)}" fill="none" stroke="#f97316" stroke-width="0.1" stroke-dasharray="0.12 0.08"/>`; });
     (info.gaps || []).forEach(([a, b]) => { s += `<path d="M${n3(a[0])} ${n3(a[1])}L${n3(b[0])} ${n3(b[1])}" stroke="#dc2626" stroke-width="0.12" stroke-dasharray="0.1 0.08"/>`; });
     let best = null, bl = -1;
@@ -452,6 +462,6 @@
     return [last[0] + ((p[0] - last[0]) / L) * L2, last[1] + ((p[1] - last[1]) / L) * L2];
   }
 
-  FP.truss = { corner, cornerRef, OFF_LABEL, joints, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
+  FP.truss = { corner, cornerRef, OFF_LABEL, joints, jointLabels, jointSvg, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
   if (typeof module !== "undefined") module.exports = FP.truss;
 })(typeof window !== "undefined" ? window : globalThis);

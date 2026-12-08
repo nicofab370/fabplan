@@ -105,6 +105,8 @@
         const body = interactive ? this.thin(FP.catalog.draw(it), k) : FP.catalog.draw(it);
         out += `<g class="it${S.locked(it) ? " locked" : ""}" data-id="${it.id}">${body}${ref}${hit}</g>`;
       });
+      // références officielles des coins de truss (jonctions fusionnées entre éléments), écran et exports
+      if (FP.truss && !filter) { const tr = this.ordered().filter(FP.truss.isTruss); if (tr.length) out += `<g class="coinrefs">${FP.truss.jointSvg(tr, interactive ? 11 / this.s : 0)}</g>`; } // ≥ 11 px à l'écran
       return out;
     },
 

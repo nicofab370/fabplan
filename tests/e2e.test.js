@@ -965,6 +965,18 @@ const SHOTS = process.env.SHOTS;
     await shot("heras_ouverture");
   });
 
+  await test("références des coins de truss affichées sur le plan (grill, ligne), lisibles et dans l'export", async () => {
+    await closeModal();
+    const r = await ev(() => { const S = FP.store; FP.tools.setTool("select"); S.select([]);
+      const g = S.add("trussGrid", 1606, 5); FP.catalog.autoSize(g); S.addPath("trussLine", [[1616, 0], [1624.29, 0], [1624.29, 6.29]]); S.commit();
+      FP.view.fit({ x0: 1598, y0: -3, x1: 1627, y1: 12 }); FP.view.draw();
+      return { txt: [...document.querySelectorAll("#g-items text.coinref")].map(t => t.textContent), exp: (FP.view.itemsMarkup(false).match(/coinref/g) || []).length }; });
+    assert.ok(r.txt.filter(t => t === "F34C30").length >= 4 && r.txt.includes("F34C21"), JSON.stringify(r.txt));
+    assert.ok(r.exp >= 5, "dans l'export");
+    const h = await page.evaluate(() => document.querySelector("#g-items text.coinref").getBoundingClientRect().height);
+    assert.ok(h >= 9, "lisible à l'écran : " + h + " px");
+  });
+
   await test("aucune erreur JavaScript pendant toute la session", async () => {
     assert.deepStrictEqual(errors, []);
   });
