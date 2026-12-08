@@ -308,10 +308,10 @@
       act("front", () => this.stageFront(it, parseFloat($("fosse").value) || 1.5));
       act("fitpanels", () => {
         const mod = C().modOf(it);
-        const pts = C().fitPanels(it.pts, mod);
-        it.pts = pts.map(p => [+p[0].toFixed(3), +p[1].toFixed(3)]);
+        const pts = it.closed ? C().fitClosed(it.pts, mod) : C().fitPanels(it.pts, mod);
+        it.pts = pts.map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]);
         const q = C().quantities(it);
-        this.msg(q.overlaps.length ? "Ajusté ; reste un chevauchement sur le segment de fermeture (déplacez un sommet)" : "Tracé ajusté en éléments entiers");
+        this.msg(q.overlaps.length ? `Ajusté ; reste ${q.overlaps.length} chevauchement(s) : déplacez un sommet` : "Tracé ajusté en éléments entiers, sans chevauchement");
         S.commit();
       });
       act("surround", () => this.surround([it.id]));

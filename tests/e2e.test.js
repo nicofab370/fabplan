@@ -139,6 +139,12 @@ const SHOTS = process.env.SHOTS;
     assert.strictEqual(q.overlaps.length, 0);
     assert.ok(Math.abs(q.length - 21) < 0.01, "21 m = 6 panneaux " + q.length);
     await ev(() => FP.store.remove([FP.store.selected()[0].id]));
+    // tracé fermé quelconque : le bouton règle aussi le segment de fermeture, sans créer d'autre chevauchement
+    await ev(() => { const h = FP.store.addPath("heras", [[0, 100], [13, 101], [15, 109], [2, 108.5], [-1, 104]]); h.closed = true; FP.store.commit(); FP.store.select([h.id]); });
+    await page.click('#tab-props [data-act="fitpanels"]');
+    assert.strictEqual((await ev(() => FP.catalog.quantities(FP.store.selected()[0]))).overlaps.length, 0, "fermé : plus de chevauchement");
+    assert.ok(/sans chevauchement/.test(await page.textContent("body")));
+    await ev(() => FP.store.remove([FP.store.selected()[0].id]));
     await page.evaluate(k => { Object.assign(FP.view, k); FP.view.draw(); }, keep);
   });
 
