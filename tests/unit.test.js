@@ -2,8 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "truss", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
-["geom", "catalog", "truss", "cables", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "cables", "store", "rules", "evac", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -323,6 +322,8 @@ test("évacuation : zones voisines (bar collé à la zone public qui a les sorti
   const ev = FP.evac.analyse(), o = ev.info(b.id);
   assert.strictEqual(o.via, a); assert.ok(Math.abs(o.passW - 10) < 0.6, "côté commun 10 m : " + o.passW);
   assert.strictEqual(ev.info(a.id).load, 600 + 200);
+});
+
 test("passages de câble : modules, embouts, croisements câble × circulation, pose auto, contrôle", () => {
   S.reset();
   const r = S.add("passeCable", 0, 0);
