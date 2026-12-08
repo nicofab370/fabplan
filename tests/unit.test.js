@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "store", "report", "vector"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "store", "rules", "report", "vector", "proj", "dxf"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -77,16 +77,59 @@ test("zone public : effectif = surface × densité, ou effectif imposé", () => 
   assert.strictEqual(C.quantities(z).capacity, 450);
 });
 
-test("contrôle sécurité : sorties insuffisantes puis conformes", () => {
+test("contrôle sécurité : sorties insuffisantes puis conformes (règle belge par défaut)", () => {
   S.reset();
-  S.addPath("zonePublic", [[0, 0], [50, 0], [50, 40], [0, 40]], true, { densite: 1, effectif: 0 }); // 2000 pers -> 20 UP = 12 m, 3 sorties
+  S.addPath("zonePublic", [[0, 0], [50, 0], [50, 40], [0, 40]], true, { densite: 1, effectif: 0 }); // 2000 pers. -> 20 m, 2 + 3 = 5 sorties
   S.add("issue", 0, 20, { rot: 90, props: { largeur: 4, baes: true, gardee: true } });
   let c = R.checks().find(x => /sorties/.test(x.title));
   assert.strictEqual(c.lvl, "err");
   S.add("issue", 50, 20, { rot: 90, props: { largeur: 4, baes: true, gardee: true } });
   S.add("issue", 25, 40, { props: { largeur: 4, baes: true, gardee: true } });
   c = R.checks().find(x => /sorties/.test(x.title));
+  assert.strictEqual(c.lvl, "err", "3 sorties ne suffisent pas pour 2000 pers. en Belgique");
+  S.add("issue", 10, 40, { props: { largeur: 4, baes: true, gardee: true } });
+  S.add("issue", 40, 40, { props: { largeur: 4, baes: true, gardee: true } });
+  c = R.checks().find(x => /sorties/.test(x.title));
   assert.strictEqual(c.lvl, "ok", c.title + " " + c.detail);
+  // France : 2000 pers. -> 20 UP et 2 + 3 = 5 sorties : conforme aussi
+  S.doc.rules = { country: "FR", outdoor: true };
+  assert.strictEqual(R.checks().find(x => /sorties/.test(x.title)).lvl, "ok");
+});
+
+test("règles par pays : capacité maximale selon les sorties", () => {
+  const cap = (c, ws, extra) => FP.rules.exitCapacity(ws, FP.rules.opts({ rules: Object.assign({ country: c, outdoor: true }, extra || {}) }));
+  // Belgique : 1 cm / pers., 2 sorties -> 499 max, 3 -> 999
+  assert.strictEqual(cap("BE", [3, 3]).cap, 499);
+  assert.strictEqual(cap("BE", [3, 3, 3]).cap, 900);
+  assert.strictEqual(cap("BE", [0.7, 3]).counted, 1, "sortie < 0,80 m non comptée");
+  // France : UP 0,90 / 1,40 / n × 0,60 ; 100 pers. par UP
+  assert.strictEqual(FP.rules.EXIT_RULES.FR.up(0.9), 1);
+  assert.strictEqual(FP.rules.EXIT_RULES.FR.up(1.4), 2);
+  assert.strictEqual(FP.rules.EXIT_RULES.FR.up(1.8), 3);
+  assert.strictEqual(cap("FR", [1.4, 1.4]).cap, 400);
+  assert.strictEqual(cap("FR", [3, 3, 3]).cap, 1000, "3 sorties -> 1000 max");
+  // Allemagne : 0,60 m -> 300 pers. en plein air, 100 en salle ; min 2 sorties
+  assert.strictEqual(cap("DE", [2.4, 2.4]).cap, 2400);
+  assert.strictEqual(cap("DE", [2.4, 2.4], { outdoor: false }).cap, 800);
+  assert.strictEqual(cap("DE", [2.4]).cap, 0);
+  // Royaume-Uni : 82 p/m/min × 8 min, plus grande sortie bloquée
+  assert.strictEqual(cap("UK", [5, 3, 2]).cap, Math.floor(5 * 82 * 8));
+  // Espagne plein air : P/600, plus grande sortie inutilisable
+  assert.strictEqual(cap("ES", [4, 4]).cap, 2400);
+  // Italie plein air : 250 pers. / module de 0,60 m
+  assert.strictEqual(cap("IT", [1.2, 1.2]).cap, 1000);
+  // nombre de sorties requis
+  assert.strictEqual(FP.rules.required(2000, FP.rules.opts({ rules: { country: "BE" } })).exits, 5);
+  assert.strictEqual(FP.rules.required(2000, FP.rules.opts({ rules: { country: "FR" } })).exits, 5);
+});
+
+test("sanitaires : besoins selon l'effectif et équipements comptés", () => {
+  const n = FP.rules.sanitaryNeeds(2000, FP.rules.opts({}));
+  assert.deepStrictEqual([n.wcF, n.wcM, n.urinal, n.taps], [10, 2, 7, 4]);
+  S.reset();
+  S.add("blocsan", 0, 0); S.add("wc", 10, 0, { props: { cabines: 3, pmr: 1 } }); S.add("eau", 20, 0); S.add("urinoir", 30, 0);
+  const h = R.sanitary();
+  assert.deepStrictEqual([h.wc, h.pmr, h.urinal, h.taps, h.handwash], [7, 1, 7, 4, 2]);
 });
 
 test("contrôle sécurité : extincteur à moins de 15 m des risques", () => {
@@ -132,6 +175,80 @@ test("décodeur de tuiles vectorielles (MVT) : couche, propriétés, géométrie
   assert.strictEqual(f.props.building, "yes");
   assert.deepStrictEqual(f.geom[0].map(p => p.slice()), [[0, 0], [100, 0], [100, 100], [0, 100]]);
   assert.strictEqual(f.geom[0].closed, true);
+});
+
+test("chaises : places × rangs, allée centrale, allées tous les N sièges, allées transversales", () => {
+  const L = C.seatLayout({ props: { places: 20, rangs: 10, siegeL: 0.45, esp: 0.05, alleeC: 1.2, alleeN: 0, alleeX: 5, alleeXW: 1.5 } });
+  assert.strictEqual(L.count, 200);
+  assert.deepStrictEqual(L.segs, [10, 10]);
+  assert.ok(Math.abs(L.W - (20 * 0.45 + 18 * 0.05 + 1.2)) < 1e-9, "largeur " + L.W);
+  assert.ok(Math.abs(L.H - (9 * 0.9 + 1.5 + 0.45)) < 1e-9, "profondeur " + L.H);
+  const N = C.seatLayout({ props: { places: 24, rangs: 1, alleeC: 0, alleeN: 8, alleeW: 1 } });
+  assert.deepStrictEqual(N.segs, [8, 8, 8]);
+});
+
+test("chaises : redimensionner recalcule places et rangs ; quantitatif = nombre de sièges", () => {
+  S.reset();
+  const it = S.add("chairBlock", 0, 0, { props: { places: 10, rangs: 4, alleeC: 0 } });
+  assert.strictEqual(C.quantities(it).seats || C.seatLayout(it).count, 40);
+  C.fitToSize(it, it.w * 2, it.h);
+  assert.ok(it.props.places >= 19 && it.props.places <= 21, "places " + it.props.places);
+  assert.strictEqual(it.props.rangs, 4);
+});
+
+test("tables : grille et nombre de couverts", () => {
+  const L = C.tableLayout({ props: { table: "Ronde Ø1,8 (10 pl.)", colonnes: 3, rangees: 2, espace: 1.5 } });
+  assert.ok(L.W > 3 * 1.8 && L.H > 2 * 1.8);
+});
+
+test("« Mes éléments » : définition personnalisée enregistrée dans le plan et rechargée", () => {
+  S.reset();
+  const d = C.register({ type: "my_test", name: "Food-truck", w: 6, h: 2.4, color: "#ff0000", layer: "inconnu" });
+  assert.strictEqual(d.layer, "structures");
+  assert.ok(C.draw(S.add("my_test", 5, 5)).includes("<rect"));
+  assert.strictEqual(S.doc.customDefs.length, 1);
+  const json = S.serialize();
+  C.unregister("my_test"); assert.ok(!C.get("my_test"));
+  S.load(json);
+  assert.strictEqual(C.get("my_test").name, "Food-truck");
+  assert.strictEqual(C.register({ type: "bar", name: "x" }), null, "un type du catalogue ne peut pas être remplacé");
+});
+
+test("groupes : grouper, sélection du groupe, dissocier, lecture seule", () => {
+  S.reset();
+  const a = S.add("bar", 0, 0), b = S.add("bar", 5, 0), c = S.add("bar", 10, 0);
+  S.group([a.id, b.id], "Bars");
+  assert.deepStrictEqual(S.groupMembers(a.id).sort(), [a.id, b.id].sort());
+  assert.deepStrictEqual(S.groupMembers(c.id), [c.id]);
+  S.ungroup([a.id]);
+  assert.deepStrictEqual(S.groupMembers(b.id), [b.id]);
+  S.readonly = true; assert.ok(S.locked(c)); S.readonly = false; assert.ok(!S.locked(c));
+});
+
+test("DXF : blocs, splines, ellipses, textes, unités mm, objets égarés ignorés", () => {
+  const fs = require("node:fs");
+  const dxf = FP.dxf.parse(FP.dxf.decode(fs.readFileSync(path.join(__dirname, "fixtures", "plan_salle_mm.dxf")).buffer));
+  assert.strictEqual(dxf.header.$INSUNITS[70], "4");
+  const { prims, count } = FP.dxf.flatten(dxf);
+  assert.strictEqual(count.MOBILIER, 51 * 2, "51 chaises (bloc = carré + cercle)");
+  const big = prims.filter(p => p.layer === "MOBILIER" && p.pts.length === 5).map(p => Math.hypot(p.pts[1][0] - p.pts[0][0], p.pts[1][1] - p.pts[0][1]));
+  assert.ok(big.some(l => Math.abs(l - 900) < 1e-6), "bloc à l'échelle 2");
+  assert.ok(prims.some(p => p.kind === "text" && p.text === "SALLE DES FÊTES"));
+  const ext = FP.dxf.extents(prims);
+  assert.ok(ext.outliers && ext.box.x1 < 200000, "le trait égaré à 1e9 est ignoré");
+  const layers = { MURS: true, MOBILIER: true, HACHURES: true };
+  const r = FP.dxf.toSvg(prims, { k: 0.001, center: [(ext.box.x0 + ext.box.x1) / 2, (ext.box.y0 + ext.box.y1) / 2], layers, mono: true, box: ext.box });
+  assert.ok(r.svg.startsWith("<svg") && r.svg.includes("SALLE DES F"));
+  assert.ok(Math.abs(r.W - 40) < 1e-6 && Math.abs(r.H - 25) < 1e-6, "emprise " + r.W + " × " + r.H + " m");
+  assert.ok(r.geom.length > 50);
+});
+
+test("projections : Lambert 72 -> WGS84 (comparé à PROJ)", () => {
+  const [la, lo] = FP.proj.CRS.BL72.inv(148855.42, 170699.68);
+  assert.ok(Math.abs(la - 50.84670003980049) < 1e-7 && Math.abs(lo - 4.352499958196163) < 1e-7, la + "," + lo);
+  assert.strictEqual(FP.proj.detect({ x0: 148000, x1: 149000, y0: 170000, y1: 171000 }), "BL72");
+  assert.strictEqual(FP.proj.detect({ x0: 652000, x1: 653000, y0: 6862000, y1: 6863000 }), "L93");
+  assert.strictEqual(FP.proj.detect({ x0: 0, x1: 40, y0: 0, y1: 25 }), null);
 });
 
 console.log(`\n${passed} OK, ${failed} échec(s)`);

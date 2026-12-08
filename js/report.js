@@ -6,6 +6,8 @@
 
   const isPoint = it => !it.pts;
   const def = it => C().get(it.type) || {};
+  const isExit = i => i.type === "issue" || i.type === "sortie" || ((i.type === "porte" || i.type === "porteSecours") && i.props && i.props.secours);
+  const PUBLIC = ["zonePublic", "salle"];
   const width = it => +(it.props && it.props.largeur) || (it.pts ? 0 : Math.max(it.w, it.h));
 
   const R = (FP.report = {
@@ -21,30 +23,52 @@
         r.length += q.withSlack || q.length || 0;
         r.units += q.units || 0; r.feet += q.feet || 0; r.clamps += q.clamps || 0;
         r.area += q.area || 0; r.capacity += q.capacity || 0;
+        r.seats = (r.seats || 0) + (q.seats || 0); r.tables = (r.tables || 0) + (q.tables || 0); r.places = (r.places || 0) + (q.places || 0);
       });
       return Object.values(rows).sort((a, b) => a.cat.localeCompare(b.cat) || a.name.localeCompare(b.name));
     },
     qtyText(r) {
       const d = C().get(r.type);
       if (d.kind === "barrier") return `${r.units} ${d.unit}${r.feet ? ` · ${r.feet} plots` : ""}${r.clamps ? ` · ${r.clamps} colliers` : ""} · ${G.fmt(r.length, 1)} m`;
-      if (d.kind === "zone") return `${r.n} zone(s) · ${G.fmt(r.area, 0)} m²${r.capacity ? ` · ${r.capacity} pers.` : ""}`;
+      if (d.kind === "zone") return `${r.n} zone(s) · ${G.fmt(r.area, 0)} m²${d.per ? ` · ${r.places} ${d.per.unit}` : ""}${r.capacity ? ` · ${r.capacity} pers.` : ""}`;
+      if (d.kind === "line") return `${r.n}`;
       if (d.kind === "band") return `${r.n} · ${G.fmt(r.length, 1)} m`;
       if (d.kind === "cable") return `${r.n} câble(s) · ${Math.ceil(r.length)} m (mou compris)`;
       if (d.kind === "dim") return `${r.n} cote(s)`;
+      if (r.tables) return `${r.n} bloc(s) · ${r.tables} tables · ${r.seats} chaises`;
+      if (d.auto === "seats") return `${r.n} bloc(s) · ${r.seats} sièges`;
       return `${r.n}`;
     },
     totals() {
       const its = S.doc.items;
-      const pub = its.filter(i => i.type === "zonePublic");
+      const pub = its.filter(i => PUBLIC.includes(i.type));
       const kva = its.filter(i => def(i).layer === "elec" && i.props && +i.props.puissance).reduce((a, i) => a + +i.props.puissance, 0);
       const ge = its.filter(i => i.type === "groupe").reduce((a, i) => a + (+i.props.kva || 0), 0);
       return {
         capacity: pub.reduce((a, i) => a + (C().quantities(i).capacity || 0), 0),
         publicArea: pub.reduce((a, i) => a + (C().quantities(i).area || 0), 0),
         kvaCabinets: kva, kvaGenerators: ge,
-        exits: its.filter(i => i.type === "issue").length,
+        exits: its.filter(isExit).length,
+        exitCap: (() => { const ro = FP.rules.opts(S.doc); const ws = its.filter(isExit).map(width); return ws.length ? FP.rules.exitCapacity(ws, ro).cap : 0; })(),
         extinguishers: its.filter(i => i.type === "extincteur").length,
+        seats: its.reduce((a, i) => a + (C().quantities(i).seats || 0), 0),
       };
+    },
+
+    /* équipements sanitaires présents sur le plan */
+    sanitary() {
+      const h = { wc: 0, pmr: 0, urinal: 0, taps: 0, handwash: 0, showers: 0 };
+      S.doc.items.forEach(i => {
+        const p = i.props || {};
+        if (i.type === "wc") { h.wc += +p.cabines || 0; h.pmr += +p.pmr || 0; }
+        if (i.type === "wcpmr") { h.wc += +p.cabines || 0; h.pmr += +p.cabines || 0; }
+        if (i.type === "blocsan") { h.wc += +p.cabines || 0; h.pmr += +p.pmr || 0; h.urinal += +p.urinoirs || 0; h.handwash += +p.lavabos || 0; h.showers += +p.douches || 0; }
+        if (i.type === "urinoir") h.urinal += +p.places || 0;
+        if (i.type === "eau") h.taps += +p.robinets || 0;
+        if (i.type === "lavemains") h.handwash += +p.postes || 0;
+        if (i.type === "douche") h.showers += +p.postes || 0;
+      });
+      return h;
     },
 
     /* ---------- implantation (coordonnées terrain) ---------- */
@@ -58,7 +82,8 @@
       const geo = !!S.doc.geo;
       const push = (it, label, p, extra) => {
         const ll = geo ? FP.bg.toLatLon(p[0], p[1]) : null;
-        rows.push({ ref: it.ref || "", name: def(it).name, nom: (it.props && it.props.nom) || "", label, x: p[0] - o.x, y: p[1] - o.y, rot: it.rot || 0, dims: extra, lat: ll && ll[0], lon: ll && ll[1] });
+        const n = it.note || {};
+        rows.push({ ref: it.ref || "", name: def(it).name, nom: (it.props && it.props.nom) || "", label, x: p[0] - o.x, y: p[1] - o.y, rot: it.rot || 0, dims: extra, lat: ll && ll[0], lon: ll && ll[1], fournisseur: n.fournisseur || "", contact: n.contact || "", statut: n.statut || "", notes: n.texte || "" });
       };
       S.doc.items.forEach(it => {
         const d = def(it);
@@ -74,8 +99,8 @@
     },
     csv() {
       const { origin, rows } = this.stakeout();
-      const head = ["Ref", "Élément", "Nom", "Point", "X (m) depuis " + origin.name, "Y (m) depuis " + origin.name, "Rotation (°)", "Dimensions / quantité", "Latitude", "Longitude"];
-      const lines = [head].concat(rows.map(r => [r.ref, r.name, r.nom, r.label, G.round(r.x, 2), G.round(r.y, 2), G.round(r.rot, 1), r.dims, r.lat != null ? r.lat.toFixed(7) : "", r.lon != null ? r.lon.toFixed(7) : ""]));
+      const head = ["Ref", "Élément", "Nom", "Point", "X (m) depuis " + origin.name, "Y (m) depuis " + origin.name, "Rotation (°)", "Dimensions / quantité", "Latitude", "Longitude", "Fournisseur", "Contact", "Statut", "Notes"];
+      const lines = [head].concat(rows.map(r => [r.ref, r.name, r.nom, r.label, G.round(r.x, 2), G.round(r.y, 2), G.round(r.rot, 1), r.dims, r.lat != null ? r.lat.toFixed(7) : "", r.lon != null ? r.lon.toFixed(7) : "", r.fournisseur, r.contact, r.statut, r.notes]));
       return "﻿" + lines.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     },
 
@@ -84,7 +109,8 @@
       const its = S.doc.items;
       const out = [];
       const add = (lvl, title, detail, ids) => out.push({ lvl, title, detail, ids: ids || [] });
-      const exits = its.filter(i => i.type === "issue" || i.type === "sortie");
+      const exits = its.filter(isExit);
+      const ro = FP.rules.opts(S.doc);
       const shapes = new Map(its.map(i => [i.id, G.outline(i)]));
       const sh = i => shapes.get(i.id);
 
@@ -94,19 +120,27 @@
         if (q.overlaps && q.overlaps.length && !b.props.chevauchement) add("warn", `${b.ref || C().get(b.type).name} : longueur non multiple de ${G.fmt(q.module)} m`, `${q.overlaps.length} segment(s) avec élément qui chevauche (${q.overlaps.map(o => G.fmt(o.m) + " m").join(", ")}). Ajustez le tracé en éléments entiers, ou cochez « Chevauchement autorisé ».`, [b.id]);
       });
 
+      // 0 bis. places assises : sièges entre deux allées, passage libre entre rangs
+      its.filter(i => def(i).auto === "seats").forEach(b => {
+        const q = C().quantities(b), nm = b.ref || "Gradin";
+        if (q.maxSeg > 16) add("warn", `${nm} : ${q.maxSeg} sièges d'affilée entre deux allées`, "Repère usuel : 16 sièges maximum entre deux circulations (8 si une seule). Ajoutez une allée centrale ou une allée tous les N sièges.", [b.id]);
+        if (q.passage < 0.35 - 1e-6) add("warn", `${nm} : passage entre rangs ${G.fmt(q.passage)} m`, "Repère usuel : passage libre d'au moins 0,35 m entre le dossier d'un rang et le siège suivant (pas entre rangs − profondeur du siège).", [b.id]);
+      });
+
       // 1. zones public : effectif, unités de passage, distance aux sorties
-      const zones = its.filter(i => i.type === "zonePublic");
+      const zones = its.filter(i => PUBLIC.includes(i.type));
       if (!zones.length) add("warn", "Aucune zone public tracée", "Tracez la zone accessible au public (outil « Zone public ») pour calculer l'effectif et vérifier les sorties.");
       zones.forEach(z => {
         const q = C().quantities(z);
         const near = exits.filter(e => G.ptShape(G.center(e), sh(z)) <= 3);
-        const wsum = near.reduce((a, e) => a + width(e), 0);
-        const up = Math.max(q.capacity > 50 ? 2 : 1, Math.ceil(q.capacity / 100));
-        const needW = up * 0.6, needN = q.capacity > 1500 ? 3 + Math.floor((q.capacity - 1500) / 1000) : q.capacity > 50 ? 2 : 1;
+        const ws = near.map(width), wsum = ws.reduce((a, w) => a + w, 0);
+        const ec = FP.rules.exitCapacity(ws, ro), req = FP.rules.required(q.capacity, ro);
         const name = z.props.nom || z.ref;
-        if (!q.capacity) add("warn", `${name} : effectif nul`, "Renseignez une densité (pers./m²) ou un effectif imposé.", [z.id]);
-        else if (near.length < needN || wsum + 1e-6 < needW) add("err", `${name} : sorties insuffisantes`, `${q.capacity} pers. (${G.fmt(q.area, 0)} m² × ${z.props.densite} p/m²) → au moins ${needN} sorties et ${G.fmt(needW, 1)} m cumulés (${up} UP de 0,60 m). Trouvé : ${near.length} sortie(s), ${G.fmt(wsum, 1)} m à moins de 3 m du périmètre.`, [z.id].concat(near.map(e => e.id)));
-        else add("ok", `${name} : ${q.capacity} pers. — sorties OK`, `${near.length} sorties, ${G.fmt(wsum, 1)} m cumulés (requis ${G.fmt(needW, 1)} m).`, [z.id]);
+        const how = `${ec.rule.flag} ${ec.rule.name} : ${ec.rule.short}.`;
+        const capTxt = `Capacité max. permise par les sorties : ${ec.cap === Infinity ? "—" : ec.cap + " pers."} (largeur → ${ec.byWidth === Infinity ? "∞" : ec.byWidth}, nombre de sorties → ${ec.byCount === Infinity ? "∞" : ec.byCount})` + (ec.ignored ? ` ; ${ec.ignored} sortie(s) trop étroite(s) non comptée(s)` : "");
+        if (!q.capacity) add("warn", `${name} : effectif nul`, "Renseignez une densité (pers./m²) ou un effectif imposé. " + capTxt + ".", [z.id]);
+        else if (ec.cap < q.capacity) add("err", `${name} : ${q.capacity} pers. > capacité des sorties (${ec.cap} pers.)`, `${capTxt}. Requis pour ${q.capacity} pers. : au moins ${req.exits} sorties et ≈ ${G.fmt(req.width, 1)} m de largeur utile${ec.rule.discount ? " (hors plus grande sortie)" : ""}. Trouvé : ${near.length} sortie(s), ${G.fmt(wsum, 1)} m à moins de 3 m du périmètre. ${how}`, [z.id].concat(near.map(e => e.id)));
+        else add("ok", `${name} : ${q.capacity} pers. — sorties OK (capacité max. ${ec.cap} pers.)`, `${near.length} sorties, ${G.fmt(wsum, 1)} m cumulés. ${capTxt}. ${how}`, [z.id]);
         // distance maximale vers une sortie
         if (near.length && q.area > 0) {
           const b = G.bbox(z.pts), step = Math.max(1, Math.sqrt(q.area / 500));
@@ -159,6 +193,20 @@
       // 6. secours
       const cap = this.totals().capacity;
       if (!its.some(i => i.type === "dae")) add("warn", "Aucun défibrillateur (DAE)", "");
+      // sanitaires et points d'eau (ratios indicatifs, modifiables dans l'onglet Projet)
+      if (cap > 0) {
+        const have = this.sanitary(), need = FP.rules.sanitaryNeeds(cap, ro), sr = ro.sanitary;
+        const ids = its.filter(i => def(i).layer === "sanit").map(i => i.id);
+        const miss = [];
+        if (have.wc < need.wc) miss.push(`WC ${have.wc} / ${need.wc} (femmes 1/${sr.wcF}, hommes 1/${sr.wcM})`);
+        if (have.urinal + Math.max(0, have.wc - need.wc) < need.urinal) miss.push(`places d'urinoir ${have.urinal} / ${need.urinal} (1/${sr.urinal} hommes)`);
+        if (have.pmr < need.pmr) miss.push(`WC PMR ${have.pmr} / ${need.pmr}`);
+        if (have.taps < need.taps) miss.push(`robinets d'eau potable ${have.taps} / ${need.taps} (1/${sr.taps} pers.)`);
+        if (have.handwash < need.handwash) miss.push(`lave-mains ${have.handwash} / ${need.handwash} (1 pour ${sr.handwash} WC)`);
+        const base = `Effectif ${cap} pers., ${sr.women} % de femmes — repères Purple Guide (événement > 6 h), à adapter (durée, alcool, chaleur, camping).`;
+        if (miss.length) add("warn", "Sanitaires / eau insuffisants", miss.join(" · ") + ". " + base, ids);
+        else add("ok", `Sanitaires et eau : ${have.wc} WC, ${have.urinal} urinoirs, ${have.taps} robinets`, base, ids);
+      }
       if (cap > 1000 && !its.some(i => i.type === "secours")) add("warn", "Pas de poste de secours", `Effectif total ${cap} pers.`);
       if (!its.some(i => i.type === "rassemblement")) add("warn", "Pas de point de rassemblement", "");
 
@@ -192,7 +240,7 @@
           <button data-rt="imp">Implantation (${so.rows.length} pts)</button>
         </div>
         <div data-rp="chk">
-          <div class="kpis"><div><b>${t.capacity}</b><span>pers. (zones public)</span></div><div><b>${G.fmt(t.publicArea, 0)}</b><span>m² public</span></div><div><b>${t.exits}</b><span>sorties de secours</span></div><div><b>${t.extinguishers}</b><span>extincteurs</span></div><div><b>${G.fmt(t.kvaGenerators, 0)}</b><span>kVA groupes</span></div></div>
+          <div class="kpis"><div><b>${t.capacity}</b><span>pers. (zones public)</span></div><div><b>${G.fmt(t.publicArea, 0)}</b><span>m² public</span></div><div><b>${t.exits}</b><span>sorties de secours</span></div><div><b>${t.exitCap === Infinity ? "—" : t.exitCap}</b><span>pers. max. selon les sorties (${esc(FP.rules.opts(S.doc).country)})</span></div><div><b>${t.extinguishers}</b><span>extincteurs</span></div><div><b>${G.fmt(t.kvaGenerators, 0)}</b><span>kVA groupes</span></div></div>
           <p class="muted">Vérifications automatiques <b>indicatives</b> (règles usuelles : 1 UP = 0,60 m / 100 pers., 2 sorties dès 50 pers., extincteur ≤ 15 m des risques, voie engins 4 m…). Le service prévention / les pompiers restent seuls juges. Cliquez une ligne pour sélectionner les éléments concernés.</p>
           <div class="checks">${chk.map((c, i) => `<div class="chk-row ${c.lvl}" data-ci="${i}"><span class="ico">${c.lvl === "err" ? "✖" : c.lvl === "warn" ? "⚠" : "✔"}</span><div><b>${esc(c.title)}</b>${c.detail ? `<div class="muted">${esc(c.detail)}</div>` : ""}</div></div>`).join("")}</div>
         </div>
@@ -337,7 +385,8 @@
       // sécurité
       if (o.secu) {
         y += 5; col += T("SÉCURITÉ", 3.4, { y, bold: true });
-        [["Effectif public max.", t.capacity + " pers."], ["Surface public", G.fmt(t.publicArea, 0) + " m²"], ["Sorties de secours", t.exits], ["Extincteurs", t.extinguishers], ["Puissance groupes", G.fmt(t.kvaGenerators, 0) + " kVA"]].forEach(([a, v]) => { y += 4.2; col += T(a, 2.7, { y, fill: "#334155" }) + T(String(v), 2.9, { y, x: sx + side - 2, anchor: "end", bold: true }); });
+        const ro = FP.rules.opts(S.doc), sa = this.sanitary();
+        [["Effectif public", t.capacity + " pers."], ["Capacité max. (sorties)", (t.exitCap === Infinity ? "—" : t.exitCap) + " pers."], ["Règle", FP.rules.rule(ro).flag ? ro.country + (ro.outdoor ? " plein air" : " salle") : ""], ["Surface public", G.fmt(t.publicArea, 0) + " m²"], ["Sorties de secours", t.exits], ["WC / urinoirs / eau", `${sa.wc} / ${sa.urinal} / ${sa.taps}`], ["Extincteurs", t.extinguishers], ["Puissance groupes", G.fmt(t.kvaGenerators, 0) + " kVA"]].forEach(([a, v]) => { y += 4.2; col += T(a, 2.7, { y, fill: "#334155" }) + T(String(v), 2.9, { y, x: sx + side - 2, anchor: "end", bold: true }); });
         y += 3; col += `<line x1="${sx}" y1="${y}" x2="${sx + side}" y2="${y}" stroke="#111" stroke-width="0.3"/>`;
       }
       // légende

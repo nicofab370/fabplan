@@ -26,6 +26,7 @@
       svg.addEventListener("wheel", e => { e.preventDefault(); const [sx, sy] = this.pos(e); V.zoomAt(sx, sy, Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018))); }, { passive: false });
       svg.addEventListener("contextmenu", e => { e.preventDefault(); if (this.tool === "draw") this.finish(); });
       window.addEventListener("keydown", e => this.key(e));
+      S.on(w => { if (this.rotOpen && w !== "soft" && !(document.activeElement && /^rot-/.test(document.activeElement.id))) this.rotBar(true); });
       window.addEventListener("keyup", e => { if (e.code === "Space") { this.space = false; svg.classList.remove("grab"); } });
       // glisser-déposer depuis la bibliothèque ou des fichiers
       const stage = $("stage");
@@ -33,6 +34,7 @@
       stage.addEventListener("drop", e => this.drop(e));
     },
 
+    capture(e) { try { V.svg.setPointerCapture(e.pointerId); } catch (err) { /* pointeur déjà relâché */ } },
     pos(e) { const r = V.svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; },
     gridSnap(p) { const k = 0.5; return [Math.round(p[0] / k) * k, Math.round(p[1] / k) * k]; },
 
@@ -49,8 +51,8 @@
       });
       if (best) return { p: best.slice(), how: "obj" };
       // coins des bâtiments / clôtures d'un import OSM figé
-      const geoms = S.doc.backgrounds.filter(b => b.kind === "svg" && b.geom && !b.hidden && !b.nosnap);
-      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = [c[0] + (b.ox || 0), c[1] + (b.oy || 0)], d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
+      const geoms = S.doc.backgrounds.filter(b => b.geom && !b.hidden && !b.nosnap);
+      geoms.forEach(b => b.geom.forEach(g => g.pts.forEach(c => { const q = FP.bg.snapPt(b, c), d = G.dist(q, w); if (d < bd) { bd = d; best = q; } })));
       if (best) return { p: best, how: "obj" };
       // accroche sur les bords des objets
       let edge = null; bd = (SNAP_PX * 0.7) / V.s;
@@ -59,7 +61,7 @@
         const o = G.outline(it);
         G.segs(o.pts, o.closed).forEach(([a, b]) => { const q = G.projSeg(w, a, b), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } });
       });
-      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const o = [b.ox || 0, b.oy || 0], q = G.projSeg(w, [a[0] + o[0], a[1] + o[1]], [c[0] + o[0], c[1] + o[1]]), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
+      geoms.forEach(b => b.geom.forEach(g => G.segs(g.pts, g.closed).forEach(([a, c]) => { const q = G.projSeg(w, FP.bg.snapPt(b, a), FP.bg.snapPt(b, c)), d = G.dist(q, w); if (d < bd) { bd = d; edge = q; } })));
       if (edge) return { p: edge, how: "edge" };
       return { p: noGrid ? w : this.gridSnap(w), how: "grid" };
     },
@@ -72,6 +74,7 @@
       this.calib = null;
       document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t || (t === "draw" && drawType === "dim" && b.dataset.tool === "measure")));
       V.svg.classList.toggle("crosshair", t !== "select" && t !== "pan" && t !== "bgmove");
+      document.querySelectorAll(".lib-item").forEach(n => n.classList.toggle("on", t === "free" && n.dataset.type === drawType));
       V.svg.classList.toggle("grab", t === "pan" || t === "bgmove");
       V.overlay = "";
       if (t !== "bgmove") this.bgBar(null);
@@ -89,6 +92,7 @@
             : `✏️ ${d.name} : cliquez les points du tracé · double-clic / Entrée / clic droit = terminer · clic sur le 1er point = fermer · Maj = angles 15° · Retour arrière = annuler le dernier point · Échap = annuler`;
         } else if (this.tool === "text") m = "T Cliquez sur le plan pour poser un texte.";
         else if (this.tool === "calib") m = "📐 Calibrage du fond : cliquez 2 points dont vous connaissez la distance réelle.";
+        else if (this.tool === "align") m = "🧭 Cliquez 2 points le long d'une rue, d'une façade ou d'une clôture : la carte tourne pour que ce trait suive la grille. Échap = annuler.";
         else if (this.tool === "pan") m = "✋ Glissez pour déplacer la vue.";
       }
       h.textContent = m || "";
@@ -96,23 +100,54 @@
     },
 
     /* ---------- souris ---------- */
+    /* deux doigts : zoom (pincer) + déplacement de la vue ; annule le geste en cours du 1er doigt */
+    touch(e, phase) {
+      if (e.pointerType !== "touch") return false;
+      const T = (this.touches = this.touches || new Map());
+      if (phase === "down") T.set(e.pointerId, this.pos(e));
+      else if (phase === "move" && T.has(e.pointerId)) T.set(e.pointerId, this.pos(e));
+      else if (phase === "up") T.delete(e.pointerId);
+      const pts = [...T.values()];
+      const geo = () => ({ d: Math.max(1, G.dist(pts[0], pts[1])), m: [(pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2] });
+      if (phase === "down" && pts.length === 2) {
+        if (this.drag && this.drag.kind === "move") { this.drag.orig.forEach(o => { const it = S.item(o.id); if (it) Object.assign(it, o); }); V.render(); } // déplacement du 1er doigt annulé
+        if (this.tool === "draw" && this.pts.length) this.pts.pop(); // le 1er doigt a posé un point par erreur
+        this.drag = { kind: "pinch", ...geo() };
+        this.capture(e);
+        return true;
+      }
+      if (this.drag && this.drag.kind === "pinch") {
+        if (phase === "move" && pts.length === 2) {
+          const g = geo(), p = this.drag;
+          V.x += g.m[0] - p.m[0]; V.y += g.m[1] - p.m[1];
+          V.zoomAt(g.m[0], g.m[1], g.d / p.d);
+          this.drag = { kind: "pinch", ...g };
+        }
+        if (phase === "up" && pts.length < 2) this.drag = null;
+        return true;
+      }
+      return false;
+    },
     down(e) {
       V.svg.focus({ preventScroll: true });
+      if (this.touch(e, "down")) return;
       const [sx, sy] = this.pos(e);
       const w = V.toWorld(sx, sy);
       if (e.button === 1 || this.space || this.tool === "pan" || (e.button === 2 && this.tool === "select")) {
         this.drag = { kind: "pan", sx, sy, x: V.x, y: V.y };
-        V.svg.setPointerCapture(e.pointerId);
+        this.capture(e);
         return;
       }
       if (e.button !== 0) return;
       if (this.tool === "draw") { this.addPoint(w, e); return; }
+      if (this.tool === "free") { this.capture(e); this.drag = { kind: "free", pts: [w] }; return; }
       if (this.tool === "text") { S.add("text", ...this.gridSnap(w)); this.setTool("select"); FP.ui.focusProp("texte"); return; }
       if (this.tool === "calib") { this.calibClick(this.snapPoint(w, null, true).p); return; }
+      if (this.tool === "align") { this.alignClick(this.snapPoint(w, null, true).p); return; }
       if (this.tool === "bgmove") {
         const bg = FP.bg.get(this.bgId);
         if (!bg) return;
-        V.svg.setPointerCapture(e.pointerId);
+        this.capture(e);
         const h = e.target.closest && e.target.closest(".hdl");
         if (h && h.dataset.h === "bgscale" && bg.kind === "image") {
           const cs = this.bgCorners(bg), i = +h.dataset.i;
@@ -123,7 +158,7 @@
         return;
       }
 
-      V.svg.setPointerCapture(e.pointerId);
+      this.capture(e);
       const t = e.target;
       const hdl = t.closest && t.closest(".hdl");
       const sel = S.selected();
@@ -143,7 +178,7 @@
       if (g) {
         const id = g.dataset.id;
         if (e.shiftKey || e.ctrlKey || e.metaKey) { S.select(S.sel.includes(id) ? S.sel.filter(x => x !== id) : S.sel.concat(id)); return; }
-        if (!S.sel.includes(id)) S.select([id]);
+        if (!S.sel.includes(id)) S.select(S.groupMembers(id)); // un clic sur un objet groupé sélectionne tout le groupe
         const items = S.selected().filter(it => !S.locked(it));
         if (!items.length) return;
         if (e.altKey) { S.duplicate(items.map(i => i.id)); }
@@ -155,14 +190,21 @@
     },
 
     move(e) {
+      if (this.touch(e, "move")) return;
       const [sx, sy] = this.pos(e);
       const w = V.toWorld(sx, sy);
       this.mouse = w;
       $("st-pos").textContent = `x ${G.fmt(w[0])} m · y ${G.fmt(w[1])} m`;
-      if (this.tool === "draw" || this.tool === "calib") { this.preview(w, e); if (!this.drag) return; }
+      if (this.tool === "draw" || this.tool === "calib" || this.tool === "align") { this.preview(w, e); if (!this.drag) return; }
       const d = this.drag;
       if (!d) return;
       if (d.kind === "pan") { V.x = d.x + sx - d.sx; V.y = d.y + sy - d.sy; V.render(); return; }
+      if (d.kind === "free") {
+        if (G.dist(d.pts[d.pts.length - 1], w) * V.s > 3) d.pts.push(w);
+        const sp = d.pts.map(p => V.toScreen(p[0], p[1]));
+        V.overlay = `<path d="${sp.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join("")}" fill="none" stroke="#7c3aed" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`;
+        V.render(); return;
+      }
       if (d.kind === "marquee") {
         d.ex = sx; d.ey = sy;
         V.overlay = `<rect x="${Math.min(d.sx, d.ex)}" y="${Math.min(d.sy, d.ey)}" width="${Math.abs(d.ex - d.sx)}" height="${Math.abs(d.ey - d.sy)}" fill="rgba(14,165,233,.08)" stroke="#0ea5e9" stroke-dasharray="4 3"/>`;
@@ -185,6 +227,7 @@
           if (!cur) return;
           if (o.pts) cur.pts = o.pts.map(p => [p[0] + dx, p[1] + dy]); else { cur.x = o.x + dx; cur.y = o.y + dy; }
         });
+        if (d.orig.length === 1 && !e.altKey) this.wallSnap(S.item(d.orig[0].id));
         V.render(); FP.ui.refreshSoft(); return;
       }
       if (d.kind === "bgmove") {
@@ -229,6 +272,12 @@
         const cl = [fl[0] + (sx2 * nw) / 2, fl[1] + (sy2 * nh) / 2];
         const cw = G.rotate([o.x + cl[0], o.y + cl[1]], [o.x, o.y], o.rot || 0);
         Object.assign(it, { w: +nw.toFixed(3), h: +nh.toFixed(3), x: cw[0], y: cw[1] });
+        if (FP.catalog.get(it.type).auto) {
+          // gradin / tables : on ajoute ou retire des sièges, rangs, tables — jamais de siège déformé
+          FP.catalog.fitToSize(it, nw, nh);
+          const cl2 = [fl[0] + (sx2 * it.w) / 2, fl[1] + (sy2 * it.h) / 2], c2 = G.rotate([o.x + cl2[0], o.y + cl2[1]], [o.x, o.y], o.rot || 0);
+          it.x = c2[0]; it.y = c2[1];
+        }
         d.moved = true; V.render(); FP.ui.refreshSoft(); return;
       }
       if (d.kind === "rotate") {
@@ -244,6 +293,7 @@
     },
 
     up(e) {
+      if (this.touch(e, "up")) return;
       const d = this.drag;
       this.drag = null;
       if (!d) return;
@@ -262,10 +312,17 @@
         V.render(); return;
       }
       if (d.kind === "pan") return;
+      if (d.kind === "free") {
+        V.overlay = "";
+        const pts = G.simplify ? G.simplify(d.pts, 1.5 / V.s) : d.pts;
+        if (pts.length >= 2) { const it = S.addPath(this.drawType, pts, false); S.select([it.id]); }
+        V.render(); return;
+      }
       if (d.moved || d.kind === "vertex") S.commit();
     },
 
     dbl(e) {
+      if (S.readonly) return;
       // double-clic sur un objet : ouvre l'onglet propriétés et la carte
       const g = e.target.closest && e.target.closest(".it");
       if (g) { FP.ui.tab("props"); return; }
@@ -322,9 +379,10 @@
     },
     cancelDraw() { this.pts = []; V.overlay = ""; V.render(); },
     preview(w, e) {
-      const d = this.tool === "calib" ? { kind: "dim", name: "Calibrage" } : FP.catalog.get(this.drawType);
-      const pts = this.tool === "calib" ? (this.calib || []) : this.pts;
-      const sn = this.tool === "calib" ? this.snapPoint(w, null, true) : this.nextPoint(w, e);
+      const cal = this.tool === "calib" || this.tool === "align";
+      const d = cal ? { kind: "dim", name: "Calibrage", color: this.tool === "align" ? "#0ea5e9" : undefined } : FP.catalog.get(this.drawType);
+      const pts = cal ? (this.calib || []) : this.pts;
+      const sn = cal ? this.snapPoint(w, null, true) : this.nextPoint(w, e);
       const all = pts.concat([sn.p]);
       const sp = all.map(p => V.toScreen(p[0], p[1]));
       let o = "";
@@ -406,6 +464,51 @@
     },
 
     /* ---------- calibrage du fond ---------- */
+    /* ---------- orientation de la carte ---------- */
+    startAlign() { this.setTool("align"); this.calib = []; this.hint(); },
+    alignClick(p) {
+      this.calib.push(p);
+      if (this.calib.length < 2) { this.preview(p); return; }
+      const [a, b] = this.calib;
+      this.setTool("select");
+      if (G.dist(a, b) < 1e-6) return;
+      const ang = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      const delta = Math.round(ang / 90) * 90 - ang; // vers l'horizontale ou la verticale la plus proche
+      FP.bg.rotateMap(delta, this.rotItems());
+      FP.ui.msg(`Carte tournée de ${G.fmt(delta, 1)}° — le trait suit maintenant la grille.`);
+      this.rotBar(true);
+    },
+    rotItems() { const c = $("rot-items"); return c ? c.checked : this.rotWithItems !== false; },
+    rotBar(open) {
+      const el = $("rotbar"); if (!el) return;
+      this.rotOpen = !!open;
+      el.classList.toggle("hidden", !open);
+      document.querySelectorAll('[data-cmd="maprot"]').forEach(b => b.classList.toggle("on", !!open));
+      if (!open) { el.innerHTML = ""; return; }
+      const r = FP.bg.mapRot(), hasGeo = S.doc.backgrounds.length > 0, n = S.doc.items.length;
+      el.innerHTML = `<b>🧭 Orientation de la carte</b>
+        <button data-r="-15" title="-15°">⟲ 15°</button><button data-r="-1">-1°</button><button data-r="-0.1">-0,1°</button>
+        <input type="range" min="-180" max="180" step="0.5" id="rot-range" value="${r}">
+        <input type="number" step="0.1" id="rot-val" value="${G.round(r, 2)}">°
+        <button data-r="0.1">+0,1°</button><button data-r="1">+1°</button><button data-r="15" title="+15°">15° ⟳</button>
+        <button id="rot-align" class="accent" title="Cliquez 2 points le long d'une rue ou d'une façade">📐 Aligner sur 2 points</button>
+        <button id="rot-north" title="Remettre le nord en haut">N ↑</button>
+        <label class="chk" title="Les objets déjà posés tournent avec la carte et restent à leur place sur le terrain"><input type="checkbox" id="rot-items" ${this.rotWithItems === false ? "" : "checked"}> objets avec (${n})</label>
+        <button id="rot-done" class="primary">✓</button>
+        ${hasGeo ? "" : '<span class="muted">Aucun fond : placez d\'abord une carte (🗺 Fond de plan).</span>'}`;
+      const apply = target => { const d = target - FP.bg.mapRot(); if (Math.abs(d) > 1e-9) FP.bg.rotateMap(d, this.rotItems()); this.rotBar(true); };
+      el.querySelectorAll("[data-r]").forEach(b => b.onclick = () => apply(FP.bg.mapRot() + +b.dataset.r));
+      const rng = $("rot-range"), val = $("rot-val");
+      // glisser le curseur : aperçu fluide puis un seul pas d'annulation
+      rng.oninput = () => { const d = +rng.value - FP.bg.mapRot(); FP.bg.rotateMap(d, this.rotItems(), true); val.value = G.round(FP.bg.mapRot(), 2); };
+      rng.onchange = () => S.commit();
+      val.onchange = () => apply(parseFloat(String(val.value).replace(",", ".")) || 0);
+      val.onkeydown = e => e.stopPropagation();
+      $("rot-items").onchange = e => { this.rotWithItems = e.target.checked; };
+      $("rot-align").onclick = () => this.startAlign();
+      $("rot-north").onclick = () => apply(0);
+      $("rot-done").onclick = () => this.rotBar(false);
+    },
     startCalib(bgId) { this.setTool("calib"); this.calibBg = bgId; this.calib = []; this.hint(); },
     calibClick(p) {
       this.calib.push(p);
@@ -421,10 +524,37 @@
     placeAt(type, w) {
       const d = FP.catalog.get(type);
       if (!d) return;
+      if (d.freehand) { this.setTool("free", type); this.hint("✎ Dessinez en maintenant le bouton de la souris (ou le doigt). Échap pour quitter."); return; }
       if (d.path) { this.setTool("draw", type); if (w) this.addPoint(w); return; }
       const p = w ? this.snapPoint(w).p : this.gridSnap(V.toWorld(V.size().w / 2, V.size().h / 2));
-      S.add(type, p[0], p[1]);
+      const it = S.add(type, p[0], p[1]);
+      if (this.wallSnap(it)) S.commit();
       FP.ui.tab("props");
+    },
+    /* portes, fenêtres, sorties : se logent dans le mur le plus proche (position, angle, épaisseur) */
+    wallSnap(it) {
+      const d = it && FP.catalog.get(it.type);
+      if (!d || !(d.wallSnap || it.type === "issue") || it.pts) return false;
+      let best = null, bd = Math.max(0.8, 14 / V.s);
+      S.doc.items.forEach(w => {
+        if (w.type !== "mur" || !S.visible(w)) return;
+        G.segs(w.pts, w.closed).forEach(([a, b]) => {
+          const q = G.projSeg([it.x, it.y], a, b), dd = G.dist(q, [it.x, it.y]);
+          if (dd < bd) { bd = dd; best = { q, a, b, ep: +w.props.epaisseur || 0.2, c: w.closed && w.pts.length > 2 ? G.centroid(w.pts) : null }; }
+        });
+      });
+      if (!best) return false;
+      let ang = (Math.atan2(best.b[1] - best.a[1], best.b[0] - best.a[0]) * 180) / Math.PI;
+      // garde le sens d'ouverture choisi : angle ou angle + 180 le plus proche de la rotation actuelle
+      const diff = a => Math.abs((((a - (it.rot || 0)) % 360) + 540) % 360 - 180);
+      if (best.c) {
+        // mur fermé (bâtiment) : le +y local de l'ouverture pointe vers l'intérieur de la pièce
+        const r = (ang * Math.PI) / 180, iy = [-Math.sin(r), Math.cos(r)];
+        if ((best.c[0] - best.q[0]) * iy[0] + (best.c[1] - best.q[1]) * iy[1] < 0) ang += 180;
+      } else if (diff(ang + 180) < diff(ang)) ang += 180;
+      it.x = best.q[0]; it.y = best.q[1]; it.rot = ((Math.round(ang * 10) / 10) % 360 + 360) % 360;
+      if (d.wallSnap) it.h = best.ep;
+      return true;
     },
     drop(e) {
       e.preventDefault();
@@ -443,11 +573,13 @@
       const tag = (e.target && e.target.tagName) || "";
       if (/INPUT|TEXTAREA|SELECT/.test(tag)) return;
       const k = e.key, mod = e.ctrlKey || e.metaKey;
+      if (S.readonly && (mod || /^(Delete|Backspace|Arrow\w+|r|R|t|T|m|M)$/.test(k))) { if (mod && /^[sp]$/i.test(k)) e.preventDefault(); return; }
       if (e.code === "Space" && !this.space) { this.space = true; V.svg.classList.add("grab"); e.preventDefault(); return; }
       if (mod && k.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? S.redo() : S.undo(); return; }
       if (mod && k.toLowerCase() === "y") { e.preventDefault(); S.redo(); return; }
       if (mod && k.toLowerCase() === "s") { e.preventDefault(); FP.app.save(); return; }
       if (mod && k.toLowerCase() === "d") { e.preventDefault(); S.duplicate(S.sel); return; }
+      if (mod && k.toLowerCase() === "g") { e.preventDefault(); if (e.shiftKey) { S.ungroup(S.sel); FP.ui.msg("Groupe dissocié"); } else if (S.sel.length > 1) { S.group(S.sel); FP.ui.msg("Groupe créé (" + S.sel.length + " objets)"); } return; }
       if (mod && k.toLowerCase() === "a") { e.preventDefault(); S.select(S.doc.items.filter(i => S.visible(i) && !S.locked(i)).map(i => i.id)); return; }
       if (mod && k.toLowerCase() === "c") { this.clipboard = JSON.stringify(S.selected()); FP.ui.msg(S.sel.length + " copié(s)"); return; }
       if (mod && k.toLowerCase() === "v" && this.clipboard) {
@@ -457,7 +589,8 @@
         its.forEach(it => { it.id = S.uid(); const d = FP.catalog.get(it.type); it.ref = d && !d.noRef ? S.nextRef(d.ref) : ""; S.translate(it, dx, dy); });
         S.doc.items.push(...its); S.sel = its.map(i => i.id); S.commit(); return;
       }
-      if (this.tool === "bgmove" && (k === "Enter" || k === "Escape")) { this.setTool("select"); return; }
+      if ((this.tool === "bgmove" || this.tool === "free") && (k === "Enter" || k === "Escape")) { this.setTool("select"); return; }
+      if (this.tool === "align" && k === "Escape") { this.setTool("select"); return; }
       if (this.tool === "draw" || this.tool === "calib") {
         if (k === "Enter") { this.finish(); return; }
         if (k === "Escape") { this.setTool("select"); return; }

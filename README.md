@@ -16,16 +16,29 @@ Cliquez **Exemple** pour voir un plan complet.
    - **Carte en ligne géoréférencée** : cherchez l'adresse. Le plan est à l'échelle du terrain et le point 0,0 correspond à l'adresse.
      - **Fond vectoriel OSM** (par défaut, tuiles vectorielles OpenFreeMap, monde entier, sans clé) : bâtiments, voiries à leur largeur réelle, eau, parcs, noms de rues, numéros. Net à toutes les échelles et **vectoriel dans le PDF**. Styles « Plan couleur » et « Plan N&B (pompiers / impression) ».
      - **Import OSM détaillé (figé)** : télécharge la zone visible (bâtiments, voiries, trottoirs, clôtures, arbres, bornes incendie, éclairage, bancs, potelets) et l'enregistre dans le projet : utilisable hors-ligne, et les outils **s'accrochent aux coins et façades des bâtiments**.
-     - Fonds images : OpenStreetMap, plan clair CARTO, satellite Esri, **orthophotos récentes Flandre/Bruxelles (15 cm) et Wallonie (SPW)**, plan GRB, carte topo NGI, IGN France (ortho + plan, France uniquement).
+     - Fonds images sans clé (tous testés) :
+       - **Monde** : OpenStreetMap, CARTO clair / couleur / sombre, satellite Esri, plan Esri, topo Esri, OpenTopoMap (relief), CyclOSM (chemins), Sentinel-2 sans nuages (grands sites).
+       - **🇧🇪 Belgique** : orthophotos Flandre/Bruxelles (15 cm) et Wallonie, plan GRB, **plan UrbIS Bruxelles** (couleur ou gris), topo NGI.
+       - **Pays voisins** : 🇫🇷 IGN ortho + plan · 🇳🇱 luchtfoto PDOK (8 cm) + BRT · 🇩🇪 basemap.de + orthophoto NRW (10 cm) · 🇨🇭 SWISSIMAGE (10 cm) + carte nationale · 🇱🇺 orthophoto + fond de plan · 🇪🇸 PNOA + IGN Base.
+     - **Surcouches** (cochées par-dessus le fond, ex. satellite + rues) : rues et routes, noms de lieux, **cadastre France**, rues NGI, **PICC Wallonie** (bordures, bâtiments, mobilier urbain).
+     - **Cartes à clé API** (🔑 dans la boîte « Fond de plan ») : Google satellite / plan (Map Tiles API), Mapbox satellite / Streets, MapTiler, Azure Maps (imagerie Bing), Stadia, Thunderforest, Ordnance Survey (UK). Chaque service a une offre gratuite limitée ; la clé est gardée **uniquement dans le navigateur** (jamais dans le projet, le PDF ni le lien de partage — un destinataire sans clé voit le plan sans ce fond). Restreignez la clé à votre domaine dans la console du fournisseur.
+   - **Plan DAO (DXF)** : plan d'architecte, levé de géomètre, plans officiels GRB (Flandre), PICC (Wallonie), UrbIS (Bruxelles)… Import **vectoriel** (lignes, polylignes avec arcs, cercles, ellipses, splines, textes, blocs, cotations), **choix des calques**, gris lisible ou couleurs du DAO, traits nets à tous les zooms. Unités lues dans le fichier (mm, cm, m…).
+     - **Géoréférencé automatiquement** s'il est en **Lambert belge 72**, **Lambert 2008**, **Lambert 93** ou **UTM 31/32** : le plan se pose exactement à sa place sur la carte (conversion vérifiée au millimètre près contre PROJ).
+     - Plan local (sans coordonnées) : posé à l'échelle au centre de l'écran, à déplacer / tourner / calibrer.
+     - Les outils **s'accrochent aux traits du DAO** (murs, bordures…).
+     - **DWG** : format fermé, illisible par un navigateur ; FabPlan explique comment le convertir en DXF (ODA File Converter gratuit, ou « Enregistrer sous DXF » dans le logiciel de l'architecte).
    - **Plan fourni (PDF ou image)** : PDF d'architecte, export DWG, scan… Si l'échelle du PDF est connue (1:200…), le calage est automatique. Sinon, **Calibrer** : 2 clics + la distance réelle. Glisser-déposer du fichier sur le plan accepté.
+   - **🧭 Orienter la carte** : fait tourner toute la carte (carte en ligne, fond vectoriel, import OSM figé, plans importés) pour **aligner les rues et bâtiments sur la grille**. Curseur et pas de ±0,1° / 1° / 15°, ou **📐 Aligner sur 2 points** : cliquez le long d'une rue ou d'une façade, ce trait devient horizontal / vertical. Les objets déjà posés tournent avec (ils restent au même endroit sur le terrain, coordonnées GPS inchangées), la flèche du nord du PDF suit, l'accroche aux bâtiments OSM fonctionne toujours. « N ↑ » remet le nord en haut.
    - **Ajuster le fond importé** (automatique après l'import, ou double-clic sur le fond, ou ✥ dans Calques) : glisser = déplacer, **coins = redimensionner** (proportions gardées, coin opposé fixe), **rond = tourner** (Maj = pas de 15°), barre avec largeur / hauteur / angle exacts, ±90°, opacité, calibrage.
 2. **Glisser-déposer** les éléments depuis la bibliothèque (ou clic = placé au centre). Plus de 70 éléments à leurs dimensions réelles :
    - scènes, ailes, régie FOH, tours delay, écrans LED
    - tentes 3×3 → chapiteaux 20×30, stands, containers, **pieds / lestages**
    - bars, food trucks, cuisines, frigos, caisses
-   - tables, mange-debout, chaises, **blocs de chaises auto** (nombre de places calculé)
+   - tables, mange-debout, chaises
+   - **★ Mes éléments** : vos propres objets (nom, taille, couleur, forme, image vue de dessus), gardés dans le navigateur, copiés dans le plan, exportables / importables
    - armoires 16 → 400 A, groupes électrogènes, raccordement, mâts d'éclairage, **éclairage de secours (BAES)**
-   - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards, sanitaires
+   - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards
+   - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
 3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
    - **Heras** (panneaux 3,5 m, plots, colliers), **Nadar** (2,5 m), **crash barrière** (modules 1 m, semelle côté public), ganivelle. Le nombre d'éléments est compté en direct.
@@ -34,15 +47,50 @@ Cliquez **Exemple** pour voir un plan complet.
    - **Barrièrage automatique** autour d'une sélection (rectangle avec marge, côtés en panneaux entiers), **crash barrière en front de scène** en un clic (modules entiers).
    - **Zones** : zone public (surface × densité = effectif), périmètre, backstage, zone interdite, technique.
    - **Circulations** : allées, **voie pompiers 4 m**, chemins d'évacuation (largeur réelle dessinée), câbles électriques (longueur + mou).
+3 bis. **Places assises** (catégorie Places assises) :
+   - **Bloc de chaises / gradin** : nombre de places par rang et de rangs, **largeur de siège, espacement entre sièges, profondeur et pas des rangs**, **allée centrale**, **allée tous les N sièges**, **allées transversales tous les N rangs**, quinconce, lettres de rang et numéros. Redimensionner le bloc à la souris recalcule places et rangs. Le total de places est compté (rapport, PDF) et le contrôle signale les rangs trop longs (> 16 sièges entre allées) et les passages trop étroits (< 35 cm).
+   - **Tables en grille (banquet)** : rondes Ø1,5 / Ø1,8, rectangulaires, sets brasserie, mange-debout ; colonnes × rangées, espace entre tables, chaises dessinées autour, nombre de couverts.
+3 ter. **Plans intérieurs** : **murs** (tracé avec épaisseur), **portes**, **portes de secours** (simples / doubles, largeur comptée dans la capacité d'évacuation), fenêtres, poteaux, escaliers, **salle** (zone avec effectif). Les portes et fenêtres **s'accrochent sur le mur** le plus proche et s'orientent toutes seules.
+3 quater. **Dessin & annotations** : flèches, traits, **main levée**, rectangles, ellipses ; **zone parking** (nombre de places estimé), **camping** (nombre de tentes et de personnes), **circulation véhicules** et **flux public** (flèches de sens).
 4. **Mesurer** (📏 Coter, touche M) : les cotes s'accrochent aux coins, bords et centres des objets et **restent sur le plan**. Sélectionnez 2 objets pour voir la distance bord à bord et centre à centre.
 5. **Cartes indicatives** : sur chaque élément, une bulle d'info (titre + lignes libres : responsable, téléphone, consignes…), reliée à l'objet et déplaçable.
 6. **📋 Rapport**
-   - **Contrôle sécurité** (indicatif) : effectif et unités de passage (0,60 m / 100 pers., 2 sorties dès 50 pers.), distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
+   - **Capacité maximale selon les sorties de secours, par pays** (onglet Projet → Réglementation, plein air / salle) :
+     | Pays | Règle appliquée |
+     |---|---|
+     | 🇧🇪 Belgique (défaut) | AR 7/7/1994 : 1 cm / pers., sortie ≥ 0,80 m, 2 sorties dès 100 pers., 2 + n au-delà de 500 |
+     | 🇫🇷 France | ERP CO 36-38 : UP 0,90 / 1,40 / n × 0,60 m, 100 pers. / UP, + 1 sortie par 500 au-delà de 500 |
+     | 🇩🇪 Allemagne | MVStättV § 7 : 1,20 m / 200 pers. (salle), 1,20 m / 600 pers. (plein air), ≥ 2 issues |
+     | 🇨🇭 Suisse | AEAI / VKF : 0,60 m / 100 pers., sortie ≥ 0,90 m |
+     | 🇬🇧 Royaume-Uni | Purple Guide : 82 pers. / m / min × temps d'évacuation, plus grande sortie supposée bloquée |
+     | 🇪🇸 Espagne | CTE DB-SI 3 : P / 200 (plein air P / 600), plus grande sortie inutilisable |
+     | 🇮🇹 Italie | DM 19/08/1996 : module 0,60 m, 50 pers. (salle) / 250 pers. (plein air) |
+     | ⚙️ Personnalisée | personnes par mètre, largeur minimale, sortie bloquée… selon les prescriptions reçues |
+
+     Le contrôle compare l'effectif de chaque zone public à la capacité de ses sorties et indique le nombre de sorties et la largeur manquants. Chaque sortie affiche sa contribution (ex. « 3 UP → 300 pers. »).
+   - **Sanitaires & eau** : WC (femmes / hommes), urinoirs, WC PMR, robinets d'eau potable, lave-mains requis selon l'effectif (repères Purple Guide, ratios modifiables) comparés à ce qui est sur le plan.
+   - **Contrôle sécurité** (indicatif) : distance aux sorties, sorties bloquées par une barrière, extincteur à moins de 15 m des risques, groupes électrogènes, voie pompiers (largeur, obstacles), DAE, poste de secours, chevauchements.
    - **Quantitatif** : panneaux, plots, mètres linéaires, surfaces, nombre d'éléments (export CSV).
    - **Liste d'implantation** : coordonnées X/Y depuis un **point de référence** physique, + **GPS** si le plan est géoréférencé (CSV / Excel, GPX). C'est ce qui garantit qu'**on implante sur le terrain exactement ce qui est sur le plan**.
 7. **🖨 Plan PDF** : A4 → A0, **échelle normalisée exacte** (1:100, 1:200, 1:250, 1:500…), cartouche (événement, client, auteur, date, indice), nord, échelle graphique, encadré sécurité, **légende avec quantités**, case **visa service prévention / pompiers**. Export en SVG vectoriel possible.
 
-Également : calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
+8. **Onglet Objets** : liste de tous les objets par catégorie et par groupe, recherche (réf., nom, fournisseur), clic = sélectionner et centrer, 👁 masquer et 🔒 verrouiller objet par objet. **Groupes** (Ctrl+G / Ctrl+Maj+G) : un clic sélectionne tout le groupe, nom de groupe modifiable.
+9. **Fiche par objet** (Propriétés → Notes) : fournisseur, contact, statut (à commander, confirmé, livré, installé…), notes, repris dans la liste d'implantation CSV.
+10. **🔗 Partager** : lien de consultation **en lecture seule** (client, prestataires, pompiers). Le plan est compressé dans le lien lui-même, rien n'est envoyé à un serveur. La personne peut naviguer, voir les objets, le rapport, imprimer, et « Modifier une copie » si elle le souhaite. Les fonds importés (images, PDF, OSM figé) ne sont pas inclus ; les cartes en ligne oui.
+
+Également : utilisable au doigt sur tablette (**pincer pour zoomer**), calques (masquer / verrouiller), annuler / rétablir, copier / coller, sauvegarde automatique dans le navigateur, projet `.fabplan.json`, export PNG.
+
+### Où trouver un plan DAO du site ?
+
+Comme les architectes :
+- **Le lieu / l'organisateur** : la salle, le parc ou la ville a presque toujours le DWG/DXF du site ou du bâtiment (service technique, régisseur).
+- **Le géomètre** : un levé topographique (DWG en Lambert 72) pour les sites complexes ou les grands événements.
+- **Données officielles gratuites (Belgique), déjà en Lambert 72** :
+  - Flandre : **GRB** (bâtiments, voiries, parcelles) en DWG/DXF sur le « Download Loket » de Digitaal Vlaanderen.
+  - Wallonie : **PICC** (bordures, bâtiments, mobilier urbain, très détaillé) en DXF/DWG sur le Géoportail de Wallonie.
+  - Bruxelles : **UrbIS** en DXF/DWG sur le site de paradigm.brussels (UrbIS Download).
+  - Cadastre : parcelles du SPF Finances (CadGIS).
+- **France** : cadastre en DXF par commune (cadastre.data.gouv.fr), en Lambert 93.
 
 ## Raccourcis
 
@@ -57,6 +105,7 @@ Cliquez **Exemple** pour voir un plan complet.
 | Ctrl+Z / Ctrl+Y / Ctrl+D / Ctrl+C / Ctrl+V | Annuler / rétablir / dupliquer / copier / coller |
 | F | Tout voir |
 | Suppr | Supprimer |
+| Ctrl+G / Ctrl+Maj+G | Grouper / dissocier |
 
 ## Structure
 
@@ -70,6 +119,7 @@ js/view.js            rendu (zoom, grille, objets, cartes, poignées)
 js/tools.js           souris, clavier, glisser-déposer, tracés, accroche
 js/background.js      fonds : cartes en ligne (tuiles), images, PDF, calibrage
 js/vector.js          fond vectoriel (décodeur de tuiles MVT → SVG) et import OSM détaillé (Overpass)
+js/rules.js           règles par pays (capacité des sorties) et ratios sanitaires
 js/report.js          contrôle sécurité, quantitatif, implantation, PNG, feuille PDF
 js/ui.js              panneaux (bibliothèque, propriétés, calques, projet)
 js/demo.js            plan d'exemple

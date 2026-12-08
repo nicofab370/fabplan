@@ -228,6 +228,25 @@ const SHOTS = process.env.SHOTS;
     await page.click("[data-close]");
   });
 
+  await test("capacité max. selon les sorties par pays (onglet Projet) + sanitaires", async () => {
+    await page.click('[data-tab="doc"]');
+    await page.waitForSelector('[data-r="country"]');
+    const capBE = await ev(() => FP.report.totals().exitCap);
+    assert.strictEqual(capBE, 1900, "Belgique : 19 m de sorties -> 1900 pers.");
+    await page.selectOption('[data-r="country"]', "DE");
+    assert.strictEqual(await ev(() => FP.store.doc.rules.country), "DE");
+    const capDE = await ev(() => FP.report.totals().exitCap);
+    assert.ok(capDE > 0 && capDE !== capBE, "règle allemande appliquée " + capDE);
+    await page.selectOption('[data-r="outdoor"]', "0");
+    assert.ok(await ev(() => FP.report.totals().exitCap) < capDE, "en salle, capacité plus faible");
+    // sanitaires : retirer les WC fait apparaître l'avertissement
+    await ev(() => { FP.store.doc.items = FP.store.doc.items.filter(i => i.type !== "wc"); FP.store.commit(); });
+    assert.ok(await ev(() => FP.report.checks().some(c => c.lvl === "warn" && /Sanitaires/.test(c.title))));
+    await ev(() => FP.app.cmd("demo"));
+    assert.strictEqual(await ev(() => FP.rules.opts(FP.store.doc).country), "BE", "nouveau plan : règle belge par défaut");
+    await page.click('[data-tab="props"]');
+  });
+
   await test("le contrôle détecte une sortie bloquée et une voie pompiers obstruée", async () => {
     const r = await ev(() => {
       const S = FP.store;
@@ -331,6 +350,198 @@ const SHOTS = process.env.SHOTS;
     await ev(() => FP.store.undo());
     b = await ev(() => FP.store.doc.backgrounds[0]);
     assert.ok(Math.abs(b.w - 80) < 0.2, "annuler la saisie " + b.w);
+  });
+
+  await test("plan intérieur : une porte posée près d'un mur s'aligne dessus et s'ouvre vers l'intérieur", async () => {
+    const r = await ev(() => {
+      const S = FP.store; S.reset();
+      S.add("mur", 0, 0, { pts: [[0, 0], [20, 0], [20, 10], [0, 10]], closed: true });
+      const p = S.add("porte", 7, 0.4); FP.tools.wallSnap(p);
+      return { x: p.x, y: p.y, rot: p.rot };
+    });
+    assert.ok(Math.abs(r.y) < 0.01 && Math.abs(r.x - 7) < 0.01, "sur le mur " + JSON.stringify(r));
+    // le +y local de la porte pointe vers l'intérieur (y > 0)
+    assert.ok(Math.abs(Math.cos(r.rot * Math.PI / 180) - 1) < 1e-6 || Math.abs(r.rot) < 1e-6, "rotation " + r.rot);
+  });
+
+  await test("chaises : modifier le nombre de places dans les propriétés recalcule le bloc", async () => {
+    await ev(() => { const S = FP.store; S.reset(); S.add("chairBlock", 10, 10, { props: { places: 10, rangs: 3, alleeC: 0 } }); FP.ui.tab("props"); });
+    const w0 = await ev(() => FP.store.doc.items[0].w);
+    await page.fill('#tab-props [data-p="places"]', "20"); await page.press('#tab-props [data-p="places"]', "Enter");
+    await page.waitForTimeout(100);
+    const it = await ev(() => FP.store.doc.items[0]);
+    assert.strictEqual(+it.props.places, 20);
+    assert.ok(it.w > w0 * 1.8, "largeur " + w0 + " -> " + it.w);
+    assert.ok(await ev(() => document.querySelectorAll("#g-items .it").length) === 1);
+  });
+
+  await test("onglet Objets : recherche, sélection, masquer, grouper", async () => {
+    await ev(() => { const S = FP.store; S.reset(); S.add("bar", 0, 0); S.add("bar", 6, 0); S.add("wc", 20, 0); FP.ui.tab("objects"); });
+    assert.strictEqual(await page.locator("#tab-objects .obj").count(), 3);
+    await page.fill("#obj-q", "wc");
+    assert.strictEqual(await page.locator("#tab-objects .obj").count(), 1);
+    await page.fill("#obj-q", "");
+    await page.locator("#tab-objects .obj").first().click();
+    assert.strictEqual(await ev(() => FP.store.sel.length), 1);
+    await page.locator('#tab-objects .obj [data-oa="hide"]').first().click();
+    assert.strictEqual(await ev(() => FP.store.doc.items.filter(i => i.hidden).length), 1);
+    await ev(() => { FP.store.doc.items.forEach(i => { i.hidden = false; }); FP.store.select(FP.store.doc.items.filter(i => i.type === "bar").map(i => i.id)); });
+    await page.locator("#svg").focus(); await page.keyboard.press("Control+g");
+    await ev(() => FP.ui.tab("objects"));
+    assert.strictEqual(await page.locator("#tab-objects .objgrp").count(), 1);
+  });
+
+  await test("Mes éléments : créer un objet personnalisé et le poser", async () => {
+    await ev(() => FP.store.reset());
+    await page.click("#my-new");
+    await page.fill("#my-name", "Food-truck test"); await page.fill("#my-w", "6"); await page.fill("#my-h", "2.5");
+    await page.click("#my-save"); await closeModal();
+    const item = page.locator('.lib-item[title^="Food-truck test"]');
+    assert.strictEqual(await item.count(), 1);
+    await item.click();
+    const it = await ev(() => FP.store.doc.items.find(i => /^my_/.test(i.type)));
+    assert.ok(it && it.w === 6 && it.h === 2.5, JSON.stringify(it));
+    assert.strictEqual(await ev(() => FP.store.doc.customDefs.length), 1);
+    assert.strictEqual(await ev(() => JSON.parse(localStorage.getItem("fabplan.mylib")).length), 1);
+  });
+
+  await test("lien de partage : lecture seule, rien n'est modifiable, « modifier une copie »", async () => {
+    await ev(() => { FP.store.reset(); FP.store.add("bar", 3, 3); FP.store.add("wc", 9, 3); });
+    const r = await ev(() => FP.app.shareLink());
+    assert.ok(/#v=[\w-]+$/.test(r.url));
+    const p2 = await browser.newPage({ viewport: { width: 1300, height: 800 } });
+    const err2 = []; p2.on("pageerror", e => err2.push(e.message));
+    p2.on("dialog", d => d.accept());
+    await p2.goto(r.url); await p2.waitForTimeout(400);
+    assert.strictEqual(await p2.evaluate(() => FP.store.doc.items.length), 2);
+    assert.ok(await p2.evaluate(() => FP.store.readonly && document.body.classList.contains("ro")));
+    assert.ok(!(await p2.isVisible("#left")));
+    await p2.evaluate(() => FP.store.select([FP.store.doc.items[0].id]));
+    await p2.locator("#svg").focus(); await p2.keyboard.press("Delete");
+    assert.strictEqual(await p2.evaluate(() => FP.store.doc.items.length), 2, "suppression bloquée");
+    assert.strictEqual(await p2.evaluate(() => localStorage.getItem("fabplan.autosave") === null || !JSON.parse(localStorage.getItem("fabplan.autosave")).items.some(i => i.type === "wc" && i.x === 9)), true, "le plan local n'est pas écrasé");
+    await p2.click("#ro-copy"); await p2.waitForTimeout(100);
+    assert.ok(await p2.evaluate(() => !FP.store.readonly && !location.hash));
+    assert.deepStrictEqual(err2, []);
+    await p2.close();
+  });
+
+  await test("tactile : pincer à deux doigts zoome", async () => {
+    const s0 = await ev(() => FP.view.s);
+    await ev(() => {
+      const svg = document.getElementById("svg"), r = svg.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      const P = (type, id, x) => svg.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", clientX: x, clientY: cy, bubbles: true, isPrimary: id === 1, button: 0 }));
+      P("pointerdown", 1, cx - 50); P("pointerdown", 2, cx + 50);
+      P("pointermove", 1, cx - 100); P("pointermove", 2, cx + 100);
+      P("pointerup", 1, cx - 100); P("pointerup", 2, cx + 100);
+    });
+    const s1 = await ev(() => FP.view.s);
+    assert.ok(s1 / s0 > 1.8 && s1 / s0 < 2.2, "zoom ×" + (s1 / s0));
+  });
+
+  await test("orienter la carte : rotation de tous les fonds, objets qui suivent, GPS inchangé, alignement sur 2 points", async () => {
+    await ev(() => {
+      const S = FP.store; S.reset();
+      S.doc.geo = { lat: 50.85, lon: 4.35 };
+      S.doc.backgrounds = [{ id: "t1", kind: "tiles", provider: "osm", opacity: 0.8, ox: 0, oy: 0, name: "osm" }, { id: "s1", kind: "svg", markup: '<path d="M0 0H10"/>', geom: [{ pts: [[20, 0], [40, 0]], closed: false }], opacity: 1, ox: 0, oy: 0 }];
+      S.add("bar", 30, 10); S.commit(); FP.view.fit({ x0: -50, y0: -50, x1: 50, y1: 50 });
+    });
+    const ll0 = await ev(() => { const it = FP.store.doc.items[0]; return FP.bg.toLatLon(it.x, it.y); });
+    await page.click('[data-cmd="maprot"]');
+    assert.ok(await page.isVisible("#rotbar"));
+    await page.fill("#rot-val", "30"); await page.press("#rot-val", "Enter"); await page.press("#rot-val", "Tab");
+    await page.waitForTimeout(150);
+    const st = await ev(() => ({ r: FP.store.doc.mapRot, north: FP.store.doc.north, it: FP.store.doc.items[0], tr: document.querySelector("#g-bg image") && document.querySelector("#g-bg image").getAttribute("transform") }));
+    assert.strictEqual(st.r, 30); assert.strictEqual(st.north, 30);
+    assert.ok(/rotate\(30\)/.test(st.tr || ""), "tuiles tournées " + st.tr);
+    assert.strictEqual(Math.round(st.it.rot), 30);
+    const ll1 = await ev(() => { const it = FP.store.doc.items[0]; return FP.bg.toLatLon(it.x, it.y); });
+    assert.ok(Math.abs(ll0[0] - ll1[0]) < 1e-9 && Math.abs(ll0[1] - ll1[1]) < 1e-9, "l'objet reste au même endroit sur le terrain");
+    // l'accroche suit le tracé OSM figé tourné
+    const sp = await ev(() => FP.tools.snapPoint(FP.bg.rot([40, 0.3], 30)).p);
+    const want = await ev(() => FP.bg.rot([40, 0], 30));
+    assert.ok(Math.abs(sp[0] - want[0]) < 1e-6 && Math.abs(sp[1] - want[1]) < 1e-6, "accroche " + sp);
+    // aligner : un trait à 30° du plan devient horizontal
+    await page.click("#rot-align");
+    await ev(() => FP.view.opts.snap = false);
+    const a = await toScreen(0, 0), b = await ev(() => FP.bg.rot([20, 0], 30)), bs = await toScreen(b[0], b[1]);
+    await page.mouse.click(a[0], a[1]); await page.mouse.click(bs[0], bs[1]);
+    await ev(() => FP.view.opts.snap = true);
+    assert.ok(Math.abs(await ev(() => FP.store.doc.mapRot)) < 0.5, "après alignement " + await ev(() => FP.store.doc.mapRot));
+    await ev(() => FP.store.undo());
+    assert.strictEqual(await ev(() => FP.store.doc.mapRot), 30, "annuler");
+    await page.click("#rot-done");
+    assert.ok(!(await page.isVisible("#rotbar")));
+  });
+
+  await test("fonds de carte : surcouche, clés API gardées dans le navigateur (jamais dans le projet ni le lien)", async () => {
+    const r = await ev(async () => {
+      const S = FP.store, B = FP.bg; S.reset(); localStorage.removeItem("fabplan.keys");
+      B.addMap("esri", 50.85, 4.35);
+      const on = B.toggleOverlay("ovroads");
+      const order = S.doc.backgrounds.map(b => b.provider);
+      const need = B.needsKey("mbsat");
+      const before = B.tiles(S.doc.backgrounds[0], { x0: -50, y0: -50, x1: 50, y1: 50 }, 2).length;
+      B.setKey("mapbox", "pk.TESTKEY");
+      S.doc.backgrounds[0] = Object.assign({}, S.doc.backgrounds[0], { provider: "mbsat" });
+      const t = B.tiles(S.doc.backgrounds[0], { x0: -50, y0: -50, x1: 50, y1: 50 }, 2);
+      const link = await FP.app.shareLink();
+      return { on, order, need, before, url: t[0] && t[0].url, inDoc: S.serialize().includes("TESTKEY"), inLink: (await FP.app.unpackDoc(link.url.split("#v=")[1])).toString().includes("TESTKEY") || JSON.stringify(await FP.app.unpackDoc(link.url.split("#v=")[1])).includes("TESTKEY"), off: B.toggleOverlay("ovroads"), n: S.doc.backgrounds.length };
+    });
+    assert.ok(r.on && r.order[0] === "esri" && r.order[1] === "ovroads", JSON.stringify(r.order));
+    assert.strictEqual(r.need, "mapbox");
+    assert.ok(r.before > 0);
+    assert.ok(/api\.mapbox\.com.*access_token=pk\.TESTKEY/.test(r.url), r.url);
+    assert.ok(!r.inDoc && !r.inLink, "la clé ne doit pas sortir du navigateur");
+    assert.ok(r.off === false && r.n === 1);
+    await ev(() => localStorage.removeItem("fabplan.keys"));
+    // la boîte de dialogue liste les groupes de pays, les surcouches et les clés
+    await ev(() => FP.bg.openDialog());
+    assert.ok(await page.locator('#bg-prov optgroup[label="🇨🇭 Suisse"]').count() === 1);
+    assert.ok(await page.locator("[data-ov]").count() >= 4);
+    assert.ok(await page.locator('[data-key="google"]').count() === 1);
+    await page.selectOption("#bg-prov", "gsat");
+    assert.ok(await page.evaluate(() => document.activeElement && document.activeElement.dataset.key === "google"), "clé demandée");
+    await closeModal();
+  });
+
+  await test("plan DAO (DXF Lambert 72) : posé exactement sur la carte, calques au choix, accroche aux traits", async () => {
+    await ev(() => { const S = FP.store; S.reset(); S.doc.geo = { lat: 50.8460, lon: 4.3510 }; S.commit(); });
+    await page.setInputFiles("#file-bg", path.join(__dirname, "fixtures", "leve_lambert72.dxf"));
+    await page.waitForSelector("#dx-go");
+    assert.strictEqual(await page.inputValue("#dx-crs"), "BL72", "Lambert 72 détecté");
+    assert.strictEqual(await page.inputValue("#dx-unit"), "6");
+    await page.uncheck('[data-dl="COTATIONS"]');
+    await page.click("#dx-go");
+    const r = await ev(() => {
+      const bg = FP.store.doc.backgrounds[0], corner = FP.bg.toPlan(50.84687988578498, 4.352925880341336);
+      FP.view.opts.snap = true;
+      const sp = FP.tools.snapPoint([corner[0] + 0.2, corner[1] - 0.15]).p;
+      return { kind: bg.kind, crs: bg.cad.crs, corner, sp, svg: atob(bg.src.split(",")[1]) };
+    });
+    assert.strictEqual(r.kind, "image"); assert.strictEqual(r.crs, "BL72");
+    assert.ok(Math.hypot(r.sp[0] - r.corner[0], r.sp[1] - r.corner[1]) < 0.05, "coin du bâtiment à " + Math.hypot(r.sp[0] - r.corner[0], r.sp[1] - r.corner[1]) + " m");
+    assert.ok(r.svg.includes("GRAND-PLACE") && !/stroke="#0891b2"/.test(r.svg));
+    // la carte tourne : le plan DAO suit et reste juste
+    const r2 = await ev(() => { FP.bg.rotateMap(25, true); const c = FP.bg.toPlan(50.84687988578498, 4.352925880341336); return { c, sp: FP.tools.snapPoint([c[0] + 0.1, c[1] + 0.1]).p }; });
+    assert.ok(Math.hypot(r2.sp[0] - r2.c[0], r2.sp[1] - r2.c[1]) < 0.05, "après rotation de la carte");
+  });
+
+  await test("plan DAO local en mm : à l'échelle, posé au centre et ajustable ; DWG = aide à la conversion", async () => {
+    await ev(() => FP.store.reset());
+    await page.setInputFiles("#file-bg", path.join(__dirname, "fixtures", "plan_salle_mm.dxf"));
+    await page.waitForSelector("#dx-go");
+    assert.strictEqual(await page.inputValue("#dx-crs"), "");
+    assert.strictEqual(await page.inputValue("#dx-unit"), "4");
+    await page.click("#dx-go");
+    const bg = await ev(() => FP.store.doc.backgrounds[0]);
+    assert.ok(Math.abs(bg.w - 40) < 1e-6 && Math.abs(bg.h - 25) < 1e-6, "taille " + bg.w + " × " + bg.h);
+    assert.ok(await page.isVisible("#bgbar"), "barre d'ajustement ouverte");
+    await page.keyboard.press("Escape");
+    await page.setInputFiles("#file-bg", { name: "plan.dwg", mimeType: "application/octet-stream", buffer: Buffer.from("AC1032\0\0\0\0") });
+    await page.waitForSelector("#modal-body h2");
+    assert.ok(/DWG/.test(await page.textContent("#modal-body h2")));
+    await closeModal();
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {

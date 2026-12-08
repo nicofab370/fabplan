@@ -12,6 +12,7 @@
       const d = FP.catalog.get(type);
       const it = { id: S.uid(), type, x, y, rot: 0, w: d.w, h: d.h, color: d.color, layer: d.layer, ref: d.noRef ? "" : S.nextRef(d.ref), props: JSON.parse(JSON.stringify(d.defaults)) };
       if (o) { Object.assign(it.props, o.props || {}); delete o.props; Object.assign(it, o); }
+      if (d.auto) FP.catalog.autoSize(it);
       items.push(it); return it;
     };
     const path = (type, pts, closed, props) => {
@@ -22,7 +23,7 @@
 
     // zones
     path("perimetre", [[-4, -4], [87, -4], [87, 66], [-4, 66]]);
-    path("zonePublic", [[-3, 23], [86, 23], [86, 65], [-3, 65]], true, { nom: "ZONE PUBLIC", densite: 2, effectif: 2000 });
+    path("zonePublic", [[-3, 23], [86, 23], [86, 65], [-3, 65]], true, { nom: "ZONE PUBLIC", densite: 2, effectif: 1800 });
     path("zoneBack", [[20, 0], [62, 0], [62, 12], [20, 12]], true, { nom: "BACKSTAGE" });
     path("zoneTech", [[66, 2], [82, 2], [82, 14], [66, 14]], true, { nom: "TECHNIQUE / STOCK" });
     // scène
@@ -39,7 +40,7 @@
     add("foodtruck", 26, 57, { props: { nom: "FOODTRUCK 2" } });
     add("tent5x5", 60, 55, { props: { nom: "MERCH" } });
     add("tent3x3", 70, 55, { props: { nom: "INFO" } });
-    add("chairBlock", 41, 53, { w: 12, h: 4.5 });
+    add("chairBlock", 41, 53.5, { props: { places: 22, rangs: 5, alleeC: 1.2, numeros: true } });
     // backstage
     add("tent6x6", 26, 6, { props: { nom: "LOGES" } });
     add("container", 54, 5, { props: { nom: "PRODUCTION" } });
@@ -61,6 +62,8 @@
     add("issue", -4, 38, { rot: 90, w: 5, h: 1.2, props: { largeur: 5 } });
     add("issue", 87, 38, { rot: 270, w: 5, h: 1.2, props: { largeur: 5 } });
     add("issue", 41, 66, { rot: 180, w: 4, h: 1.2, props: { largeur: 4 } });
+    add("issue", 32.5, 66, { rot: 180, w: 2.5, h: 1.2, props: { largeur: 2.5 } });
+    add("issue", 50, 66, { rot: 180, w: 2.5, h: 1.2, props: { largeur: 2.5 } });
     add("baes", -3, 34.3); add("baes", 86, 34.3); add("baes", 38.5, 65);
     // secours
     add("secours", 6, 4, { props: { nom: "POSTE DE SECOURS" } });
@@ -70,7 +73,15 @@
     add("extincteur", 13, 25); add("extincteur", 69, 25); add("extincteur", 48, 9.5);
     add("extincteur", 72, 10); add("extincteur", 21, 54); add("extincteur", 41, 40);
     add("extincteur", 14, 46.5); add("extincteur", 68, 46.5); add("extincteur", 60, 21);
-    add("wc", 78, 60); add("wc", 79.5, 60); add("wc", 81, 60);
+    // sanitaires et eau (1800 pers. : 11 WC dont 1 PMR, 6 places d'urinoir, 4 robinets, 3 lave-mains)
+    add("blocsan", 80, 50, { rot: 90, props: { nom: "BLOC SANITAIRE", cabines: 4, pmr: 0, urinoirs: 0, lavabos: 2, douches: 0 } });
+    [74.5, 75.8, 77.1, 78.4, 79.7, 81].forEach(x => add("wc", x, 61));
+    add("wcpmr", 83.3, 60.5);
+    add("urinoir", 75, 46.5, { props: { places: 6, type: "Urinoir 6 places" } });
+    add("eau", 76, 52, { props: { robinets: 4 } });
+    add("lavemains", 76, 57);
+    add("poubelle", 30, 40); add("poubelle", 52, 40); add("poubelle", 20, 60); add("poubelle", 62, 60);
+    add("conteneur", 60, 7, { props: { nom: "DÉCHETS", volume: 1.1 } });
     // voie pompiers (extérieure, longe la clôture est)
     path("voiePompiers", [[92, 72], [92, -10], [60, -10]], false);
     path("allee", [[41, 26], [41, 40]], false, { nom: "Allée centrale", largeur: 3 });

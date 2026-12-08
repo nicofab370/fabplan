@@ -7,12 +7,13 @@
 
   const U = (FP.ui = {
     init() {
+      this.myLib().forEach(o => C().register(o));
       this.renderLibrary();
       $("lib-search").addEventListener("input", () => this.renderLibrary($("lib-search").value));
       document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => this.tab(b.dataset.tab));
       document.querySelector("#modal [data-close]").onclick = () => this.closeModal();
       $("modal").addEventListener("pointerdown", e => { if (e.target.id === "modal") this.closeModal(); });
-      S.on(what => { if (what !== "soft") this.refresh(); });
+      S.on(what => { if (what !== "soft") { this.refresh(); if (C().list.length !== this._libN) this.renderLibrary($("lib-search").value); } });
       this.refresh();
     },
 
@@ -22,7 +23,7 @@
     closeModal() { $("modal").className = "hidden"; $("modal-body").innerHTML = ""; },
     tab(k) {
       document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === k));
-      ["props", "layers", "doc"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== k));
+      ["props", "objects", "layers", "doc"].forEach(t => $("tab-" + t).classList.toggle("hidden", t !== k));
       this.refresh();
     },
     focusProp(key) { this.tab("props"); setTimeout(() => { const el = document.querySelector(`#tab-props [data-p="${key}"]`); if (el) { el.focus(); el.select && el.select(); } }, 30); },
@@ -38,16 +39,96 @@
         <div class="lib-cat ${this.closedCats[cat] && !f ? "closed" : ""}"><div class="lib-head" data-cat="${esc(cat)}">${esc(cat)} <span>${ds.length}</span></div>
         <div class="lib-items">${ds.map(d => `<div class="lib-item${d.path ? " path" : ""}" draggable="${!d.path}" data-type="${d.type}" title="${esc(d.name)}${d.path ? " — cliquez puis dessinez le tracé sur le plan" : ` — ${G.fmt(d.w)} × ${G.fmt(d.h)} m — glissez sur le plan ou cliquez`}">${C().icon(d)}<span>${esc(d.name)}</span></div>`).join("")}</div></div>`).join("") || '<p class="muted">Aucun élément.</p>';
       $("library").querySelectorAll(".lib-head").forEach(h => h.onclick = () => { this.closedCats[h.dataset.cat] = !this.closedCats[h.dataset.cat]; h.parentNode.classList.toggle("closed"); });
+      $("library").insertAdjacentHTML("beforeend", '<button id="my-new" style="width:100%;margin:8px 0">＋ Créer mon élément (taille, couleur, image)</button>');
+      $("my-new").onclick = () => this.myDialog();
+      this._libN = C().list.length;
       $("library").querySelectorAll(".lib-item").forEach(n => {
         n.addEventListener("dragstart", e => { e.dataTransfer.setData("text/fabplan-type", n.dataset.type); e.dataTransfer.effectAllowed = "copy"; });
         n.addEventListener("click", () => FP.tools.placeAt(n.dataset.type));
       });
     },
 
+    /* ---------- « Mes éléments » : bibliothèque personnelle (navigateur) + copie dans le plan ---------- */
+    myLib() { try { return JSON.parse(localStorage.getItem("fabplan.mylib") || "[]"); } catch (e) { return []; } },
+    saveMyLib(l) { try { localStorage.setItem("fabplan.mylib", JSON.stringify(l)); } catch (e) { this.msg("Bibliothèque trop volumineuse pour le navigateur (image trop lourde ?)"); } },
+    myDialog(type) {
+      const lib = this.myLib(), cur = (type && (lib.find(o => o.type === type) || (C().get(type) || {}).src)) || { name: "", short: "", w: 2, h: 1, color: "#0ea5e9", layer: "structures", forme: "Rectangle", img: "" };
+      let img = cur.img || "";
+      const layers = C().LAYERS.map(l => `<option value="${l.id}" ${l.id === cur.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("");
+      const list = lib.map(o => `<div class="layer"><span>${C().icon(C().get(o.type) || C().register(o), 28)}</span><span style="flex:1">${esc(o.name)} <span class="muted">${G.fmt(o.w)} × ${G.fmt(o.h)} m</span></span><button data-my-edit="${o.type}">Modifier</button><button data-my-del="${o.type}" class="danger">✕</button></div>`).join("") || '<p class="muted">Aucun élément personnel pour l\'instant.</p>';
+      this.modal(`<h2>★ Mes éléments</h2>
+        <p class="muted">Créez vos propres objets (mobilier, matériel loué, véhicule, structure…) avec leur taille réelle. Ils sont gardés dans ce navigateur et copiés dans chaque plan qui les utilise.</p>
+        <div class="form">
+          <label>Nom</label><input id="my-name" value="${esc(cur.name)}" placeholder="ex. Mange-debout, Food-truck">
+          <label>Texte court</label><input id="my-short" value="${esc(cur.short)}" placeholder="affiché sur le plan (facultatif)">
+          <label>Largeur (m)</label><input id="my-w" type="number" step="0.05" min="0.05" value="${cur.w}">
+          <label>Profondeur (m)</label><input id="my-h" type="number" step="0.05" min="0.05" value="${cur.h}">
+          <label>Forme</label><select id="my-forme"><option ${cur.forme !== "Ellipse" ? "selected" : ""}>Rectangle</option><option ${cur.forme === "Ellipse" ? "selected" : ""}>Ellipse</option></select>
+          <label>Couleur</label><input id="my-color" type="color" value="${cur.color}">
+          <label>Calque</label><select id="my-layer">${layers}</select>
+          <label>Image (vue de dessus)</label><span><input id="my-img" type="file" accept="image/*"> <span id="my-imgok" class="muted">${img ? "image chargée ✓ <button id=\"my-noimg\">retirer</button>" : "facultatif (PNG, JPG, SVG)"}</span></span>
+        </div>
+        <div class="row" style="margin-top:12px"><button id="my-save" class="primary">${type ? "Enregistrer les modifications" : "Ajouter à la bibliothèque"}</button></div>
+        <h3>Ma bibliothèque</h3>${list}
+        <div class="row" style="margin-top:8px"><button id="my-export">Exporter (.json)</button><button id="my-import">Importer…</button><input id="my-file" type="file" accept=".json,application/json" hidden></div>`);
+      const noimg = () => { const b = $("my-noimg"); if (b) b.onclick = () => { img = ""; $("my-imgok").textContent = "image retirée"; }; };
+      noimg();
+      $("my-img").onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        const fr = new FileReader();
+        fr.onload = () => {
+          const im = new Image();
+          im.onload = () => { // réduite à 320 px pour garder le plan léger
+            const k = Math.min(1, 320 / Math.max(im.width, im.height)), cv = document.createElement("canvas");
+            cv.width = Math.max(1, Math.round(im.width * k)); cv.height = Math.max(1, Math.round(im.height * k));
+            cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height);
+            img = cv.toDataURL("image/png");
+            $("my-imgok").innerHTML = 'image chargée ✓ <button id="my-noimg">retirer</button>'; noimg();
+          };
+          im.src = fr.result;
+        };
+        fr.readAsDataURL(f);
+      };
+      $("my-save").onclick = () => {
+        const name = $("my-name").value.trim();
+        if (!name) { $("my-name").focus(); return; }
+        const o = { type: type || "my_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, short: $("my-short").value.trim(), w: +$("my-w").value || 1, h: +$("my-h").value || 1, forme: $("my-forme").value, color: $("my-color").value, layer: $("my-layer").value, img };
+        const l = this.myLib().filter(x => x.type !== o.type); l.push(o); this.saveMyLib(l);
+        const d = C().register(o);
+        const i = S.doc.customDefs.findIndex(c => c.type === o.type); if (i >= 0) S.doc.customDefs[i] = d.src;
+        S.doc.items.filter(it => it.type === o.type).forEach(it => { it.w = d.w; it.h = d.h; it.color = d.color; });
+        S.commit();
+        this.renderLibrary($("lib-search").value);
+        this.msg(`« ${name} » ${type ? "modifié" : "ajouté dans ★ Mes éléments"}`);
+        this.myDialog();
+      };
+      document.querySelectorAll("[data-my-edit]").forEach(b => b.onclick = () => this.myDialog(b.dataset.myEdit));
+      document.querySelectorAll("[data-my-del]").forEach(b => b.onclick = () => {
+        const t = b.dataset.myDel;
+        if (!confirm("Retirer cet élément de votre bibliothèque ? (les plans qui l'utilisent le gardent)")) return;
+        this.saveMyLib(this.myLib().filter(x => x.type !== t));
+        if (!S.doc.items.some(it => it.type === t)) { C().unregister(t); S.doc.customDefs = S.doc.customDefs.filter(c => c.type !== t); }
+        this.renderLibrary($("lib-search").value); this.myDialog();
+      });
+      $("my-export").onclick = () => FP.app.download("mes-elements.fabplan-lib.json", JSON.stringify(this.myLib(), null, 1), "application/json");
+      $("my-import").onclick = () => $("my-file").click();
+      $("my-file").onchange = e => {
+        const f = e.target.files[0]; if (!f) return;
+        f.text().then(t => {
+          try {
+            const arr = JSON.parse(t); if (!Array.isArray(arr)) throw new Error("format");
+            const l = this.myLib(); arr.forEach(o => { const d = C().register(o); if (d) { const i = l.findIndex(x => x.type === d.type); if (i >= 0) l[i] = d.src; else l.push(d.src); } });
+            this.saveMyLib(l); this.renderLibrary(); this.myDialog(); this.msg(arr.length + " élément(s) importé(s)");
+          } catch (err) { alert("Fichier de bibliothèque invalide"); }
+        });
+      };
+    },
+
     /* ---------- panneaux de droite ---------- */
     refresh() {
       if (!$("tab-props").classList.contains("hidden")) this.renderProps();
       if (!$("tab-layers").classList.contains("hidden")) this.renderLayers();
+      if (!$("tab-objects").classList.contains("hidden")) this.renderObjects();
       if (!$("tab-doc").classList.contains("hidden")) this.renderDoc();
       $("opt-snap").checked = FP.view.opts.snap;
     },
@@ -109,6 +190,7 @@
         if (q.area != null) h += this.field("Surface", `<b>${G.fmt(q.area, 1)} m²</b>`);
         if (d.kind === "zone") h += this.field("Effectif", `<b>${q.capacity} pers.</b>`);
       }
+      if (it.type === "issue" || it.type === "sortie") { const o = FP.rules.opts(S.doc), w = +(it.props.largeur) || Math.max(it.w, it.h); h += this.field("Capacité", `<b>${esc(FP.rules.exitText(w, o))}</b> <span class="muted">(${esc(o.country)})</span>`); }
       h += this.field("Calque", `<select data-f="layer">${C().LAYERS.map(l => `<option value="${l.id}" ${l.id === it.layer ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`);
       h += this.field("Couleur", `<input type="color" data-f="color" value="${it.color}">`);
       d.props.forEach(p => { h += this.field(p.label, this.input(p, it.props[p.key])); });
@@ -119,6 +201,14 @@
       h += `<div class="sect"><label class="chk big"><input type="checkbox" data-card="on" ${c.on ? "checked" : ""}> 🗂 Carte indicative sur le plan</label>
         ${c.on ? `<div class="form">${this.field("Titre", `<input data-card="title" value="${esc(c.title)}">`)}${this.field("Texte", `<textarea data-card="text" rows="4" placeholder="Une info par ligne : responsable, horaires, n° de tel, consignes…">${esc(c.text)}</textarea>`)}${this.field("Couleur", `<input type="color" data-card="color" value="${c.color || "#0f172a"}">`)}${this.field("Taille texte (m)", `<input type="number" step="0.1" data-card="size" value="${c.size || ""}" placeholder="auto">`)}
           <label></label><div><button data-act="cardfill">Remplir avec les infos de l'élément</button></div></div><p class="muted">Glissez la carte sur le plan pour la placer.</p>` : ""}</div>`;
+      // notes, fournisseur, contact (repris dans la liste d'implantation CSV)
+      const nt = it.note || {};
+      h += `<details class="sect" ${nt.texte || nt.fournisseur || nt.contact ? "open" : ""}><summary><b>📝 Notes, fournisseur, contact</b></summary><div class="form">
+        ${this.field("Fournisseur", `<input data-note="fournisseur" value="${esc(nt.fournisseur || "")}" placeholder="Société, n° de devis…">`)}
+        ${this.field("Contact", `<input data-note="contact" value="${esc(nt.contact || "")}" placeholder="Nom, téléphone">`)}
+        ${this.field("Statut", `<select data-note="statut">${["", "À commander", "Commandé", "Livré", "Installé", "Contrôlé"].map(o => `<option ${o === (nt.statut || "") ? "selected" : ""}>${o}</option>`).join("")}</select>`)}
+        ${this.field("Notes", `<textarea data-note="texte" rows="3" placeholder="Consignes, commentaires d'équipe…">${esc(nt.texte || "")}</textarea>`)}
+      </div></details>`;
       // actions
       h += `<div class="sect actions">`;
       if (it.type === "stage") h += `<div class="row"><button data-act="front">🚧 Crash barrière en front de scène</button> fosse <input type="number" id="fosse" value="1.5" step="0.1" style="width:56px"> m</div>`;
@@ -141,11 +231,13 @@
         if (el.type === "number" && !isFinite(v)) return;
         if ((f === "w" || f === "h") && v <= 0) return;
         it[f] = v;
+        if ((f === "w" || f === "h") && C().get(it.type).auto) C().fitToSize(it, it.w, it.h);
         S.commit();
       }));
       box.querySelectorAll("[data-p]").forEach(el => el.addEventListener("change", () => {
         const v = el.type === "checkbox" ? el.checked : el.type === "number" ? parseFloat(el.value) : el.value;
         it.props[el.dataset.p] = el.type === "number" && !isFinite(v) ? 0 : v;
+        C().autoSize(it); // gradins / tables : l'emprise suit les réglages
         S.commit();
       }));
       box.querySelectorAll("[data-card]").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
@@ -155,6 +247,11 @@
         if (el.type === "checkbox") S.commit(); else FP.view.render();
       }));
       box.querySelectorAll("textarea[data-card], input[data-card]").forEach(el => el.addEventListener("change", () => S.commit()));
+      box.querySelectorAll("[data-note]").forEach(el => el.addEventListener("change", () => {
+        it.note = Object.assign({}, it.note, { [el.dataset.note]: el.value });
+        if (!Object.values(it.note).some(Boolean)) delete it.note;
+        S.commit();
+      }));
       const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
       act("rot90", () => { it.rot = ((it.rot || 0) + 90) % 360; S.commit(); });
       act("dup", () => S.duplicate([it.id]));
@@ -190,10 +287,13 @@
       h += `<table class="tbl small">${q.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(FP.report.qtyText(r))}</td></tr>`).join("")}</table>`;
       h += `<div class="sect actions">${this.surroundHtml()}
         <div class="row"><button data-act="align-x">Aligner ↕ (même X)</button><button data-act="align-y">Aligner ↔ (même Y)</button></div>
+        <div class="row"><button data-act="group">🔗 Grouper (Ctrl+G)</button>${its.some(i => i.group) ? '<button data-act="ungroup">Dissocier</button>' : ""}</div>
         <div class="row"><button data-act="dup">⧉ Dupliquer</button><button data-act="del" class="danger">🗑 Supprimer</button></div></div>`;
       box.innerHTML = h;
       const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
       act("surround", () => this.surround(its.map(i => i.id)));
+      act("group", () => { const name = prompt("Nom du groupe ?", "Groupe"); if (name !== null) S.group(its.map(i => i.id), name || undefined); });
+      act("ungroup", () => S.ungroup(its.map(i => i.id)));
       act("dup", () => S.duplicate(its.map(i => i.id)));
       act("del", () => S.remove(its.map(i => i.id)));
       act("dimcc", () => { S.addPath("dim", [G.center(its[0]), G.center(its[1])]); });
@@ -228,6 +328,38 @@
       this.msg(`Crash barrière : ${C().summary(it)}`);
     },
 
+    /* ---------- liste des objets (par catégorie et groupe) ---------- */
+    renderObjects() {
+      const box = $("tab-objects"), q = this.objFilter || "";
+      const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const its = S.doc.items.filter(it => it.type !== "dim").filter(it => { const d = C().get(it.type) || {}; return !q || norm([it.ref, d.name, it.props && it.props.nom, (it.note || {}).fournisseur, d.cat].join(" ")).includes(norm(q)); });
+      const groups = S.doc.groups || {}, sel = new Set(S.sel);
+      const row = it => { const d = C().get(it.type) || {}; return `<div class="obj ${sel.has(it.id) ? "on" : ""}" data-o="${it.id}"><span class="sw" style="background:${it.color}"></span><span class="nm"><b>${esc(it.ref || "")}</b> ${esc((it.props && it.props.nom) || d.name)}<i>${esc(C().summary(it))}</i></span><button data-oa="hide" title="Afficher / masquer">${it.hidden ? "🙈" : "👁"}</button><button data-oa="lock" title="Verrouiller">${it.locked ? "🔒" : "🔓"}</button></div>`; };
+      let h = `<input id="obj-q" type="search" placeholder="Rechercher (réf., nom, fournisseur…)" value="${esc(q)}" style="width:100%;margin-bottom:8px">`;
+      const inGroup = {};
+      its.forEach(it => { if (it.group && groups[it.group]) (inGroup[it.group] = inGroup[it.group] || []).push(it); });
+      Object.entries(inGroup).forEach(([g, list]) => { h += `<details open class="objgrp"><summary>🔗 <input data-gname="${g}" value="${esc(groups[g])}" title="Nom du groupe"> <i>${list.length}</i> <button data-gsel="${g}">Sélectionner</button></summary>${list.map(row).join("")}</details>`; });
+      const cats = {};
+      its.filter(it => !(it.group && groups[it.group])).forEach(it => { const c = (C().get(it.type) || {}).cat || "Autres"; (cats[c] = cats[c] || []).push(it); });
+      Object.entries(cats).sort().forEach(([c, list]) => { h += `<details ${q || list.length < 25 ? "open" : ""}><summary><b>${esc(c)}</b> <i>${list.length}</i></summary>${list.map(row).join("")}</details>`; });
+      if (!its.length) h += '<p class="muted">Aucun objet.</p>';
+      h += `<p class="muted">Clic = sélectionner et centrer · Maj+clic = ajouter à la sélection · <b>Ctrl+G</b> = grouper la sélection, <b>Ctrl+Maj+G</b> = dissocier.</p>`;
+      box.innerHTML = h;
+      const inp = $("obj-q");
+      inp.oninput = () => { this.objFilter = inp.value; const pos = inp.selectionStart; this.renderObjects(); const n = $("obj-q"); n.focus(); n.setSelectionRange(pos, pos); };
+      box.querySelectorAll("[data-o]").forEach(r => r.onclick = e => {
+        const it = S.item(r.dataset.o); if (!it) return;
+        const a = e.target.dataset && e.target.dataset.oa;
+        if (a === "hide") { it.hidden = !it.hidden; if (it.hidden) S.sel = S.sel.filter(x => x !== it.id); S.commit(); return; }
+        if (a === "lock") { it.locked = !it.locked; S.commit(); return; }
+        S.select(e.shiftKey ? [...new Set(S.sel.concat(it.id))] : [it.id]);
+        const b = G.itemBBox(it), v = FP.view, c = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2], sz = v.size();
+        v.x = sz.w / 2 - c[0] * v.s; v.y = sz.h / 2 - c[1] * v.s; v.render();
+      });
+      box.querySelectorAll("[data-gsel]").forEach(b => b.onclick = e => { e.preventDefault(); S.select(S.doc.items.filter(i => i.group === b.dataset.gsel).map(i => i.id)); });
+      box.querySelectorAll("[data-gname]").forEach(i => { i.onclick = e => e.preventDefault(); i.onkeydown = e => e.stopPropagation(); i.onchange = () => { S.doc.groups[i.dataset.gname] = i.value; S.commit(); }; });
+    },
+
     /* ---------- calques ---------- */
     renderLayers() {
       const box = $("tab-layers");
@@ -256,11 +388,44 @@
         ${this.field("Symboles sécurité", `<select id="doc-sym">${[1, 1.5, 2, 3, 4].map(k => `<option value="${k}" ${+(S.doc.symbolScale || 1) === k ? "selected" : ""}>${k === 1 ? "taille réelle" : "× " + String(k).replace(".", ",")}</option>`).join("")}</select>`)}
         ${this.field("Taille des cartes (m)", `<input type="number" step="0.1" id="doc-card" value="${S.doc.cardSize || 0.8}">`)}
         ${this.field("Géoréférence", g ? `${g.lat.toFixed(6)}, ${g.lon.toFixed(6)} <span class="muted">(point 0,0)</span>` : '<span class="muted">aucune — ajoutez une carte en ligne</span>')}
-      </div><p class="muted">Le projet est sauvegardé automatiquement dans ce navigateur. Utilisez « Enregistrer » pour obtenir un fichier à partager.</p>`;
+      </div>${this.rulesHtml()}<p class="muted">Le projet est sauvegardé automatiquement dans ce navigateur. Utilisez « Enregistrer » pour obtenir un fichier à partager.</p>`;
       box.querySelectorAll("[data-m]").forEach(el => el.addEventListener("change", () => { S.doc.meta[el.dataset.m] = el.value; S.commit(); }));
       $("doc-north").onchange = e => { S.doc.north = parseFloat(e.target.value) || 0; S.commit(); };
       $("doc-sym").onchange = e => { S.doc.symbolScale = parseFloat(e.target.value) || 1; S.commit(); };
       $("doc-card").onchange = e => { S.doc.cardSize = parseFloat(e.target.value) || 0.8; S.commit(); };
+      // réglementation : pays, salle / plein air, paramètres
+      box.querySelectorAll("[data-r]").forEach(el => el.addEventListener("change", () => {
+        const o = FP.rules.opts(S.doc), path = el.dataset.r.split(".");
+        const v = el.type === "checkbox" ? el.checked : el.type === "number" ? parseFloat(el.value) : el.value;
+        if (el.type === "number" && !isFinite(v)) return;
+        if (path.length === 2) o[path[0]][path[1]] = v; else o[path[0]] = path[0] === "outdoor" ? v === "1" : v;
+        S.doc.rules = o; S.commit();
+      }));
+    },
+
+    rulesHtml() {
+      const o = FP.rules.opts(S.doc), r = FP.rules.rule(o), t = FP.report.totals(), sa = FP.report.sanitary(), need = FP.rules.sanitaryNeeds(t.capacity, o), sr = o.sanitary;
+      const n = (k, v, step) => `<input type="number" step="${step || 1}" data-r="${k}" value="${v}" style="width:80px">`;
+      return `<div class="sect"><h4 style="margin:0 0 6px">🚒 Réglementation évacuation</h4><div class="form">
+        ${this.field("Pays / règle", `<select data-r="country">${Object.entries(FP.rules.EXIT_RULES).map(([k, x]) => `<option value="${k}" ${k === o.country ? "selected" : ""}>${x.flag} ${esc(x.name)}</option>`).join("")}</select>`)}
+        ${this.field("Configuration", `<select data-r="outdoor"><option value="1" ${o.outdoor ? "selected" : ""}>Plein air</option><option value="0" ${o.outdoor ? "" : "selected"}>Salle / chapiteau fermé</option></select>`)}
+        ${o.country === "UK" ? this.field("Temps d'évacuation (min)", n("evacMin", o.evacMin, 0.5) + ' <span class="muted">2,5 (risque élevé) → 8 (faible)</span>') : ""}
+        ${o.country === "CUSTOM" ? this.field("Pers. par mètre", n("custom.perM", o.custom.perM)) + this.field("Largeur min. comptée (m)", n("custom.minW", o.custom.minW, 0.05)) + this.field("Max. avec 1 seule sortie", n("custom.single", o.custom.single)) + this.field("Plus grande sortie bloquée", `<input type="checkbox" data-r="custom.discount" ${o.custom.discount ? "checked" : ""}>`) : ""}
+      </div>
+      <p class="muted">${esc(r.short)}.</p>
+      <div class="distbox"><div>Capacité max. permise par les sorties du plan : <b>${t.exitCap === Infinity ? "—" : t.exitCap + " pers."}</b></div><div>Effectif des zones public : <b>${t.capacity} pers.</b> ${t.capacity > t.exitCap ? '<span style="color:var(--danger)">⚠ dépasse la capacité des sorties</span>' : ""}</div></div>
+      <h4 style="margin:10px 0 6px">🚻 Sanitaires & eau (repères)</h4><div class="form">
+        ${this.field("Part de femmes (%)", n("sanitary.women", sr.women))}
+        ${this.field("1 WC femmes pour", n("sanitary.wcF", sr.wcF) + " pers.")}
+        ${this.field("1 WC hommes pour", n("sanitary.wcM", sr.wcM) + " pers.")}
+        ${this.field("1 urinoir pour", n("sanitary.urinal", sr.urinal) + " hommes")}
+        ${this.field("1 WC PMR pour", n("sanitary.pmrPer", sr.pmrPer) + " WC")}
+        ${this.field("1 robinet d'eau pour", n("sanitary.taps", sr.taps) + " pers.")}
+        ${this.field("1 lave-mains pour", n("sanitary.handwash", sr.handwash) + " WC")}
+      </div>
+      <table class="tbl small"><tr><th></th><th>Sur le plan</th><th>Requis (${t.capacity} pers.)</th></tr>
+        ${[["WC", sa.wc, need.wc], ["dont PMR", sa.pmr, need.pmr], ["Places d'urinoir", sa.urinal, need.urinal], ["Robinets eau potable", sa.taps, need.taps], ["Lave-mains", sa.handwash, need.handwash]].map(([a, h, q]) => `<tr><td>${a}</td><td>${h < q ? `<b style="color:var(--danger)">${h}</b>` : h}</td><td>${q}</td></tr>`).join("")}</table>
+      <p class="muted">Repères indicatifs (Purple Guide, événement > 6 h). Augmentez pour : alcool, chaleur, longue durée, camping. Le service prévention / l'autorité locale restent seuls juges.</p></div>`;
     },
   });
 })(typeof window !== "undefined" ? window : globalThis);

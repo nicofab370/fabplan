@@ -17,6 +17,7 @@
   </div>
   <div class="grp">
     <button data-cmd="bg" class="accent" title="Fond de plan : carte en ligne (adresse), image, PDF">🗺 Fond de plan</button>
+    <button data-cmd="maprot" title="Faire tourner la carte pour aligner les rues / bâtiments sur la grille">🧭 Orienter</button>
   </div>
   <div class="grp">
     <button data-cmd="undo" title="Annuler (Ctrl+Z)">↶</button>
@@ -35,6 +36,7 @@
     <label class="chk"><input type="checkbox" id="opt-cards" checked> Cartes</label>
   </div>
   <div class="grp right">
+    <button data-cmd="share" title="Lien de consultation en lecture seule (client, prestataires, sécurité)">🔗 Partager</button>
     <button data-cmd="report" title="Quantitatif, liste d'implantation, contrôle sécurité">📋 Rapport</button>
     <button data-cmd="png" title="Exporter une image PNG">PNG</button>
     <button data-cmd="print" class="primary" title="Mise en page PDF avec cartouche, légende, échelle">🖨 Plan PDF</button>
@@ -59,6 +61,8 @@
     </svg>
     <div id="hint" class="hidden"></div>
     <div id="bgbar" class="hidden"></div>
+    <div id="robar" class="hidden"></div>
+    <div id="rotbar" class="hidden"></div>
     <div id="zoombox">
       <button data-cmd="zoomout" title="Zoom arrière">−</button>
       <select id="scale-select" title="Échelle écran">
@@ -74,10 +78,12 @@
   <aside id="right">
     <div class="tabs">
       <button data-tab="props" class="on">Propriétés</button>
+      <button data-tab="objects">Objets</button>
       <button data-tab="layers">Calques</button>
       <button data-tab="doc">Projet</button>
     </div>
     <div id="tab-props" class="tab"></div>
+    <div id="tab-objects" class="tab hidden"></div>
     <div id="tab-layers" class="tab hidden"></div>
     <div id="tab-doc" class="tab hidden"></div>
   </aside>
@@ -93,7 +99,7 @@
 <div id="modal" class="hidden"><div class="box"><button class="x" data-close>×</button><div id="modal-body"></div></div></div>
 <div id="sheet-wrap" class="hidden"></div>
 <input type="file" id="file-open" accept=".json,application/json" class="hidden">
-<input type="file" id="file-bg" accept="image/*,application/pdf,.pdf" class="hidden">
+<input type="file" id="file-bg" accept="image/*,application/pdf,.pdf,.dxf,.dwg" class="hidden">
 
 <script src="js/geom.js"></script>
 <script src="js/catalog.js"></script>
@@ -102,6 +108,9 @@
 <script src="js/tools.js"></script>
 <script src="js/background.js"></script>
 <script src="js/vector.js"></script>
+<script src="js/proj.js"></script>
+<script src="js/dxf.js"></script>
+<script src="js/rules.js"></script>
 <script src="js/report.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/demo.js"></script>
