@@ -75,7 +75,7 @@
     tableHtml(B) {
       const row = r => r.k === "piece"
         ? `<tr><td><i class="sw" style="background:${r.col}"></i></td><td>${r.ref ? `<b>${esc(r.ref)}</b> ` : ""}Élément droit</td><td>${esc((r.serie ? r.serie + " " : "") + r.sec)}</td><td>${T().wLabel(r.b)}</td><td><b>${G.fmt(r.len)} m</b></td><td class="n"><b>${r.n}</b></td><td class="n">${G.fmt(r.kg / r.n, 1)}</td><td class="n">${G.fmt(r.kg, 1)}</td></tr>`
-        : r.k === "cube" ? `<tr><td><i class="sw" style="background:${r.col}"></i></td><td>Cube / angle${r.serie ? " " + esc(r.serie) : ""}</td><td>—</td><td>${T().wLabel(r.b)}</td><td>—</td><td class="n"><b>${r.n}</b></td><td class="n">${G.fmt(r.kg / r.n, 1)}</td><td class="n">${G.fmt(r.kg, 1)}</td></tr>`
+        : r.k === "cube" ? `<tr><td><i class="sw" style="background:${r.col}"></i></td><td${r.ok === false ? ' style="color:#c2410c;font-weight:700"' : ""}>${esc(r.label || "Cube / angle")}${r.serie ? " " + esc(r.serie) : ""}${r.ok === false ? " ⚠" : ""}</td><td>—</td><td>${T().wLabel(r.b)}</td><td>—</td><td class="n"><b>${r.n}</b></td><td class="n">${G.fmt(r.kg / r.n, 1)}</td><td class="n">${G.fmt(r.kg, 1)}</td></tr>`
           : `<tr><td><i class="sw" style="background:${r.col}"></i></td><td>Embase / plaque de pied</td><td>—</td><td>${Math.round(r.s * 100)} cm</td><td>—</td><td class="n"><b>${r.n}</b></td><td class="n">${G.fmt(r.kg / r.n, 1)}</td><td class="n">${G.fmt(r.kg, 1)}</td></tr>`;
       return `<table class="st-tab"><thead><tr><th></th><th>Pièce</th><th>Section</th><th>Largeur</th><th>Longueur</th><th>Qté</th><th>kg/u</th><th>kg</th></tr></thead><tbody>${B.rows.map(row).join("")}</tbody>
         <tfoot><tr><td></td><td colspan="4">Total : ${G.fmt(B.length, 1)} m de truss${B.towers ? ` · ${B.towers} pied(s)/tour(s)` : ""}</td><td></td><td></td><td class="n"><b>≈ ${Math.round(B.weight)} kg</b></td></tr></tfoot></table>`;
@@ -123,7 +123,7 @@
     csv(items) {
       const B = T().bom(items);
       const rows = [["Référence", "Série", "Pièce", "Section", "Largeur (cm)", "Longueur (m)", "Couleur", "Quantité", "Poids unitaire (kg)", "Poids total (kg)"]].concat(B.rows.map(r => [
-        r.ref || "", r.serie || "", r.k === "piece" ? "Élément droit" : r.k === "cube" ? "Cube" : "Embase", r.sec || "", Math.round((r.b || r.s) * 100), r.len ? String(r.len).replace(".", ",") : "", r.col, r.n, G.fmt(r.kg / r.n, 1), G.fmt(r.kg, 1)]));
+        r.ref || "", r.serie || "", r.k === "piece" ? "Élément droit" : r.k === "cube" ? (r.label || "Cube") : "Embase", r.sec || "", Math.round((r.b || r.s) * 100), r.len ? String(r.len).replace(".", ",") : "", r.col, r.n, G.fmt(r.kg / r.n, 1), G.fmt(r.kg, 1)]));
       rows.push(["Total", "", "", "", "", G.fmt(B.length, 2), "", "", "", G.fmt(B.weight, 1)]);
       return "﻿" + rows.map(l => l.map(v => `"${String(v).replace(/"/g, '""')}"`).join(";")).join("\r\n");
     },
@@ -141,7 +141,7 @@
       let ly = y + rowH[0] + rowH[1] + 70, lx = 10;
       T().STD.forEach(l => { out += `<rect x="${lx}" y="${ly - 11}" width="14" height="14" fill="${T().colorOf(l)}"/><text x="${lx + 18}" y="${ly}" font-family="Arial" font-size="12">${G.fmt(l)} m</text>`; lx += 70; });
       ly += 26;
-      B.rows.forEach(r => { out += `<rect x="10" y="${ly - 11}" width="14" height="14" fill="${r.col}"/><text x="30" y="${ly}" font-family="Arial" font-size="12">${r.n} × ${r.k === "piece" ? `${r.ref ? esc(r.ref) + " · " : ""}${esc(r.sec)} ${T().wLabel(r.b)} — ${G.fmt(r.len)} m` : r.k === "cube" ? `cube ${T().wLabel(r.b)}` : `embase ${Math.round(r.s * 100)} cm`} (${G.fmt(r.kg, 1)} kg)</text>`; ly += 18; });
+      B.rows.forEach(r => { out += `<rect x="10" y="${ly - 11}" width="14" height="14" fill="${r.col}"/><text x="30" y="${ly}" font-family="Arial" font-size="12">${r.n} × ${r.k === "piece" ? `${r.ref ? esc(r.ref) + " · " : ""}${esc(r.sec)} ${T().wLabel(r.b)} — ${G.fmt(r.len)} m` : r.k === "cube" ? `${esc(r.label || "cube")} ${esc(r.serie || "")} ${T().wLabel(r.b)}` : `embase ${Math.round(r.s * 100)} cm`} (${G.fmt(r.kg, 1)} kg)</text>`; ly += 18; });
       out += `<text x="10" y="${ly + 6}" font-family="Arial" font-size="13" font-weight="700">Total ≈ ${Math.round(B.weight)} kg · ${G.fmt(B.length, 1)} m de truss (poids indicatifs)</text>`;
       return `<svg xmlns="http://www.w3.org/2000/svg" width="${2 * W + 40}" height="${ly + 30}" viewBox="0 0 ${2 * W + 40} ${ly + 30}" style="background:#fff"><rect width="100%" height="100%" fill="#fff"/>${out}</svg>`;
     },

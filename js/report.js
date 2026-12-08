@@ -30,7 +30,7 @@
     qtyText(r) {
       const d = C().get(r.type);
       if (d.auto === "cableramp") return `${r.n} passage(s) · ${r.modules} modules${r.ends ? ` + ${r.ends} embouts` : ""} · ≈ ${Math.round(r.weight)} kg`;
-      if (d.truss) return `${r.n} · ${r.pieces} élément(s) = ${G.fmt(r.length, 1)} m${r.cubes ? ` · ${r.cubes} cubes` : ""} · ≈ ${Math.round(r.weight)} kg (détail : 🏗 Structure)`;
+      if (d.truss) return `${r.n} · ${r.pieces} élément(s) = ${G.fmt(r.length, 1)} m${r.cubes ? ` · ${r.cubes} coins / cubes` : ""} · ≈ ${Math.round(r.weight)} kg (détail : 🏗 Structure)`;
       if (d.ramp) return `${r.units} ${d.unit} de ${G.fmt(d.module)} m${r.ends ? ` + ${r.ends} embouts` : ""} · ${G.fmt(r.length, 1)} m · ≈ ${Math.round(r.weight)} kg`;
       if (d.kind === "barrier") return `${r.units} ${d.unit}${r.feet ? ` · ${r.feet} plots` : ""}${r.clamps ? ` · ${r.clamps} colliers` : ""} · ${G.fmt(r.length, 1)} m`;
       if (d.kind === "zone") return `${r.n} zone(s) · ${G.fmt(r.area, 0)} m²${d.per ? ` · ${r.places} ${d.per.unit}` : ""}${r.capacity ? ` · ${r.capacity} pers.` : ""}`;
@@ -119,6 +119,11 @@
       const shapes = new Map(its.map(i => [i.id, G.outline(i)]));
       const sh = i => shapes.get(i.id);
 
+      // 0 bis. truss : coins dont l'angle n'existe pas au catalogue
+      if (FP.truss) {
+        const tj = FP.truss.joints(its).filter(j => !j.ok);
+        if (tj.length) add("warn", `Truss : ${tj.length} coin(s) hors catalogue`, tj.map(j => j.label).join(" ; ") + ". Angles possibles : 2 directions à " + FP.truss.ANG2.filter(a => a < 180).join("°, ") + "° ; 3 directions ou plus seulement à 90°. Redressez le tracé ou prévoyez une pièce sur mesure.", [...new Set(tj.flatMap(j => j.ids))]);
+      }
       // 0. barrières : éléments de longueur fixe, chevauchements non voulus
       its.filter(i => (C().get(i.type) || {}).kind === "barrier").forEach(b => {
         const q = C().quantities(b);

@@ -99,7 +99,8 @@
     const vv = vert ? v : [-dir[1], dir[0], 0];
     return { k: "piece", len, sec, b, vert: !!vert, serie: build.serie, ref: build.serie ? refOf(build.serie, len) : "", o: [xy[0], xy[1], vert ? z : z + lift(sec, b)], u, v: vv, n, off: offs(sec, b, vert), col: colorOf(len) };
   }
-  const cubeP = (xy, z, b, a) => ({ k: "cube", c: [xy[0], xy[1], z + b / 2], s: b, a, col: CUBE_COL });
+  /* cube / coin : dirs = directions (3D, unitaires) des éléments qui s'y raccordent → type de coin */
+  const cubeP = (xy, z, b, a, dirs) => ({ k: "cube", c: [xy[0], xy[1], z + b / 2], s: b, a, col: CUBE_COL, dirs: dirs || [], serie: build.serie });
   const baseP = (xy, z, s, a) => ({ k: "base", c: [xy[0], xy[1], z], s, a, col: BASE_COL });
 
   /* segments 3D d'une pièce : c = membrures / cadres, d = diagonales */
@@ -131,12 +132,12 @@
     const a = ((it.rot || 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
     return { p: (x, y) => [it.x + c * x - s * y, it.y + s * x + c * y], r: (x, y) => [c * x - s * y, s * x + c * y], a };
   }
-  function tower(F, cx, cy, z0, H, cube, plate, sec, b, av, out) {
+  function tower(F, cx, cy, z0, H, cube, plate, sec, b, av, out, extra) {
     if (plate) out.push(baseP(F.p(cx, cy), z0, plate, F.a));
     let z = z0 + (plate ? 0.012 : 0);
     const dec = decompose(H, av); // H = hauteur du fût (éléments verticaux)
     dec.list.forEach(len => { out.push(piece(F.p(cx, cy), z, F.r(1, 0), len, sec, b, true)); z += len; });
-    if (cube) out.push(cubeP(F.p(cx, cy), z, b, F.a));
+    if (cube) out.push(cubeP(F.p(cx, cy), z, b, F.a, (dec.list.length ? [[0, 0, -1]] : []).concat((extra || []).map(([x, y]) => { const r = F.r(x, y); return [r[0], r[1], 0]; }))));
     return { top: z, dec };
   }
   function beam(F, x0, y0, dx, dy, z, dec, sec, b, out) {
@@ -164,7 +165,7 @@
       case "goal": {
         const H = +p.hauteur || 4, bd = decompose(Math.max(0, +p.portee || 8), av), S = bd.sum + b;
         let zt = 0;
-        [-1, 1].forEach(sx => { zt = tower(F, (sx * S) / 2, 0, z0, H, true, plate, sec, b, av, out).top; });
+        [-1, 1].forEach(sx => { zt = tower(F, (sx * S) / 2, 0, z0, H, true, plate, sec, b, av, out, [[-sx, 0]]).top; });
         beam(F, -S / 2 + b / 2, 0, 1, 0, zt, bd, sec, b, out);
         Object.assign(info, { S: bd.sum, H: zt + b - z0, clear: zt - z0, top: zt + b, beamList: bd.list, short: bd.short }); break;
       }
@@ -172,7 +173,7 @@
         const H = +p.hauteur || 5, bx = decompose(Math.max(0, +p.portee || 10), av), by = decompose(Math.max(0, +p.profondeur || 8), av);
         const X = bx.sum + b, Y = by.sum + b;
         let zt = 0;
-        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { zt = tower(F, (sx * X) / 2, (sy * Y) / 2, z0, H, true, plate, sec, b, av, out).top; });
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => { zt = tower(F, (sx * X) / 2, (sy * Y) / 2, z0, H, true, plate, sec, b, av, out, [[-sx, 0], [0, -sy]]).top; });
         [-1, 1].forEach(sy => beam(F, -X / 2 + b / 2, (sy * Y) / 2, 1, 0, zt, bx, sec, b, out));
         [-1, 1].forEach(sx => beam(F, (sx * X) / 2, -Y / 2 + b / 2, 0, 1, zt, by, sec, b, out));
         Object.assign(info, { X: bx.sum, Y: by.sum, H: zt + b - z0, clear: zt - z0, top: zt + b, short: bx.short + by.short }); break;
@@ -182,7 +183,8 @@
         P.forEach((v, i) => {
           const nb = P[i + 1] || (it.closed ? P[0] : P[i - 1]);
           const a = nb ? Math.atan2(nb[1] - v[1], nb[0] - v[0]) : 0;
-          out.push(cubeP(v, z0, b, a));
+          const nbs = [i > 0 ? P[i - 1] : it.closed ? P[P.length - 1] : null, i < P.length - 1 ? P[i + 1] : it.closed ? P[0] : null].filter(q => q && G.dist(q, v) >= b + 0.01);
+          out.push(cubeP(v, z0, b, a, nbs.map(q => { const L = G.dist(q, v); return [(q[0] - v[0]) / L, (q[1] - v[1]) / L, 0]; })));
         });
         segs.forEach(([a, c]) => {
           const L = G.dist(a, c); if (L < b + 0.01) return;
@@ -198,6 +200,43 @@
     build.serie = null;
     return { parts: out, info };
   }
+  /* ---------- coins : type de pièce selon les directions raccordées ----------
+     angles 2 directions disponibles au catalogue (coins 2 voies) ; au-delà de 2 directions, uniquement à 90° (boîte / cube universel) */
+  const ANG2 = [45, 60, 90, 120, 135, 180];
+  const angDeg = (u, v) => (Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))) * 180) / Math.PI;
+  const uniq = dirs => dirs.reduce((a, d) => (a.some(e => angDeg(e, d) < 5) ? a : a.concat([d])), []);
+  function corner(dirsIn) {
+    const dirs = uniq(dirsIn), n = dirs.length, vert = dirs.filter(d => Math.abs(d[2]) > 0.9).length, hor = dirs.filter(d => Math.abs(d[2]) <= 0.9);
+    const angs = [];
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) angs.push(angDeg(dirs[i], dirs[j]));
+    const near = (a, list) => list.some(x => Math.abs(a - x) <= 2);
+    if (n <= 1) return { n, label: n ? "Cube d'extrémité" : "Cube seul", ok: true, code: n ? "E" : "B" };
+    if (n === 2) {
+      const a = Math.round(angs[0]);
+      if (a >= 178) return { n, label: "Cube de jonction (droit)", ok: true, code: "J", ang: 180 };
+      const k = ANG2.find(x => Math.abs(a - x) <= 2);
+      return { n, label: k ? `Coin 2 directions ${k}°${vert ? " (vertical)" : ""}` : `Coin 2 directions ${a}° (hors catalogue)`, ok: !!k, code: k ? "C2-" + k : "X", ang: k || a };
+    }
+    const ortho = angs.every(a => near(a, [90, 180]));
+    if (!ortho) return { n, label: `Jonction ${n} directions, angle hors catalogue (${angs.map(a => Math.round(a) + "°").filter(a => a !== "90°" && a !== "180°").join(", ")})`, ok: false, code: "X" };
+    const flat = !vert, opp = angs.filter(a => a > 178).length;
+    let label;
+    if (n === 3) label = flat ? "T 3 directions" : opp ? "T 3 directions (3D)" : "Coin 3 directions (3D)";
+    else if (n === 4) label = flat ? "Croix 4 directions" : opp >= 2 ? "Croix 4 directions (3D)" : "Coin 4 directions (3D)";
+    else label = `Jonction ${n} directions (3D)`;
+    return { n, label, ok: true, code: "C" + n + (flat ? "" : "D") + "-" + opp };
+  }
+  /* fusion des cubes de plusieurs éléments au même endroit (ligne qui arrive sur une tour, lignes qui se croisent) */
+  function joints(items) {
+    const J = [];
+    items.filter(isTruss).forEach(it => build(it, false).parts.filter(p => p.k === "cube").forEach(c => {
+      const j = J.find(o => o.serie === c.serie && Math.abs(o.s - c.s) < 0.01 && Math.hypot(o.c[0] - c.c[0], o.c[1] - c.c[1], o.c[2] - c.c[2]) < c.s * 0.6);
+      if (j) { j.dirs = j.dirs.concat(c.dirs); j.ids.push(it.id); }
+      else J.push({ c: c.c, s: c.s, serie: c.serie, dirs: c.dirs.slice(), ids: [it.id] });
+    }));
+    J.forEach(j => Object.assign(j, corner(j.dirs)));
+    return J;
+  }
   function nearestLen(L, list) { return list.reduce((a, l) => (Math.abs(l - L) < Math.abs(a - L) ? l : a), list[0]); }
   const isTruss = it => !!(it && C.by[it.type] && C.by[it.type].truss);
 
@@ -208,7 +247,11 @@
     parts.forEach(pt => {
       let key, kg, row;
       if (pt.k === "piece") { key = `P|${pt.sec}|${cm(pt.b)}|${cm(pt.len)}|${pt.serie || ""}`; kg = pt.len * kgm(pt.sec, pt.b, pt.serie); q.length += pt.len; q.pieces++; row = { k: "piece", sec: pt.sec, b: pt.b, len: pt.len, col: pt.col, serie: pt.serie, ref: pt.ref }; }
-      else if (pt.k === "cube") { key = `C|${cm(pt.s)}|${info.serie}`; kg = cubeKg(pt.s); q.cubes++; row = { k: "cube", b: pt.s, col: CUBE_COL, serie: info.serie, ref: `Cube ${info.serie}` }; }
+      else if (pt.k === "cube") {
+        const co = corner(pt.dirs || []);
+        key = `C|${cm(pt.s)}|${info.serie}|${co.label}`; kg = cubeKg(pt.s); q.cubes++; if (!co.ok) q.badCorners = (q.badCorners || 0) + 1;
+        row = { k: "cube", b: pt.s, col: co.ok ? CUBE_COL : "#f97316", serie: info.serie, ref: `${info.serie} ${co.label}`, label: co.label, ok: co.ok };
+      }
       else { key = `B|${cm(pt.s)}`; kg = plateKg(pt.s); q.bases++; row = { k: "base", s: pt.s, col: BASE_COL }; }
       q.weight += kg;
       const r = q.bom[key] || (q.bom[key] = Object.assign(row, { n: 0, kg: 0 }));
@@ -223,16 +266,24 @@
     items.filter(isTruss).forEach(it => {
       const q = quantities(it); weight += q.weight; length += q.length;
       const t = C.by[it.type].truss; towers += t === "tower" ? 1 : t === "goal" ? 2 : t === "grid" ? 4 : 0;
-      Object.entries(q.bom).forEach(([k, r]) => { const o = rows[k] || (rows[k] = Object.assign({}, r, { n: 0, kg: 0 })); o.n += r.n; o.kg += r.kg; });
+      // les coins sont recomptés plus bas, fusionnés entre éléments
+      Object.entries(q.bom).forEach(([k, r]) => { if (r.k === "cube") { weight -= r.kg; return; } const o = rows[k] || (rows[k] = Object.assign({}, r, { n: 0, kg: 0 })); o.n += r.n; o.kg += r.kg; });
+    });
+    const J = joints(items);
+    J.forEach(j => {
+      const k = `C|${cm(j.s)}|${j.serie}|${j.label}`, kg = cubeKg(j.s);
+      const o = rows[k] || (rows[k] = { k: "cube", b: j.s, col: j.ok ? CUBE_COL : "#f97316", serie: j.serie, ref: `${j.serie} ${j.label}`, label: j.label, ok: j.ok, n: 0, kg: 0 });
+      o.n++; o.kg += kg; weight += kg;
     });
     const ord = { piece: 0, cube: 1, base: 2 };
     const list = Object.values(rows).sort((a, b) => ord[a.k] - ord[b.k] || String(a.serie || "").localeCompare(String(b.serie || "")) || SECS.indexOf(a.sec) - SECS.indexOf(b.sec) || (a.b || a.s) - (b.b || b.s) || (b.len || 0) - (a.len || 0));
-    return { rows: list, weight: +weight.toFixed(1), length: +length.toFixed(2), towers };
+    return { rows: list, weight: +weight.toFixed(1), length: +length.toFixed(2), towers, joints: J, bad: J.filter(j => !j.ok) };
   }
 
+  const cornerText = q => Object.values(q.bom).filter(r => r.k === "cube").map(r => `${r.n}× ${r.label}`).join(", ");
   function summary(it) {
     const d = C.by[it.type], p = it.props || {}, q = quantities(it), i = q.info, s = `${i.serie} ${i.sec.toLowerCase()} ${wLabel(i.b)}`;
-    const warn = q.short > 0.004 ? ` — ⚠ manque ${G.fmt(q.short)} m (longueurs dispo)` : "";
+    const warn = (q.short > 0.004 ? ` — ⚠ manque ${G.fmt(q.short)} m (longueurs dispo)` : "") + (q.badCorners ? ` — ⚠ ${q.badCorners} coin(s) hors catalogue` : "");
     const pl = list => list.map(l => G.fmt(l)).join("+");
     switch (d.truss) {
       case "piece": return `${refOf(i.serie, nearestLen(lenOf(p.longueur) || 2, SERIES[i.serie].lens))} · ${s} · ${lLabel(nearestLen(lenOf(p.longueur) || 2, SERIES[i.serie].lens))} ${p.pose === "Verticale" ? "vertical" : "horizontal"} · bas à ${G.fmt(+p.z || 0)} m · ≈ ${G.fmt(q.weight, 1)} kg`;
@@ -240,7 +291,7 @@
       case "tower": return `${s} · fût ${pl(i.vert)} m${p.cube ? " + cube" : ""} · H hors tout ${G.fmt(i.H)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
       case "goal": return `${s} · poutre ${G.fmt(i.S)} m (${pl(i.beamList)}) · sous poutre ${G.fmt(i.clear)} m · H ${G.fmt(i.H)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
       case "grid": return `${s} · poutres ${G.fmt(i.X)} × ${G.fmt(i.Y)} m · sous poutre ${G.fmt(i.clear)} m · H ${G.fmt(i.H)} m · ${q.pieces} éléments · ≈ ${Math.round(q.weight)} kg${warn}`;
-      case "line": return `${s} · ${G.fmt(q.length, 2)} m de truss + ${q.cubes} cubes · à ${G.fmt(+p.z || 0)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
+      case "line": return `${s} · ${G.fmt(q.length, 2)} m de truss + ${q.cubes} coin(s) (${cornerText(q)}) · à ${G.fmt(+p.z || 0)} m · ≈ ${Math.round(q.weight)} kg${warn}`;
     }
     return s;
   }
@@ -297,6 +348,7 @@
   function pathDraw(it) {
     const { parts, info } = build(it, false), p = it.props || {};
     let s = svg(parts, topProj, topDepth, {});
+    parts.filter(pt => pt.k === "cube" && !corner(pt.dirs).ok).forEach(pt => { s += `<circle cx="${n3(pt.c[0])}" cy="${n3(pt.c[1])}" r="${n3(pt.s * 1.4)}" fill="none" stroke="#f97316" stroke-width="0.1" stroke-dasharray="0.12 0.08"/>`; });
     (info.gaps || []).forEach(([a, b]) => { s += `<path d="M${n3(a[0])} ${n3(a[1])}L${n3(b[0])} ${n3(b[1])}" stroke="#dc2626" stroke-width="0.12" stroke-dasharray="0.1 0.08"/>`; });
     let best = null, bl = -1;
     G.segs(it.pts, it.closed).forEach(([a, b]) => { const l = G.dist(a, b); if (l > bl) { bl = l; best = [a, b]; } });
@@ -382,6 +434,6 @@
     return [last[0] + ((p[0] - last[0]) / L) * L2, last[1] + ((p[1] - last[1]) / L) * L2];
   }
 
-  FP.truss = { SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
+  FP.truss = { corner, joints, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, footprint, kgm, cubeKg, plateKg, wLabel };
   if (typeof module !== "undefined") module.exports = FP.truss;
 })(typeof window !== "undefined" ? window : globalThis);
