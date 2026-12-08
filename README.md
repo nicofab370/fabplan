@@ -44,6 +44,9 @@ Cliquez **Exemple** pour voir un plan complet.
    - **sorties de secours**, extincteurs, poteaux incendie, poste de secours, DAE, point de rassemblement, stewards
    - **sanitaires, eau & déchets** : WC, WC PMR, urinoirs, bloc sanitaire, lave-mains, douches, **points d'eau potable**, raccordement eau / égout, poubelles, conteneurs
    - entrées / contrôles, sorties, **accès pompiers**, parkings, point de référence, textes
+- **Épaisseur des traits** (barre d'outils) : curseur « Traits » de 20 % à 150 %, touches **[** et **]**. Avec « suivant le zoom », les traits s'affinent quand on zoome au-delà de 1:190, sinon ils grossiront avec le plan. C'est un réglage d'affichage, mémorisé dans le navigateur. Les PDF et PNG gardent les épaisseurs réelles.
+- **Menus repliés au démarrage** : les catégories de la bibliothèque et de l'onglet Objets s'ouvrent d'un clic, et une recherche les ouvre toutes.
+
 3. **Tracés automatiques** : cliquez l'outil, puis les points sur le plan (double-clic, Entrée ou clic droit pour terminer, clic sur le 1er point pour fermer, Maj pour des angles de 15°).
    - **Alignements prioritaires 0° / 90° / 180° / 270°** : dès que le segment est à moins de 8° de l'horizontale ou de la verticale, il s'y cale (même avec « Aimanter » décoché), même si le curseur est accroché à un objet ou à la grille (l'autre coordonnée de l'accroche est gardée). Un trait violet pointillé le signale. C'est aussi vrai quand on déplace un sommet : il s'aligne sur ses voisins, et entre deux voisins on obtient l'angle droit. La poignée de rotation des objets et des fonds se cale sur 0/90/180/270° à ±5°. **Alt** = tracé ou rotation libre.
    - **Repérage « en face » (carrés et rectangles faciles)** : le point se cale sur le même X ou le même Y qu'un sommet déjà posé du tracé (le 1er point en priorité) ou qu'un coin d'objet voisin. Des guides bleus pointillés le montrent. Pour fermer un rectangle, il suffit de viser à peu près le 4e coin. Une ligne de grille plus proche que l'objet reste prioritaire.
@@ -182,6 +185,7 @@ Comme les architectes :
 | Alt + glisser | Copier |
 | Flèches (Maj) | Déplacer de 10 cm (1 m) |
 | R / Maj+R | Rotation ±90° |
+| [ / ] | Traits plus fins / plus épais (affichage) |
 | Ctrl+Z / Ctrl+Y / Ctrl+D / Ctrl+C / Ctrl+V | Annuler / rétablir / dupliquer / copier / coller |
 | F | Tout voir |
 | Suppr | Supprimer |

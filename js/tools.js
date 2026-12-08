@@ -727,6 +727,7 @@
       else if (lk === "m") this.setTool("draw", "dim");
       else if (lk === "t") this.setTool("text");
       else if (lk === "f") V.fit();
+      else if ((k === "[" || k === "]") && !mod) { const el = document.getElementById("opt-stroke"); if (el) { el.value = Math.max(0.2, Math.min(1.5, +el.value + (k === "]" ? 0.1 : -0.1))); el.dispatchEvent(new Event("input")); FP.ui.msg("Traits " + Math.round(el.value * 100) + " %"); } }
       else if (lk === "r" && S.sel.length) { S.selected().filter(i => !i.pts && !S.locked(i)).forEach(it => { it.rot = ((it.rot || 0) + (e.shiftKey ? -90 : 90) + 360) % 360; }); S.selected().filter(i => FP.fill && FP.fill.isFill(i) && !S.locked(i)).forEach(it => { it.props.angle = ((+it.props.angle || 0) + (e.shiftKey ? -15 : 15) + 360) % 360; }); S.commit(); }
     },
   });

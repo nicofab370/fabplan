@@ -7,7 +7,18 @@
 
   const V = (FP.view = {
     x: 0, y: 0, s: 8,             // écran = monde * s + (x, y) ; s = px par mètre
-    opts: { grid: true, snap: true, labels: true, cards: true },
+    opts: { grid: true, snap: true, labels: true, cards: true, stroke: 1, strokeZoom: true },
+    /* épaisseur des traits à l'écran : réglage utilisateur × facteur de zoom.
+       Les épaisseurs sont en mètres : sans correction, un trait grossit avec le zoom. En mode « suivant le zoom »,
+       au-delà de 1:190 (20 px/m) les traits s'affinent (∝ zoom^-0,6). Les exports PDF / PNG ne sont pas concernés. */
+    strokeK() {
+      const z = this.opts.strokeZoom && this.s > 20 ? Math.pow(20 / this.s, 0.6) : 1;
+      return Math.max(0.05, (+this.opts.stroke || 1) * z);
+    },
+    thin(svg, k) {
+      if (Math.abs(k - 1) < 1e-3) return svg;
+      return svg.replace(/stroke-width="([0-9.eE+-]+)"/g, (m, v) => `stroke-width="${+(+v * k).toPrecision(4)}"`);
+    },
     overlay: "",                  // markup temporaire de l'outil courant (écran)
 
     init() {
@@ -68,7 +79,7 @@
     },
     itemsMarkup(interactive, filter) {
       let out = "";
-      const hw = Math.max(0.6, 10 / this.s);
+      const hw = Math.max(0.6, 10 / this.s), k = interactive ? this.strokeK() : 1;
       this.ordered().filter(filter || (() => true)).forEach(it => {
         const d = FP.catalog.get(it.type);
         if (!d) return;
@@ -90,7 +101,8 @@
           const [rx, ry] = G.rotate([it.x + it.w / 2, it.y + it.h / 2 + fs * 1.05], [it.x, it.y], it.rot || 0);
           ref = `<text class="lbl ref" x="${rx.toFixed(2)}" y="${ry.toFixed(2)}" text-anchor="end" font-size="${fs.toFixed(2)}" font-family="Arial,Helvetica,sans-serif" fill="#334155">${esc(it.ref)}</text>`;
         }
-        out += `<g class="it${S.locked(it) ? " locked" : ""}" data-id="${it.id}">${FP.catalog.draw(it)}${ref}${hit}</g>`;
+        const body = interactive ? this.thin(FP.catalog.draw(it), k) : FP.catalog.draw(it);
+        out += `<g class="it${S.locked(it) ? " locked" : ""}" data-id="${it.id}">${body}${ref}${hit}</g>`;
       });
       return out;
     },
