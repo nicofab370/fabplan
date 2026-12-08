@@ -183,3 +183,8 @@ body.ro #tab-objects input[data-gname] { pointer-events: none; }
 #v3d .v3-sel.on { background: #fff; border: 2px solid #0284c7; border-radius: 8px; padding: 6px 8px; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
 #v3d .v3-sel label { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
 #v3d .v3-sel input { width: 70px; }
+.arrange { display: grid; gap: 4px; margin: 8px 0; }
+.arrange .row { margin-bottom: 2px; }
+.arrange .row button { flex: 1 1 auto; padding: 3px 6px; }
+.arrange label { margin-right: 4px; }
+.muted.small { font-size: 11px; }

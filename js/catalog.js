@@ -254,12 +254,14 @@
     exit(it) {
       const s = Math.min(it.w, it.h);
       return `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="#16a34a" stroke="#fff" stroke-width="${n3(s * 0.05)}"/>` +
-        `<path d="M${n3(-it.w * 0.3)} 0 L${n3(it.w * 0.25)} 0 M${n3(it.w * 0.08)} ${n3(-it.h * 0.25)} L${n3(it.w * 0.3)} 0 L${n3(it.w * 0.08)} ${n3(it.h * 0.25)}" stroke="#fff" stroke-width="${n3(s * 0.12)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+        // flèche à travers l'ouverture, vers l'extérieur (−y local ; +y = côté public / intérieur)
+        `<path d="M0 ${n3(it.h * 0.36)} L0 ${n3(-it.h * 0.3)} M${n3(-it.h * 0.24)} ${n3(-it.h * 0.08)} L0 ${n3(-it.h * 0.36)} L${n3(it.h * 0.24)} ${n3(-it.h * 0.08)}" stroke="#fff" stroke-width="${n3(s * 0.12)}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
     },
     entrance(it, d) {
       const c = it.color;
       return `<rect x="${n3(-it.w / 2)}" y="${n3(-it.h / 2)}" width="${n3(it.w)}" height="${n3(it.h)}" fill="${c}" fill-opacity="0.12" stroke="${c}" stroke-width="0.08" stroke-dasharray="0.4 0.2"/>` +
-        `<path d="M0 ${n3(-it.h / 2)} L0 ${n3(it.h / 2 - 0.2)} M${n3(-Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)} L0 ${n3(it.h / 2 - 0.1)} L${n3(Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)}" stroke="${c}" stroke-width="0.25" fill="none"/>` +
+        // entrée : flèche vers +y (vers l'intérieur) ; sortie public : vers −y (vers l'extérieur)
+        `<path d="M0 ${n3(-it.h / 2)} L0 ${n3(it.h / 2 - 0.2)} M${n3(-Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)} L0 ${n3(it.h / 2 - 0.1)} L${n3(Math.min(0.8, it.w / 4))} ${n3(it.h / 2 - 0.9)}" stroke="${c}" stroke-width="0.25" fill="none"${it.type === "sortie" ? ' transform="scale(1,-1)"' : ""}/>` +
         label({ w: it.w, h: it.h }, it.props.nom || d.short, Math.min(0.9, it.w / 6), c);
     },
     foot(it) {

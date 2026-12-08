@@ -216,6 +216,7 @@
       }
       if (C().OPEN_TYPES.includes(it.type)) {
         const fences = S.doc.items.filter(b => (C().get(b.type) || {}).kind === "barrier" && !C().get(b.type).ramp && C().openingsOf(b).some(o => o.e === it));
+        h += this.field("Sens", `<button data-act="flipopen" title="Retourner la flèche (rotation 180°)">⇅ Inverser le sens</button> <span class="muted">${it.type === "entree" ? "flèche vers l'intérieur" : it.type === "acces_secours" ? "" : "flèche vers l'extérieur"}</span>`);
         h += this.field("Clôture", fences.length ? fences.map(b => `ouverture dans <b>${esc(b.ref || C().get(b.type).name)}</b>`).join(", ") + ` <span class="muted">(éléments retirés automatiquement)</span>` : `<span class="muted">posez-la sur une ligne de Heras / Nadar : elle s'y accroche et ouvre la clôture</span>`);
       }
       if (it.type === "issue" || it.type === "sortie") { const o = FP.rules.opts(S.doc), w = +(it.props.largeur) || Math.max(it.w, it.h); h += this.field("Capacité", `<b>${esc(FP.rules.exitText(w, o))}</b> <span class="muted">(${esc(o.country)})</span>`); }
@@ -292,6 +293,7 @@
       }));
       const act = (k, fn) => { const b = box.querySelector(`[data-act="${k}"]`); if (b) b.onclick = fn; };
       act("rot90", () => { it.rot = ((it.rot || 0) + 90) % 360; S.commit(); });
+      act("flipopen", () => { it.rot = ((it.rot || 0) + 180) % 360; S.commit(); });
       act("dup", () => S.duplicate([it.id]));
       act("del", () => S.remove([it.id]));
       act("front2", () => S.toFront([it.id], true));
@@ -331,8 +333,8 @@
       }
       const q = FP.report.quantities(its);
       h += `<table class="tbl small">${q.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(FP.report.qtyText(r))}</td></tr>`).join("")}</table>`;
+      h += this.arrangeHtml(its);
       h += `<div class="sect actions">${this.surroundHtml()}
-        <div class="row"><button data-act="align-x">Aligner ↕ (même X)</button><button data-act="align-y">Aligner ↔ (même Y)</button></div>
         <div class="row"><button data-act="group">🔗 Grouper (Ctrl+G)</button>${its.some(i => i.group) ? '<button data-act="ungroup">Dissocier</button>' : ""}</div>
         <div class="row"><button data-act="dup">⧉ Dupliquer</button><button data-act="del" class="danger">🗑 Supprimer</button></div></div>`;
       box.innerHTML = h;
@@ -343,9 +345,40 @@
       act("dup", () => S.duplicate(its.map(i => i.id)));
       act("del", () => S.remove(its.map(i => i.id)));
       act("dimcc", () => { S.addPath("dim", [G.center(its[0]), G.center(its[1])]); });
-      const align = k => { const pts = its.filter(i => !i.pts); if (!pts.length) return; const v = pts[0][k]; pts.forEach(i => { i[k] = v; }); S.commit(); };
-      act("align-x", () => align("x"));
-      act("align-y", () => align("y"));
+      this.bindArrange(box, its);
+    },
+
+    /* ---------- aligner / répartir (sélection multiple) ---------- */
+    arrangeHtml(its) {
+      const A = FP.arrange, sx = A.stats(its, "x"), sy = A.stats(its, "y"), n = sx.n, r = v => G.round(Math.max(0, v), 2);
+      const b = (k, t, title, dis) => `<button data-arr="${k}" title="${title}"${dis ? " disabled" : ""}>${t}</button>`;
+      const lk = its.some(i => S.locked(i));
+      return `<div class="sect arrange"><b>Aligner</b>${n < 2 ? ` <span class="muted">(1 seul bloc : groupe entier sélectionné)</span>` : ""}
+        <div class="row">${b("left", "⇤ Gauches", "Aligner les bords gauches")}${b("cx", "⇹ Centres", "Centrer horizontalement (même X)")}${b("right", "⇥ Droites", "Aligner les bords droits")}</div>
+        <div class="row">${b("top", "⤒ Hauts", "Aligner les bords hauts")}${b("cy", "⇳ Milieux", "Centrer verticalement (même Y)")}${b("bottom", "⤓ Bas", "Aligner les bords bas")}</div>
+        <div class="row"><label class="muted">Référence</label><select data-arr-ref>${lk ? `<option value="lock">éléments verrouillés 🔒</option>` : `<option value="sel">toute la sélection</option><option value="first">1er élément sélectionné</option>`}</select></div>
+        <b>Répartir</b> <span class="muted">(entre le 1er et le dernier)</span>
+        <div class="row">${b("dx-gaps", "↔ Espaces égaux", "Espaces égaux entre les éléments, horizontalement", n < 3)}${b("dx-centers", "↔ Entraxes égaux", "Distances centre à centre égales, horizontalement", n < 3)}</div>
+        <div class="row">${b("dy-gaps", "↕ Espaces égaux", "Espaces égaux entre les éléments, verticalement", n < 3)}${b("dy-centers", "↕ Entraxes égaux", "Distances centre à centre égales, verticalement", n < 3)}</div>
+        <b>Sur une largeur</b> <span class="muted">(depuis le bord gauche / haut)</span>
+        <div class="row"><input type="number" step="0.1" min="0" data-arr-w value="${r(sx.extent)}" style="width:80px"> m ${b("wx", "↔ Répartir", "Répartir horizontalement sur cette largeur")}${b("wy", "↕ Répartir", "Répartir verticalement sur cette hauteur")}</div>
+        <b>Espacement fixe</b> <span class="muted">(entre chaque élément)</span>
+        <div class="row"><input type="number" step="0.1" min="0" data-arr-g value="${r(sx.gap)}" style="width:80px"> m ${b("gx", "↔ Espacer", "Espacement horizontal fixe")}${b("gy", "↕ Espacer", "Espacement vertical fixe")}</div>
+        <div class="muted small">Occupé : ${G.fmt(sx.extent)} × ${G.fmt(sy.extent)} m · espace moyen ↔ ${G.fmt(sx.gap)} m, ↕ ${G.fmt(sy.gap)} m</div></div>`;
+    },
+    bindArrange(box, its) {
+      const A = FP.arrange;
+      const num = sel => parseFloat(String(box.querySelector(sel).value).replace(",", "."));
+      const done = (n, txt) => { if (n === null) { this.msg("⚠ Les éléments ne tiennent pas dans cette largeur"); return; } if (n) { S.commit(); this.msg(txt); } };
+      box.querySelectorAll("[data-arr]").forEach(bt => {
+        bt.onclick = () => {
+          const k = bt.dataset.arr, ref = (box.querySelector("[data-arr-ref]") || {}).value;
+          if (["left", "cx", "right", "top", "cy", "bottom"].includes(k)) done(A.align(its, k, ref), "Éléments alignés");
+          else if (k[0] === "d") { const [ax, mode] = [k[1], k.slice(3)]; done(A.distribute(its, ax, mode), "Éléments répartis"); }
+          else if (k[0] === "w") done(A.spread(its, k[1], num("[data-arr-w]")), "Répartis sur " + G.fmt(num("[data-arr-w]")) + " m");
+          else if (k[0] === "g") done(A.space(its, k[1], num("[data-arr-g]")), "Espacement " + G.fmt(num("[data-arr-g]")) + " m");
+        };
+      });
     },
 
     /* ---------- automatismes ---------- */

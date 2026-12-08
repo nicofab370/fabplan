@@ -2,7 +2,7 @@
 "use strict";
 const assert = require("node:assert");
 const path = require("node:path");
-["geom", "catalog", "truss", "cables", "fill", "store", "rules", "evac", "report", "vector", "proj", "dxf", "dwg"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
+["geom", "catalog", "truss", "cables", "fill", "store", "rules", "evac", "report", "vector", "proj", "dxf", "dwg", "arrange"].forEach(f => require(path.join(__dirname, "..", "js", f + ".js")));
 const FP = globalThis.FP;
 FP.view = { opts: {} };
 const { G, catalog: C, store: S, report: R } = FP;
@@ -618,6 +618,48 @@ test("passages de câble : tracé comme une barrière (modules entiers, embouts)
   // ancien objet isolé (plans existants) toujours reconnu
   const old = S.add("passeCable", 30, 0, { rot: 90 }); assert.strictEqual(old.w, 6 * 0.9 + 2 * 0.25);
   assert.ok(FP.cables.covers(old, FP.cables.crossings().find(x => Math.abs(x.p[0] - 30) < 1e-6)));
+});
+
+test("aligner / répartir : bords, centres, espaces égaux, entraxes, largeur imposée, espacement fixe, groupes, verrous", () => {
+  const A = FP.arrange, bb = it => G.itemBBox(it), r = v => Math.round(v * 1000) / 1000;
+  S.reset();
+  const mk = (x, y, w) => S.add("container", x, y, { w, h: 2, rot: 0 });
+  let its = [mk(0, 0, 2), mk(7, 3, 4), mk(20, -1, 2)];
+  A.align(its, "top");
+  assert.deepStrictEqual(its.map(i => r(bb(i).y0)), [-2, -2, -2]);
+  A.align(its, "right");
+  assert.deepStrictEqual(its.map(i => r(bb(i).x1)), [21, 21, 21]);
+  // répartir : espaces égaux entre le 1er et le dernier
+  its = [mk(0, 10, 2), mk(3, 10, 4), mk(20, 10, 2)];
+  A.distribute(its, "x", "gaps");
+  const b = its.map(bb);
+  assert.strictEqual(r(b[1].x0 - b[0].x1), r(b[2].x0 - b[1].x1));
+  assert.deepStrictEqual([r(b[0].x0), r(b[2].x1)], [-1, 21], "extrémités inchangées");
+  A.distribute(its, "x", "centers");
+  assert.deepStrictEqual(its.map(i => r(i.x)), [0, 10, 20]);
+  // sur une largeur : 3 × 2 m sur 12 m → espaces de 3 m
+  its = [mk(0, 20, 2), mk(2.5, 20, 2), mk(5, 20, 2)];
+  A.spread(its, "x", 12);
+  assert.deepStrictEqual(its.map(i => r(bb(i).x0)), [-1, 4, 9]);
+  assert.strictEqual(A.spread(its, "x", 5), null, "ne tient pas");
+  A.space(its, "x", 0.5);
+  assert.deepStrictEqual(its.map(i => r(bb(i).x0)), [-1, 1.5, 4]);
+  assert.strictEqual(r(A.stats(its, "x").gap), 0.5);
+  // vertical
+  A.spread(its, "y", 10); A.align(its, "cx");
+  assert.deepStrictEqual(its.map(i => r(bb(i).y0)), [19, 23, 27]);
+  assert.ok(its.every(i => r(i.x) === r(its[0].x)));
+  // un groupe entier bouge d'un bloc ; un élément verrouillé sert de référence
+  const g1 = mk(0, 40, 2), g2 = mk(3, 41, 2), solo = mk(10, 45, 2), lock = mk(30, 50, 2);
+  S.group([g1.id, g2.id]); lock.locked = true;
+  A.align([g1, g2, solo, lock], "bottom");
+  assert.strictEqual(r(lock.y), 50, "verrouillé immobile");
+  assert.strictEqual(r(g2.y - g1.y), 1, "groupe rigide");
+  assert.strictEqual(r(bb(g2).y1), 51); assert.strictEqual(r(bb(solo).y1), 51);
+  // tracés : translatés en bloc
+  const p = S.addPath("zonePublic", [[0, 60], [4, 60], [4, 64], [0, 64]]);
+  A.align([p, mk(10, 70, 2)], "top");
+  assert.deepStrictEqual(p.pts[0], [0, 60]);
 });
 
 Promise.all(pending).then(() => {

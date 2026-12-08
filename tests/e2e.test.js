@@ -784,16 +784,18 @@ const SHOTS = process.env.SHOTS;
       const v = T.nextPoint([800.9, 9.6]);         // ≈ 86° : verticale
       const free = T.nextPoint([812.37, 0.9], { altKey: true });
       const diag = T.nextPoint([810, 7]);          // 35° : pas d'alignement
+      FP.view.opts.snap = false; const off = T.nextPoint([800.9, 9.6]); FP.view.opts.snap = true; // sans aimantation aussi
       T.cancelDraw(); T.setTool("select");
       // sommet entre deux voisins : X de l'un, Y de l'autre (angle droit)
       const z = FP.store.addPath("zonePublic", [[800, 0], [820, 0], [820, 10]]);
       const rot = [T.snapRot(93.5), T.snapRot(176), T.snapRot(272), T.snapRot(41), T.snapRot(41, true), T.snapRot(-3)];
-      return { h, v, free, diag, o: T.ortho([z.pts[0], z.pts[2]], [819.6, 0.4], [819.6, 0.4]), rot };
+      return { h, v, free, diag, off, o: T.ortho([z.pts[0], z.pts[2]], [819.6, 0.4], [819.6, 0.4]), rot };
     });
     assert.strictEqual(r.h.how, "ortho"); assert.ok(Math.abs(r.h.p[1] - 0.2) < 1e-9, "Y aligné " + r.h.p);
     assert.strictEqual(r.v.how, "ortho"); assert.ok(Math.abs(r.v.p[0] - 800.3) < 1e-9, "X aligné " + r.v.p);
     assert.notStrictEqual(r.free.how, "ortho"); assert.notStrictEqual(r.diag.how, "ortho");
     assert.deepStrictEqual(r.o.p, [820, 0]);
+    assert.strictEqual(r.off.how, "ortho", "angle droit prioritaire même avec Aimanter décoché"); assert.ok(Math.abs(r.off.p[0] - 800.3) < 1e-9);
     assert.deepStrictEqual(r.rot, [90, 180, 270, 41, 45, 0]);
     // rotation à la souris : la poignée se cale sur 90° sans Maj
     const id = await ev(() => { const s = FP.store.add("container", 840, 0); FP.store.select([s.id]); FP.view.fit({ x0: 830, y0: -10, x1: 850, y1: 10 }); return s.id; });
@@ -802,6 +804,84 @@ const SHOTS = process.env.SHOTS;
     await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down();
     await page.mouse.move(c[0] + 100, c[1] + 6, { steps: 5 }); await page.mouse.up();
     assert.strictEqual(await page.evaluate(id => FP.store.item(id).rot, id), 90);
+  });
+
+  await test("sélection multiple : aligner, répartir (espaces / entraxes), sur une largeur, espacement fixe", async () => {
+    await closeModal();
+    const ids = await ev(() => { FP.tools.setTool("select"); const S = FP.store; const a = [S.add("container", 900, 0, { w: 2, h: 2 }), S.add("container", 905, 3, { w: 4, h: 2 }), S.add("container", 920, -2, { w: 2, h: 2 })]; S.select(a.map(i => i.id)); FP.view.fit({ x0: 895, y0: -10, x1: 930, y1: 10 }); return a.map(i => i.id); });
+    const bb = () => page.evaluate(ids => ids.map(id => { const b = FP.G.itemBBox(FP.store.item(id)); return [b.x0, b.y0, b.x1, b.y1].map(v => Math.round(v * 100) / 100); }), ids);
+    await page.click('#tab-props [data-arr="cy"]');
+    assert.ok(new Set((await bb()).map(b => b[1] + b[3])).size === 1, "même Y");
+    await page.click('#tab-props [data-arr="dx-gaps"]');
+    let b = await bb();
+    assert.strictEqual(Math.round((b[1][0] - b[0][2]) * 100), Math.round((b[2][0] - b[1][2]) * 100), "espaces égaux " + JSON.stringify(b));
+    await page.fill("#tab-props [data-arr-w]", "14"); await page.click('#tab-props [data-arr="wx"]');
+    b = await bb(); assert.deepStrictEqual([b[0][0], b[2][2]], [899, 913]);
+    await page.fill("#tab-props [data-arr-g]", "1"); await page.click('#tab-props [data-arr="gx"]');
+    b = await bb(); assert.deepStrictEqual([b[1][0] - b[0][2], b[2][0] - b[1][2]], [1, 1]);
+    await page.fill("#tab-props [data-arr-w]", "3"); await page.click('#tab-props [data-arr="wx"]');
+    assert.ok(/ne tiennent pas/.test(await page.textContent("body")), "message largeur trop petite");
+    await page.click('#tab-props [data-arr="left"]');
+    assert.strictEqual(new Set((await bb()).map(b => b[0])).size, 1, "bords gauches");
+    await page.keyboard.press("Control+z");
+    assert.notStrictEqual(new Set((await bb()).map(b => b[0])).size, 1, "annulable");
+    await shot("aligner_repartir");
+  });
+
+  await test("truss tracé à la souris : coins toujours dans le catalogue (90° calé, 75° → 60°/90°), aucun coin hors catalogue", async () => {
+    await closeModal();
+    await ev(() => { FP.store.select([]); FP.view.opts.snap = true; FP.view.fit({ x0: 1000, y0: -5, x1: 1040, y1: 30 }); FP.tools.setTool("draw", "trussLine"); });
+    const sc = (x, y) => page.evaluate(([x, y]) => { const r = FP.view.svg.getBoundingClientRect(), s = FP.view.toScreen(x, y); return [s[0] + r.left, s[1] + r.top]; }, [x, y]);
+    for (const [x, y] of [[1005, 0], [1015, 0.4], [1015.5, 10.2], [1022, 12]]) { const [a, b] = await sc(x, y); await page.mouse.click(a, b); }
+    const [a, b] = await sc(1030, 20); await page.mouse.move(a, b, { steps: 3 });
+    assert.ok(/(coin \d+°|droit) ✔/.test(await page.textContent(".hudtxt")), await page.textContent(".hudtxt"));
+    await page.keyboard.press("Enter");
+    const r = await ev(() => { const it = FP.store.doc.items.filter(i => i.type === "trussLine").pop(); const b = FP.truss.bom([it]); return { pts: it.pts, labels: b.joints.map(j => j.label), bad: b.bad.length }; });
+    assert.strictEqual(r.bad, 0, JSON.stringify(r));
+    assert.ok(r.labels.every(l => !/hors catalogue/.test(l)), JSON.stringify(r.labels));
+    assert.strictEqual(r.labels[1], "Coin 2 directions 90°", JSON.stringify(r.labels));
+    assert.ok(Math.abs(r.pts[1][1] - r.pts[0][1]) < 1e-9 && Math.abs(r.pts[2][0] - r.pts[1][0]) < 1e-9, "segments droits " + JSON.stringify(r.pts));
+    await shot("truss_coins");
+  });
+
+  await test("repérage « en face » : rectangle fermé facilement (même X / même Y que les points posés ou les objets voisins)", async () => {
+    await closeModal();
+    const r = await ev(() => {
+      const T = FP.tools, V = FP.view; V.opts.snap = true; FP.store.select([]);
+      V.fit({ x0: 1095, y0: -5, x1: 1125, y1: 15 }); const e = 5 / V.s; // 5 px à l'écran
+      T.setTool("draw", "zonePublic"); T.pts = [[1100, 0], [1110, 0], [1110, 6]];
+      const close = T.nextPoint([1100 + e, 6 + e]);              // 4e coin du rectangle
+      T.pts = [[1100, 0], [1110, 0]];
+      const diag = T.nextPoint([1100 + e, 7.3]);                 // oblique mais en face du 1er point → X = 1100
+      const free = T.nextPoint([1100 + e, 7.3], { altKey: true });
+      // en face d'un objet voisin
+      const c = FP.store.add("container", 1118, 10, { w: 2, h: 2 }); T.pts = [[1100, 0]];
+      const obj = T.nextPoint([1105.3, 9 + e]);
+      T.cancelDraw(); FP.store.remove([c.id]); T.setTool("select");
+      return { close, diag, free, obj };
+    });
+    assert.deepStrictEqual(r.close.p, [1100, 6], JSON.stringify(r.close));
+    assert.strictEqual(r.diag.p[0], 1100); assert.ok(r.diag.guides.length);
+    assert.ok(!r.free.guides, "Alt = pas de repérage");
+    assert.strictEqual(r.obj.p[1], 9, "aligné sur le bord haut du container " + JSON.stringify(r.obj));
+  });
+
+  await test("sortie de secours dans une clôture : flèche à travers l'ouverture, vers l'extérieur de la zone public ; inverser le sens", async () => {
+    await closeModal();
+    const r = await ev(() => {
+      const S = FP.store; FP.tools.setTool("select"); S.select([]);
+      const z = S.addPath("zonePublic", [[1200, 0], [1230, 0], [1230, 20], [1200, 20]]);
+      const h = S.addPath("heras", [[1200, -2], [1200, 25]]);              // clôture verticale à gauche de la zone
+      FP.view.fit({ x0: 1190, y0: -5, x1: 1215, y1: 25 });
+      const e = S.add("issue", 1200.3, 10); FP.tools.wallSnap(e); S.commit(); S.select([e.id]);
+      // direction de la flèche (−y local) en coordonnées plan
+      const a = (e.rot * Math.PI) / 180, dir = [Math.sin(a), -Math.cos(a)];
+      return { id: e.id, rot: e.rot, dir };
+    });
+    assert.ok(r.dir[0] < -0.99, "flèche vers l'ouest (hors de la zone) " + JSON.stringify(r));
+    await page.click('#tab-props [data-act="flipopen"]');
+    assert.strictEqual(await page.evaluate(id => FP.store.item(id).rot, r.id), (r.rot + 180) % 360);
+    await shot("sortie_fleche");
   });
 
   await test("aucune erreur JavaScript pendant toute la session", async () => {
