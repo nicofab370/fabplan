@@ -17,7 +17,11 @@ jobs:
         run: for f in js/*.js tests/*.js; do node --check "$f" || exit 1; done
       - name: Tests unitaires
         run: node tests/unit.test.js
+      - name: Syntaxe PHP (api/)
+        run: for f in api/*.php; do php -l "$f" || exit 1; done
       - name: Installer Playwright + Chromium
         run: npm install && npx playwright install --with-deps chromium
       - name: Tests de bout en bout (vrai navigateur)
         run: node tests/e2e.test.js
+      - name: Tests serveur (comptes, plans, interface « Mes plans »)
+        run: node tests/server.test.js
