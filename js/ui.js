@@ -231,6 +231,8 @@
         const T = FP.truss, k = T.serieOf(it.props), used = T.avail(it.props);
         const cs = Object.values(C().quantities(it).bom || {}).filter(r => r.k === "cube");
         if (cs.length) h += this.field("Coins / jonctions", cs.map(r => `<span class="${r.ok ? "" : "warn"}">${r.n} × <b>${esc(r.ref)}</b> <span class="muted">${esc(r.label)}</span></span>`).join("<br>") + `<br><span class="muted">automatiques là où le tracé tourne ou se raccorde · total dans 🏗 Structure</span>`);
+        const sh = d.truss === "line" ? C().quantities(it).short : 0;
+        if (sh > 0.004) h += `<label></label><div class="warnbox">⚠ Manque ${G.fmt(sh)} m : le tracé ne tombe pas sur coins + éléments entiers (ex. ligne tracée avant les coins à branches).<br><button data-act="fittruss">↔ Recaler en coins + éléments entiers</button></div>`;
         h += this.field(`Éléments ${k} utilisés`, `<span style="display:flex;flex-wrap:wrap;gap:2px 10px">${T.SERIES[k].lens.map(l => `<label class="chk" title="${T.refOf(k, l)}"><input type="checkbox" data-lens="${l}" ${used.includes(l) ? "checked" : ""}> <i class="sw" style="display:inline-block;width:9px;height:9px;background:${T.colorOf(l)}"></i> ${G.fmt(l)} m</label>`).join("")}</span><span class="muted">seules les longueurs du catalogue Global Truss ${k} sont utilisées</span>`);
       }
       h += this.field("Verrouillé", `<input type="checkbox" data-f="locked" ${it.locked ? "checked" : ""}>`);
@@ -306,6 +308,13 @@
       act("front2", () => S.toFront([it.id], true));
       act("back", () => S.toFront([it.id], false));
       act("front", () => this.stageFront(it, parseFloat($("fosse").value) || 1.5));
+      act("fittruss", () => {
+        const dd = C().get(it.type);
+        it.pts = FP.truss.fitLine(it.pts, !!it.closed, Object.assign({}, dd.defaults, it.props)).map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]);
+        const r = C().quantities(it).short;
+        this.msg(r > 0.004 ? `Recalé ; reste ${G.fmt(r)} m de manque` : "Ligne recalée : coins + éléments entiers, sans manque");
+        S.commit();
+      });
       act("fitpanels", () => {
         const mod = C().modOf(it);
         const pts = it.closed ? C().fitClosed(it.pts, mod) : C().fitPanels(it.pts, mod);
