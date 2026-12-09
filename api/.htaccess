@@ -1,0 +1,5 @@
+# config.php et les fichiers internes ne sont jamais servis
+<FilesMatch "^(config.*|lib)\.php$">
+  Require all denied
+</FilesMatch>
+Options -Indexes

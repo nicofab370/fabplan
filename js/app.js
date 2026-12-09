@@ -30,6 +30,7 @@
       window.addEventListener("afterprint", () => {});
       if (/^#v=/.test(location.hash)) this.openShared(location.hash.slice(3));
       else if (!S.restoreAutosave()) S.commit();
+      if (FP.cloud) FP.cloud.init();
       requestAnimationFrame(() => { V.fit(); if (!S.doc.items.length && !S.doc.backgrounds.length) FP.ui.msg("Bienvenue ! Commencez par « 🗺 Fond de plan » ou cliquez « Exemple »."); });
     },
 
@@ -39,6 +40,7 @@
         case "new": if (confirm("Nouveau plan ? Le plan actuel sera effacé (pensez à l'enregistrer).")) { S.reset(); V.fit(); } break;
         case "open": $("file-open").click(); break;
         case "save": this.save(); break;
+        case "cloud": FP.cloud.open(); return;
         case "demo": if (!S.doc.items.length || confirm("Remplacer le plan actuel par l'exemple ?")) FP.demo(); break;
         case "bg": FP.bg.openDialog(); break;
         case "maprot": FP.tools.rotBar(!FP.tools.rotOpen); return;

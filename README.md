@@ -196,6 +196,47 @@ Comme les architectes :
   - Cadastre : parcelles du SPF Finances (CadGIS).
 - **France** : cadastre en DXF par commune (cadastre.data.gouv.fr), en Lambert 93.
 
+## En ligne sur fabri.live/fabplan : comptes et plans sur le serveur
+
+Hors ligne (fichier local, GitHub Pages), FabPlan marche comme avant : Enregistrer / Ouvrir des fichiers `.fabplan.json`. Sur un serveur PHP (OVH), un bouton **👤 Connexion** apparaît à côté de « Exemple ». Une fois connecté, il devient **☁ Mes plans** : enregistrer le plan actuel, le mettre à jour, l'ouvrir depuis n'importe quel ordinateur, le supprimer. Chaque compte ne voit que ses plans.
+
+### Envoyer le site par FTP (action manuelle)
+
+1. Une seule fois, dans GitHub : *Settings → Secrets and variables → Actions → New repository secret*. Créer `FTP_SERVER` (ex. `ftp.cluster0XX.hosting.ovh.net`), `FTP_USERNAME` et `FTP_PASSWORD`. On les trouve dans l'espace client OVH, *Hébergements → FTP-SSH*.
+2. Pour publier : onglet **Actions → « Déploiement FTP — fabri.live/fabplan » → Run workflow**. Les tests tournent d'abord, puis seuls les fichiers modifiés sont envoyés dans `/www/fabplan/`.
+   - Le dossier distant se change au lancement.
+   - **ftps** chiffre le mot de passe ; choisir **ftp** seulement si l'hébergeur refuse ftps.
+   - **Simulation** liste les fichiers sans rien envoyer.
+3. Ne sont jamais envoyés : `tests/`, `.github/`, `api/config.php`, la base SQLite.
+
+### Base de données
+
+Sans configuration, l'API crée une base **SQLite** dans `fabplan/data/`, protégée par `.htaccess`. Pour utiliser MySQL OVH :
+1. Créer la base dans *Hébergements → Bases de données*.
+2. Par FTP, copier `api/config.sample.php` en **`api/config.php`** sur le serveur et remplir `dsn`, `db_user` et `db_pass`.
+
+Les tables `fp_users`, `fp_plans` et `fp_attempts` se créent toutes seules. `config.php` reste sur le serveur : le déploiement ne l'écrase pas.
+
+### Relier les comptes existants du site
+
+Dans `api/config.php`, mettre `'auth' => 'external'` et décrire la table des utilisateurs de ton site dans `'external'` : nom de la table, colonnes identifiant/e-mail, nom, mot de passe haché. Si les utilisateurs sont dans une autre base, ajouter `ext_dsn`, `ext_user` et `ext_pass`.
+
+FabPlan **lit** cette table pour vérifier le mot de passe, sans jamais la modifier. Formats reconnus :
+- `password_hash` PHP (bcrypt, argon2) ;
+- WordPress 6.8+ (`$wp$…`) ;
+- anciens WordPress / phpBB (`$P$…`, `$H$…`).
+
+L'inscription FabPlan est alors fermée ; `register_url` affiche un lien « Créer un compte sur le site ». Exemple WordPress : table `wp_users`, id `ID`, login `['user_email', 'user_login']`, nom `display_name`, hash `user_pass`.
+
+### Sécurité
+
+- Mots de passe hachés (`password_hash`).
+- Session en cookie `HttpOnly` / `SameSite`, renouvelée à la connexion.
+- Écritures uniquement en JSON (protection CSRF).
+- 10 échecs de connexion par adresse IP → blocage de 15 minutes.
+- `config.php` et `lib.php` ne sont pas servis.
+- Plans limités à 25 Mo (réglable).
+
 ## Raccourcis
 
 | Touche | Action |
@@ -240,6 +281,8 @@ tests/e2e.test.js     tests dans un vrai navigateur (Playwright + Chromium)
 ```
 
 ## Tests
+
+- Serveur (API PHP + interface « Mes plans », avec un vrai `php -S`) : `node tests/server.test.js`.
 
 ```bash
 node tests/unit.test.js

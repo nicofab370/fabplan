@@ -5,9 +5,10 @@
   "description": "Plans de site événementiel à l'échelle (barrières auto, zones, sécurité, implantation)",
   "scripts": {
     "start": "python3 -m http.server 8000",
-    "test": "node tests/unit.test.js && node tests/e2e.test.js",
+    "test": "node tests/unit.test.js && node tests/e2e.test.js && node tests/server.test.js",
     "test:unit": "node tests/unit.test.js",
-    "test:e2e": "node tests/e2e.test.js"
+    "test:e2e": "node tests/e2e.test.js",
+    "test:server": "node tests/server.test.js"
   },
   "devDependencies": {
     "playwright": "1.48.2"

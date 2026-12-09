@@ -1,0 +1,4 @@
+# base SQLite et fichiers du serveur (jamais dans le dépôt)
+*
+!.htaccess
+!.gitignore

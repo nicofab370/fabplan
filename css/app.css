@@ -188,3 +188,11 @@ body.ro #tab-objects input[data-gname] { pointer-events: none; }
 .arrange .row button { flex: 1 1 auto; padding: 3px 6px; }
 .arrange label { margin-right: 4px; }
 .muted.small { font-size: 11px; }
+
+/* comptes / plans sur le serveur */
+.cl-form { display: grid; gap: 8px; max-width: 360px; }
+.cl-form label { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.cl-form input { width: 100%; }
+.cl-form .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cl-list tr.on td { background: #e0f2fe; }
+#cl-err:empty { display: none; }
