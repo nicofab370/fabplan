@@ -66,9 +66,10 @@
 
   /* ---------- décomposition d'une longueur en éléments disponibles (moins de pièces possible, au cm) ---------- */
   const decCache = new Map();
+  /* tolérance 1 mm : les points enregistrés sont arrondis, 2,4996 m = 2,5 m */
   function decompose(L, av) {
     av = av || DEF_LENS.split(" ").map(Number);
-    const N = Math.max(0, Math.floor(L * 100 + 1e-3)), key = N + "|" + av.join(",");
+    const N = Math.max(0, Math.floor(L * 100 + 0.1)), key = N + "|" + av.join(",");
     if (decCache.has(key)) return decCache.get(key);
     const U = av.map(cm).filter(u => u > 0), best = new Int32Array(N + 1).fill(1e9), from = new Int32Array(N + 1).fill(-1);
     best[0] = 0;
@@ -100,6 +101,24 @@
     return { k: "piece", len, sec, b, vert: !!vert, serie: build.serie, ref: build.serie ? refOf(build.serie, len) : "", o: [xy[0], xy[1], vert ? z : z + lift(sec, b)], u, v: vv, n, off: offs(sec, b, vert), col: colorOf(len) };
   }
   /* cube / coin : dirs = directions (3D, unitaires) des éléments qui s'y raccordent → type de coin */
+  /* contour (vue de dessus) d'une pièce de coin à onglets : branches de demi-largeur h et de longueur L[i] depuis le nœud v
+     (L[i] = h → le cœur seul). Les côtés de deux branches voisines se rejoignent en onglet (biseau si l'onglet est trop long côté extérieur). */
+  function cornerPoly(v, ds, L, h) {
+    const o = ds.map((d, i) => ({ d, L: L[i], a: Math.atan2(d[1], d[0]) })).sort((p, q) => p.a - q.a), n = o.length, out = [];
+    const cr = (p, q) => p[0] * q[1] - p[1] * q[0];
+    o.forEach((A, i) => {
+      const B = o[(i + 1) % n], d = A.d, e = B.d, na = [-d[1], d[0]], nb = [-e[1], e[0]];
+      out.push([v[0] + d[0] * A.L - na[0] * h, v[1] + d[1] * A.L - na[1] * h], [v[0] + d[0] * A.L + na[0] * h, v[1] + d[1] * A.L + na[1] * h]);
+      if (n < 2) return;
+      let gap = B.a - A.a; if (gap <= 1e-9) gap += 2 * Math.PI;
+      const P1 = [v[0] + na[0] * h, v[1] + na[1] * h], P2 = [v[0] - nb[0] * h, v[1] - nb[1] * h], den = cr(d, e);
+      if (Math.abs(den) < 1e-6) return; // branches opposées : côtés alignés
+      const t = cr([P2[0] - P1[0], P2[1] - P1[1]], e) / den, M = [P1[0] + d[0] * t, P1[1] + d[1] * t];
+      if (gap > Math.PI && G.dist(M, v) > 2.2 * h) out.push(P1, P2); // extérieur d'un angle aigu : biseau
+      else out.push(M);
+    });
+    return out;
+  }
   const cubeP = (xy, z, b, a, dirs) => ({ k: "cube", c: [xy[0], xy[1], z + b / 2], s: b, a, col: CUBE_COL, dirs: dirs || [], serie: build.serie });
   /* longueur hors tout d'une branche de coin depuis le bord du nœud : 50 cm (catalogue F32/F33/F34) */
   const legOut = b => Math.max(0.5, b + 0.1);
@@ -145,7 +164,10 @@
       const h = p.s / 2, ca = Math.cos(p.a || 0), sa = Math.sin(p.a || 0);
       const P = (x, y, z) => [p.c[0] + ca * x - sa * y, p.c[1] + sa * x + ca * y, p.c[2] + z];
       const sq = z => [P(-h, -h, z), P(h, -h, z), P(h, h, z), P(-h, h, z)];
-      if (p.k === "cube") {
+      if (p.k === "cube" && p.poly) { // cœur d'un coin à onglets (épouse l'angle des branches)
+        const m = p.poly.length, lo = p.poly.map(q => [q[0], q[1], p.c[2] - h]), hi = p.poly.map(q => [q[0], q[1], p.c[2] + h]);
+        for (let i = 0; i < m; i++) { c.push([lo[i], lo[(i + 1) % m]]); c.push([hi[i], hi[(i + 1) % m]]); c.push([lo[i], hi[i]]); }
+      } else if (p.k === "cube") {
         const lo = sq(-h), hi = sq(h);
         for (let i = 0; i < 4; i++) { c.push([lo[i], lo[(i + 1) % 4]]); c.push([hi[i], hi[(i + 1) % 4]]); c.push([lo[i], hi[i]]); }
       } else { const q = sq(0); for (let i = 0; i < 4; i++) c.push([q[i], q[(i + 1) % 4]]); }
@@ -213,7 +235,7 @@
         const nodes = lineNodes(P, it.closed, b);
         nodes.forEach(N => {
           const v = N.v, a = N.ds.length ? Math.atan2(N.ds[0][1], N.ds[0][0]) : 0;
-          out.push(Object.assign(cubeP(v, z0, b, a, N.ds.map(d => [d[0], d[1], 0])), N.real ? {} : { virt: true }));
+          out.push(Object.assign(cubeP(v, z0, b, a, N.ds.map(d => [d[0], d[1], 0])), N.real ? { poly: cornerPoly(v, N.ds, N.ds.map(() => b / 2), b / 2), legs: N.legs, ds: N.ds } : { virt: true }));
           if (N.real) N.ds.forEach((d, k) => { const lp = piece([v[0] + d[0] * b / 2, v[1] + d[1] * b / 2], z0, d, Math.max(0.01, N.legs[k] - b / 2), sec, b, false); out.push(Object.assign(lp, { k: "leg", col: CUBE_COL, ref: "" })); });
         });
         segs.forEach(([a, c], i) => {
@@ -409,6 +431,8 @@
   function pathDraw(it) {
     const { parts: all, info } = build(it, false), p = it.props || {}, parts = all.filter(pt => !pt.virt);
     let s = svg(parts, topProj, topDepth, {});
+    // contour d'ensemble de chaque coin (cœur + branches) : une seule pièce
+    parts.filter(pt => pt.k === "cube" && pt.poly && pt.legs).forEach(pt => { const P = cornerPoly([pt.c[0], pt.c[1]], pt.ds, pt.legs, pt.s / 2); s += `<path d="M${P.map(q => n3(q[0]) + " " + n3(q[1])).join("L")}Z" fill="none" stroke="#000" stroke-width="0.06" stroke-linejoin="miter"/>`; });
     parts.filter(pt => pt.k === "cube" && !corner(pt.dirs).ok).forEach(pt => { s += `<circle cx="${n3(pt.c[0])}" cy="${n3(pt.c[1])}" r="${n3(pt.s * 1.4)}" fill="none" stroke="#f97316" stroke-width="0.1" stroke-dasharray="0.12 0.08"/>`; });
     (info.gaps || []).forEach(([a, b]) => { s += `<path d="M${n3(a[0])} ${n3(a[1])}L${n3(b[0])} ${n3(b[1])}" stroke="#dc2626" stroke-width="0.12" stroke-dasharray="0.1 0.08"/>`; });
     let best = null, bl = -1;
@@ -498,6 +522,6 @@
     return [last[0] + c[0] - a[0], last[1] + c[1] - a[1]];
   }
 
-  FP.truss = { corner, cornerRef, OFF_LABEL, joints, jointLabels, jointSvg, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, fitLine, lineNodes, legOut, footprint, kgm, cubeKg, plateKg, wLabel };
+  FP.truss = { corner, cornerRef, OFF_LABEL, joints, jointLabels, jointSvg, ANG2, SECS, SERIES, SER_LABEL, serieOf, refOf, avail, achievable, defLens, STD, COLORS, CUBE_COL, BASE_COL, OTHER_COL, decompose, build, lines, worldParts, quantities, bom, summary, svg, hull, isTruss, colorOf, widthOf, topOf, snapSeg, fitLine, lineNodes, legOut, cornerPoly, footprint, kgm, cubeKg, plateKg, wLabel };
   if (typeof module !== "undefined") module.exports = FP.truss;
 })(typeof window !== "undefined" ? window : globalThis);

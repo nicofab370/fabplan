@@ -714,6 +714,22 @@ test("ajuster en éléments entiers : tracé fermé sans chevauchement restant, 
   [G.dist([0, 0], v), G.dist(v, [14, 0])].forEach(L => assert.ok(Math.abs(L / 3.5 - Math.round(L / 3.5)) < 1e-9, "segment " + L));
 });
 
+test("coins truss à onglets : contour d'un C21 = L de 50 × 50 cm, C23 sans débord, découpage tolérant au mm", () => {
+  const T = FP.truss, h = 0.145;
+  const L = T.cornerPoly([0, 0], [[1, 0], [0, 1]], [0.355, 0.355], h);
+  assert.ok(Math.abs(Math.abs(G.area(L)) - (0.29 * 0.5 * 2 - 0.29 * 0.29)) < 1e-9, "aire " + G.area(L));
+  const bb = G.bbox(L); assert.deepStrictEqual([bb.x0, bb.y0, bb.x1, bb.y1].map(v => Math.round(v * 1000) / 1000 + 0), [-0.145, -0.145, 0.355, 0.355]);
+  // 135° : le cœur reste dans la largeur des branches (pas de carré qui dépasse)
+  const s = Math.SQRT1_2, core = T.cornerPoly([0, 0], [[-1, 0], [s, s]], [h, h], h);
+  core.forEach(p => assert.ok(G.dist(p, [0, 0]) < h * 2.2 + 1e-9, "point du cœur " + p));
+  // le cœur est porté par la pièce « cube » de la ligne
+  const it = S.addPath("trussLine", T.fitLine([[0, 0], [5, 0], [8, 3]], false, C.get("trussLine").defaults));
+  const cube = T.build(it).parts.find(p => p.k === "cube" && !p.virt);
+  assert.ok(cube && cube.poly && cube.poly.length >= 5, "cœur à onglets");
+  assert.deepStrictEqual(T.decompose(2.4996, [4, 3, 2.5, 2, 1.5, 1, 0.5]).list, [2.5]);
+  assert.strictEqual(C.quantities(it).short, 0);
+});
+
 Promise.all(pending).then(() => {
   console.log(`\n${passed} OK, ${failed} échec(s)`);
   process.exitCode = failed ? 1 : 0;

@@ -147,7 +147,7 @@ Cliquez **Exemple** pour voir un plan complet.
 
    - Un élément droit ne propose que les longueurs de sa série. Une valeur hors catalogue est ramenée à la plus proche.
    - Tours, portiques et grills : on coche les éléments utilisés (ex. pas de 0,5 m en stock). La hauteur et la longueur de poutre sont ramenées à la valeur réalisable la plus proche.
-   - **Coins** : un coin Global Truss n'est pas un simple cube. C'est une pièce avec des **branches** qui sortent dans chaque direction, d'environ **50 cm hors tout** (ex. F34C21 = 500 × 500 mm ; 25 cm par branche quand deux branches sont opposées, comme dans un T). Les branches sont dessinées sur le plan, en vue 3D et dans l'export Structure (couleur du coin). Chaque coin est identifié d'après les éléments qui s'y raccordent :
+   - **Coins** : un coin Global Truss n'est pas un simple cube. C'est une pièce avec des **branches** qui sortent dans chaque direction, d'environ **50 cm hors tout** (ex. F34C21 = 500 × 500 mm ; 25 cm par branche quand deux branches sont opposées, comme dans un T). Le coin est dessiné comme une seule pièce : le cœur épouse l'angle (onglet, sans carré qui dépasse à 120° ou 135°) et les branches en partent, avec un contour d'ensemble ; idem en vue 3D et dans l'export Structure. Une ligne tracée avant ce modèle affiche « ⚠ Manque » dans ses propriétés, avec un bouton **↔ Recaler en coins + éléments entiers**. Chaque coin est identifié d'après les éléments qui s'y raccordent :
      - coin 2 directions à 45°, 60°, 90°, 120° ou 135° ;
      - T 3 directions, croix 4 directions ;
      - coins 3D en tête de tour : portique = coin 2 directions vertical, grill = coin 3 directions.

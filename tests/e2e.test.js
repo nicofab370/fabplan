@@ -869,6 +869,16 @@ const SHOTS = process.env.SHOTS;
     await ev(() => { FP.store.doc.backgrounds = FP.store.doc.backgrounds.filter(b => b.name !== "Plan test"); FP.store.commit(); });
   });
 
+  await test("truss : ligne d'avant les coins à branches → bouton « Recaler », plus de manque", async () => {
+    await closeModal();
+    const id = await ev(() => { FP.tools.setTool("select"); const S = FP.store; const l = S.addPath("trussLine", [[1700, 0], [1709.29, 0], [1709.29, 4.29]]); S.commit(); S.select([l.id]); FP.ui.tab("props"); return l.id; });
+    assert.ok(await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).short > 0, id), "ancien tracé : manque");
+    await page.click('#tab-props [data-act="fittruss"]');
+    assert.strictEqual(await page.evaluate(id => FP.catalog.quantities(FP.store.item(id)).short, id), 0);
+    assert.ok(/Ligne recalée/.test(await page.textContent("body")));
+    assert.strictEqual(await page.locator('#tab-props [data-act="fittruss"]').count(), 0);
+  });
+
   await test("polygone : supprimer un point (clic droit, Alt+clic, Suppr), minimum 3 points", async () => {
     await closeModal();
     const id = await ev(() => { FP.tools.setTool("select"); const S = FP.store; const z = S.addPath("zonePublic", [[1200, 0], [1210, 0], [1212, 5], [1210, 10], [1200, 10]]); S.commit(); S.select([z.id]); FP.view.fit({ x0: 1195, y0: -5, x1: 1220, y1: 15 }); return z.id; });
