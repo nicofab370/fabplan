@@ -16,7 +16,7 @@
     async call(a, body, q) {
       const r = await fetch(this.base + "?a=" + a + (q || ""), body ? { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { credentials: "same-origin" });
       let j = null; try { j = await r.json(); } catch (e) { throw new Error("Serveur indisponible"); }
-      if (!j.ok) throw new Error(j.error || "Erreur");
+      if (!j.ok) throw Object.assign(new Error(j.error || "Erreur"), { data: j, status: r.status });
       return j;
     },
     async init() {
@@ -30,10 +30,15 @@
     bar() {
       const b = $("cloud-btn"); if (!b) return;
       b.classList.toggle("hidden", !this.on);
-      b.textContent = this.user ? "☁ Mes plans" : "👤 Connexion";
+      b.textContent = this.user ? (this.fabri() ? "☁ Plans" : "☁ Mes plans") : "👤 Connexion";
       b.title = this.user ? `Connecté : ${this.user.name} — plans enregistrés sur le serveur` : "Se connecter pour enregistrer les plans sur le serveur";
     },
-    open() { if (this.user) this.plansDialog(); else this.loginDialog(); },
+    fabri() { return this.info && this.info.auth === "fabri"; },
+    open() {
+      if (this.user) this.plansDialog();
+      else if (this.info && this.info.login_url) location.href = this.info.login_url; // espace interne fabri.live
+      else this.loginDialog();
+    },
 
     /* ---------- connexion / inscription ---------- */
     loginDialog(register) {
@@ -72,38 +77,66 @@
     async plansDialog() {
       let list = [];
       try { list = (await this.call("plans")).plans; }
-      catch (e) { if (/Connexion requise/.test(e.message)) { this.user = null; this.bar(); this.loginDialog(); return; } FP.ui.msg(e.message); return; }
-      const S = FP.store, def = this.cur ? this.cur.name : S.doc.meta.event || S.doc.meta.title || "Plan";
+      catch (e) { if (e.status === 401) { this.user = null; this.bar(); this.open(); return; } FP.ui.msg(e.message); return; }
+      const S = FP.store, cur = this.cur, def = cur ? cur.name : S.doc.meta.event || S.doc.meta.title || "Plan";
       const d = t => new Date(t * 1000).toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" });
-      FP.ui.modal(`<h2>☁ Mes plans</h2>
-        <p class="muted">Connecté : <b>${esc(this.user.name)}</b> (${esc(this.user.email)}) · <a href="#" id="cl-out">Se déconnecter</a></p>
-        <div class="row"><label>Nom <input id="cl-pname" value="${esc(def)}" maxlength="200" style="min-width:260px"></label>
-          ${this.cur ? `<button class="primary" id="cl-upd" title="Remplace la version enregistrée">💾 Enregistrer « ${esc(this.cur.name)} »</button><button id="cl-new">Enregistrer comme nouveau plan</button>` : `<button class="primary" id="cl-new">💾 Enregistrer le plan actuel</button>`}</div>
+      const canShare = !cur || cur.mine !== false;
+      const row = p => `<tr data-id="${p.id}"${cur && cur.id === p.id ? ' class="on"' : ""}><td><b>${esc(p.name)}</b></td><td>${p.mine ? "moi" : esc(p.owner)}</td>
+          <td>${d(p.updated)}${p.editor && p.shared ? `<br><span class="muted">par ${esc(p.editor)}</span>` : ""}</td>
+          <td>${p.mine ? `<label class="chk" title="Visible et modifiable par les comptes qui ont accès au Plan"><input type="checkbox" data-sh="${p.id}" ${p.shared ? "checked" : ""}> partagé</label>` : '<span class="muted">partagé avec moi</span>'}</td>
+          <td style="white-space:nowrap"><button data-o="${p.id}">Ouvrir</button>${p.mine ? ` <button data-del="${p.id}" title="Supprimer du serveur">🗑</button>` : ""}</td></tr>`;
+      const mine = list.filter(p => p.mine), others = list.filter(p => !p.mine);
+      FP.ui.modal(`<h2>☁ Plans</h2>
+        <p class="muted">Connecté : <b>${esc(this.user.name)}</b>${this.user.email ? ` (${esc(this.user.email)})` : ""}${this.fabri() ? "" : ' · <a href="#" id="cl-out">Se déconnecter</a>'}</p>
+        <div class="row"><label>Nom <input id="cl-pname" value="${esc(def)}" maxlength="200" style="min-width:240px"></label>
+          ${canShare ? `<label class="chk" title="Les autres comptes qui ont accès au Plan pourront l'ouvrir et le modifier"><input type="checkbox" id="cl-share" ${cur && cur.shared ? "checked" : ""}> partager avec l'équipe</label>` : ""}
+          ${cur ? `<button class="primary" id="cl-upd" title="Remplace la version enregistrée">💾 Enregistrer « ${esc(cur.name)} »</button><button id="cl-new">Enregistrer comme nouveau plan</button>` : `<button class="primary" id="cl-new">💾 Enregistrer le plan actuel</button>`}</div>
+        ${cur && cur.mine === false ? `<p class="muted">Plan partagé par ${esc(cur.owner || "un collègue")} : vos modifications sont enregistrées dans son plan.</p>` : ""}
         <p id="cl-err" class="warn"></p>
-        <table class="tbl cl-list"><thead><tr><th>Plan</th><th>Modifié</th><th>Taille</th><th></th></tr></thead><tbody>
-        ${list.map(p => `<tr data-id="${p.id}"${this.cur && this.cur.id === p.id ? ' class="on"' : ""}><td><b>${esc(p.name)}</b></td><td>${d(p.updated)}</td><td>${Math.max(1, Math.round(p.size / 1024))} Ko</td>
-          <td><button data-o="${p.id}">Ouvrir</button> <button data-del="${p.id}" title="Supprimer du serveur">🗑</button></td></tr>`).join("") || '<tr><td colspan="4" class="muted">Aucun plan enregistré pour l\'instant.</td></tr>'}
-        </tbody></table>`);
-      $("cl-out").onclick = e => { e.preventDefault(); this.logout(); };
+        <h3>Mes plans</h3>
+        <table class="tbl cl-list"><thead><tr><th>Plan</th><th>Propriétaire</th><th>Modifié</th><th>Équipe</th><th></th></tr></thead><tbody>
+        ${mine.map(row).join("") || '<tr><td colspan="5" class="muted">Aucun plan enregistré pour l\'instant.</td></tr>'}</tbody></table>
+        ${others.length ? `<h3>Partagés avec moi</h3><table class="tbl cl-list"><thead><tr><th>Plan</th><th>Propriétaire</th><th>Modifié</th><th>Équipe</th><th></th></tr></thead><tbody>${others.map(row).join("")}</tbody></table>` : ""}`);
+      if ($("cl-out")) $("cl-out").onclick = e => { e.preventDefault(); this.logout(); };
       const name = () => $("cl-pname").value.trim() || "Plan sans nom";
-      if ($("cl-upd")) $("cl-upd").onclick = () => this.save(this.cur.id, name());
-      $("cl-new").onclick = () => this.save(0, name());
+      const shared = () => ($("cl-share") ? $("cl-share").checked : undefined);
+      if ($("cl-upd")) $("cl-upd").onclick = () => this.save(cur.id, name(), shared());
+      $("cl-new").onclick = () => this.save(0, name(), shared());
       document.querySelectorAll("[data-o]").forEach(b => b.onclick = () => this.load(+b.dataset.o));
+      document.querySelectorAll("[data-sh]").forEach(c => c.onchange = async () => {
+        const id = +c.dataset.sh;
+        try { await this.call("share", { id, shared: c.checked }); } catch (e) { c.checked = !c.checked; FP.ui.msg(e.message); return; }
+        if (cur && cur.id === id) { cur.shared = c.checked; this.remember(); }
+        FP.ui.msg(c.checked ? "Plan partagé avec l'équipe" : "Plan retiré du partage");
+      });
       document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
         const p = list.find(x => x.id === +b.dataset.del);
-        if (!confirm(`Supprimer « ${p.name} » du serveur ?`)) return;
+        if (!confirm(`Supprimer « ${p.name} » du serveur ?${p.shared ? " Il est partagé : l'équipe ne le verra plus." : ""}`)) return;
         await this.call("delete", { id: p.id });
-        if (this.cur && this.cur.id === p.id) { this.cur = null; this.remember(); }
+        if (cur && cur.id === p.id) { this.cur = null; this.remember(); }
         this.plansDialog();
       });
     },
-    async save(id, name) {
+    async save(id, name, shared, force) {
+      const body = { id, name, doc: FP.store.doc };
+      if (shared !== undefined) body.shared = shared;
+      if (id && this.cur && this.cur.id === id) body.base = this.cur.updated;
+      if (force) body.force = true;
       try {
-        const r = await this.call("save", { id, name, doc: FP.store.doc });
-        this.cur = { id: r.id, name: r.name }; this.remember();
+        const r = await this.call("save", body);
+        const keep = this.cur && this.cur.id === r.id ? this.cur : {};
+        this.cur = { id: r.id, name: r.name, updated: r.updated, shared: r.shared, mine: r.mine, owner: keep.owner }; this.remember();
         FP.ui.msg(`Plan enregistré sur le serveur : ${r.name}`);
         this.plansDialog();
-      } catch (e) { const el = $("cl-err"); if (el) el.textContent = e.message; else FP.ui.msg(e.message); }
+      } catch (e) {
+        if (e.data && e.data.error === "conflict") {
+          const when = new Date(e.data.updated * 1000).toLocaleString("fr-BE", { dateStyle: "short", timeStyle: "short" });
+          if (confirm(`${e.data.by || "Quelqu'un"} a modifié ce plan le ${when}, depuis que vous l'avez ouvert.\n\nOK = remplacer par votre version (ses modifications seront perdues)\nAnnuler = ne rien écraser (vous pouvez « Enregistrer comme nouveau plan »)`)) return this.save(id, name, shared, true);
+          const el = $("cl-err"); if (el) el.textContent = "Rien n'a été écrasé. Rouvrez le plan pour voir ses modifications, ou enregistrez le vôtre comme nouveau plan.";
+          return;
+        }
+        const el = $("cl-err"); if (el) el.textContent = e.message; else FP.ui.msg(e.message);
+      }
     },
     async load(id) {
       const S = FP.store;
@@ -111,8 +144,8 @@
       try {
         const r = await this.call("plan", null, "&id=" + id);
         S.load(r.doc); FP.bg.urls = {}; FP.view.fit();
-        this.cur = { id: r.id, name: r.name }; this.remember();
-        FP.ui.closeModal(); FP.ui.msg("Plan ouvert depuis le serveur : " + r.name);
+        this.cur = { id: r.id, name: r.name, updated: r.updated, shared: r.shared, mine: r.mine, owner: r.owner }; this.remember();
+        FP.ui.closeModal(); FP.ui.msg("Plan ouvert depuis le serveur : " + r.name + (r.mine ? "" : ` (partagé par ${r.owner})`));
       } catch (e) { FP.ui.msg(e.message); }
     },
   });

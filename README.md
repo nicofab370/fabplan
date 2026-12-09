@@ -200,14 +200,12 @@ Comme les architectes :
 
 Hors ligne (fichier local, GitHub Pages), FabPlan marche comme avant : Enregistrer / Ouvrir des fichiers `.fabplan.json`. Sur un serveur PHP (OVH), un bouton **👤 Connexion** apparaît à côté de « Exemple ». Une fois connecté, il devient **☁ Mes plans** : enregistrer le plan actuel, le mettre à jour, l'ouvrir depuis n'importe quel ordinateur, le supprimer. Chaque compte ne voit que ses plans.
 
-### Envoyer le site par FTP (action manuelle)
+### Sur fabri.live (dossier `/plan/`)
 
-1. Une seule fois, dans GitHub : *Settings → Secrets and variables → Actions → New repository secret*. Créer `FTP_SERVER` (ex. `ftp.cluster0XX.hosting.ovh.net`), `FTP_USERNAME` et `FTP_PASSWORD`. On les trouve dans l'espace client OVH, *Hébergements → FTP-SSH*.
-2. Pour publier : onglet **Actions → « Déploiement FTP — fabri.live/fabplan » → Run workflow**. Les tests tournent d'abord, puis seuls les fichiers modifiés sont envoyés dans `/www/fabplan/`.
-   - Le dossier distant se change au lancement.
-   - **ftps** chiffre le mot de passe ; choisir **ftp** seulement si l'hébergeur refuse ftps.
-   - **Simulation** liste les fichiers sans rien envoyer.
-3. Ne sont jamais envoyés : `tests/`, `.github/`, `api/config.php`, la base SQLite.
+FabPlan est mis en ligne **avec le site** : l'action « Déploiement FTP — fabri.live » du dépôt `fabri-site` le place dans `www/plan/`.
+- `index.php` protège la page : seuls les comptes de l'espace interne qui ont le droit **Plan** (Réglages) y entrent. Le menu ☰ commun est ajouté.
+- L'API passe automatiquement en mode `fabri` (dossier `interne/` à côté) : pas de connexion séparée. Les plans sont dans `fabri-prive/fabplan.sqlite`.
+- **Plans** : chacun voit ses plans + ceux partagés avec l'équipe. Un plan partagé peut être ouvert et modifié par les autres. Seul le propriétaire le partage, le retire du partage ou le supprime. Si quelqu'un l'a modifié entre-temps, FabPlan demande avant d'écraser.
 
 ### Base de données
 
