@@ -1,0 +1,2 @@
+# sur un serveur PHP, la page passe par index.php (connexion de l'espace interne sur fabri.live)
+DirectoryIndex index.php index.html

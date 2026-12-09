@@ -63,6 +63,28 @@ function client() {
     assert.strictEqual((await A("plans")).plans.length, 0);
   });
 
+  await test("plans partagés : visibles et modifiables par l'équipe, seul le propriétaire partage / supprime, conflit détecté", async () => {
+    const C = client(); await C("register", { email: "c@ex.be", name: "Chloé", password: "motdepasse3" });
+    const s = await A("save", { name: "Commun", doc: { items: [] }, shared: true });
+    const priv = await A("save", { name: "Privé", doc: { items: [] } });
+    const l = (await C("plans")).plans; assert.deepStrictEqual(l.map(p => [p.name, p.mine, p.owner]), [["Commun", false, "Alice"]]);
+    const o = await C("plan", null, "&id=" + s.id); assert.ok(o.ok && !o.mine);
+    assert.strictEqual((await C("plan", null, "&id=" + priv.id)).status, 404, "plan privé invisible");
+    // Chloé modifie le plan partagé
+    const c1 = await C("save", { id: s.id, name: "Commun", doc: { items: [{ id: "x" }] }, base: o.updated, shared: false });
+    assert.ok(c1.ok && c1.shared === true, "ne peut pas retirer le partage");
+    // Alice enregistre une version ouverte AVANT la modification de Chloé : conflit
+    await new Promise(r => setTimeout(r, 1100));
+    const conf = await A("save", { id: s.id, name: "Commun", doc: { items: [] }, base: o.updated - 1 });
+    assert.strictEqual(conf.status, 409); assert.strictEqual(conf.by, "Chloé");
+    assert.ok((await A("save", { id: s.id, name: "Commun", doc: { items: [] }, base: o.updated - 1, force: true })).ok, "forcer");
+    assert.strictEqual((await C("share", { id: s.id, shared: false })).ok, false);
+    assert.strictEqual((await C("delete", { id: s.id })).ok, false);
+    assert.ok((await A("share", { id: s.id, shared: false })).ok);
+    assert.strictEqual((await C("plans")).plans.length, 0, "plus partagé");
+    await A("delete", { id: s.id }); await A("delete", { id: priv.id });
+  });
+
   await test("sécurité : POST non JSON refusé (CSRF), GET sur une action d'écriture refusé, anti force brute", async () => {
     assert.strictEqual((await A("save", "name=x", "", "application/x-www-form-urlencoded")).status, 415);
     assert.strictEqual((await A("logout")).status, 405);

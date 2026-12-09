@@ -1,7 +1,8 @@
 <?php
 /* FabPlan — API : comptes et plans enregistrés sur le serveur.
    GET  ?a=me | ?a=plans | ?a=plan&id=N
-   POST ?a=register | login | logout | save | delete   (corps JSON) */
+   POST ?a=register | login | logout | save | share | delete   (corps JSON)
+   Plans : chacun les siens + ceux partagés avec l'équipe (ouvrir / modifier ; seul le propriétaire partage ou supprime). */
 declare(strict_types=1);
 require __DIR__ . '/lib.php';
 
@@ -16,12 +17,14 @@ try {
     if (strlen((string)$raw) > $c['max_plan_mb'] * 1048576 + 65536) fp_fail('Plan trop lourd (max ' . $c['max_plan_mb'] . ' Mo)', 413);
     $in = json_decode((string)$raw, true);
     if (!is_array($in)) fp_fail('JSON invalide');
-  } elseif (in_array($a, ['register', 'login', 'logout', 'save', 'delete'], true)) fp_fail('POST requis', 405);
+  } elseif (in_array($a, ['register', 'login', 'logout', 'save', 'delete', 'share'], true)) fp_fail('POST requis', 405);
 
+  if (fp_fabri() && in_array($a, ['register', 'login', 'logout'], true)) fp_fail('Connexion par l\'espace interne', 403);
   switch ($a) {
     case 'me':
       fp_out(['ok' => true, 'user' => fp_user() ? ['name' => fp_user()['name'], 'email' => fp_user()['email']] : null,
-        'auth' => $c['auth'], 'register' => $c['auth'] === 'local' && $c['allow_register'], 'register_url' => $c['register_url']]);
+        'auth' => $c['auth'], 'register' => $c['auth'] === 'local' && $c['allow_register'], 'register_url' => $c['register_url'],
+        'login_url' => fp_fabri() ? '/interne/login.php?r=' . rawurlencode('/plan/') : '']);
 
     case 'register': {
       if ($c['auth'] !== 'local' || !$c['allow_register']) fp_fail('Inscription fermée', 403);
@@ -53,16 +56,19 @@ try {
       fp_out(['ok' => true]);
 
     case 'plans': {
+      // ses plans + ceux que les autres partagent avec l'équipe
       $u = fp_need_user();
-      $q = fp_db()->prepare('SELECT id, name, size, updated FROM ' . fp_t('plans') . ' WHERE owner = ? ORDER BY updated DESC'); $q->execute([$u['key']]);
-      fp_out(['ok' => true, 'plans' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'size' => (int)$r['size'], 'updated' => (int)$r['updated']], $q->fetchAll())]);
+      $q = fp_db()->prepare('SELECT id, owner, owner_name, name, size, updated, shared, editor FROM ' . fp_t('plans') . ' WHERE owner = ? OR shared = 1 ORDER BY updated DESC'); $q->execute([$u['key']]);
+      fp_out(['ok' => true, 'plans' => array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name'], 'size' => (int)$r['size'], 'updated' => (int)$r['updated'],
+        'mine' => $r['owner'] === $u['key'], 'owner' => $r['owner'] === $u['key'] ? $u['name'] : ($r['owner_name'] ?: '?'), 'shared' => (bool)$r['shared'], 'editor' => $r['editor']], $q->fetchAll())]);
     }
 
     case 'plan': {
       $u = fp_need_user();
-      $q = fp_db()->prepare('SELECT id, name, doc, updated FROM ' . fp_t('plans') . ' WHERE id = ? AND owner = ?'); $q->execute([(int)($_GET['id'] ?? 0), $u['key']]);
+      $q = fp_db()->prepare('SELECT * FROM ' . fp_t('plans') . ' WHERE id = ? AND (owner = ? OR shared = 1)'); $q->execute([(int)($_GET['id'] ?? 0), $u['key']]);
       $r = $q->fetch(); if (!$r) fp_fail('Plan introuvable', 404);
-      fp_out(['ok' => true, 'id' => (int)$r['id'], 'name' => $r['name'], 'updated' => (int)$r['updated'], 'doc' => json_decode($r['doc'], true)]);
+      fp_out(['ok' => true, 'id' => (int)$r['id'], 'name' => $r['name'], 'updated' => (int)$r['updated'], 'mine' => $r['owner'] === $u['key'],
+        'shared' => (bool)$r['shared'], 'owner' => $r['owner_name'], 'editor' => $r['editor'], 'doc' => json_decode($r['doc'], true)]);
     }
 
     case 'save': {
@@ -72,17 +78,34 @@ try {
       $doc = json_encode($in['doc'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
       $db = fp_db(); $t = fp_t('plans'); $id = (int)($in['id'] ?? 0); $now = time();
       if ($id) {
-        $q = $db->prepare("UPDATE $t SET name = ?, doc = ?, size = ?, updated = ? WHERE id = ? AND owner = ?");
-        $q->execute([$name, $doc, strlen($doc), $now, $id, $u['key']]);
-        if (!$q->rowCount()) fp_fail('Plan introuvable', 404);
+        $q = $db->prepare("SELECT owner, shared, updated, editor, editor_key FROM $t WHERE id = ? AND (owner = ? OR shared = 1)"); $q->execute([$id, $u['key']]);
+        $r = $q->fetch(); if (!$r) fp_fail('Plan introuvable', 404);
+        // plan partagé modifié par quelqu'un d'autre depuis qu'on l'a ouvert : on ne l'écrase pas sans confirmation
+        $base = (int)($in['base'] ?? 0);
+        if ($base && (int)$r['updated'] > $base && $r['editor_key'] !== $u['key'] && empty($in['force']))
+          fp_out(['ok' => false, 'error' => 'conflict', 'by' => $r['editor'], 'updated' => (int)$r['updated']], 409);
+        $mine = $r['owner'] === $u['key'];
+        $shared = $mine && isset($in['shared']) ? (int)!empty($in['shared']) : (int)$r['shared'];
+        $db->prepare("UPDATE $t SET name = ?, doc = ?, size = ?, updated = ?, shared = ?, editor = ?, editor_key = ? WHERE id = ?")
+          ->execute([$name, $doc, strlen($doc), $now, $shared, $u['name'], $u['key'], $id]);
       } else {
-        $db->prepare("INSERT INTO $t (owner, name, doc, size, updated) VALUES (?, ?, ?, ?, ?)")->execute([$u['key'], $name, $doc, strlen($doc), $now]);
-        $id = (int)$db->lastInsertId();
+        $shared = (int)!empty($in['shared']);
+        $db->prepare("INSERT INTO $t (owner, owner_name, name, doc, size, updated, shared, editor, editor_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          ->execute([$u['key'], $u['name'], $name, $doc, strlen($doc), $now, $shared, $u['name'], $u['key']]);
+        $id = (int)$db->lastInsertId(); $mine = true;
       }
-      fp_out(['ok' => true, 'id' => $id, 'name' => $name, 'updated' => $now]);
+      fp_out(['ok' => true, 'id' => $id, 'name' => $name, 'updated' => $now, 'shared' => (bool)$shared, 'mine' => $mine]);
+    }
+
+    case 'share': {
+      // partager / ne plus partager : seulement le propriétaire
+      $u = fp_need_user();
+      $q = fp_db()->prepare('UPDATE ' . fp_t('plans') . ' SET shared = ? WHERE id = ? AND owner = ?'); $q->execute([(int)!empty($in['shared']), (int)($in['id'] ?? 0), $u['key']]);
+      fp_out(['ok' => (bool)$q->rowCount()]);
     }
 
     case 'delete': {
+      // seulement le propriétaire
       $u = fp_need_user();
       $q = fp_db()->prepare('DELETE FROM ' . fp_t('plans') . ' WHERE id = ? AND owner = ?'); $q->execute([(int)($in['id'] ?? 0), $u['key']]);
       fp_out(['ok' => (bool)$q->rowCount()]);

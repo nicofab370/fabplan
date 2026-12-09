@@ -8,8 +8,13 @@ function fp_config(): array {
   $c = require __DIR__ . '/config.sample.php';
   $f = getenv('FABPLAN_CONFIG') ?: __DIR__ . '/config.php';
   if (is_file($f)) $c = array_replace_recursive($c, require $f);
+  if ($c['auth'] === 'auto') $c['auth'] = is_file(fp_interne()) ? 'fabri' : 'local';
+  if ($c['auth'] === 'fabri') require_once fp_interne();
   return $c;
 }
+/* espace interne de fabri.live : FabPlan est dans www/plan/, l'espace interne dans www/interne/ */
+function fp_interne(): string { return dirname(__DIR__, 2) . '/interne/_lib/auth.php'; }
+function fp_fabri(): bool { return fp_config()['auth'] === 'fabri'; }
 
 function fp_out($data, int $code = 200): void {
   http_response_code($code);
@@ -30,7 +35,8 @@ function fp_db(): PDO {
   static $db = null;
   if ($db) return $db;
   $c = fp_config();
-  $db = fp_pdo($c['dsn'], $c['db_user'], $c['db_pass']);
+  $dsn = $c['dsn'] ?: 'sqlite:' . ($c['auth'] === 'fabri' ? data_dir() : dirname(__DIR__) . '/data') . '/fabplan.sqlite';
+  $db = fp_pdo($dsn, $c['db_user'], $c['db_pass']);
   $t = fp_t(''); $my = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
   $id = $my ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
   $big = $my ? 'LONGTEXT' : 'TEXT';
@@ -38,6 +44,10 @@ function fp_db(): PDO {
   $db->exec("CREATE TABLE IF NOT EXISTS {$t}users (id $id, email VARCHAR(190) NOT NULL UNIQUE, name VARCHAR(190) NOT NULL, hash VARCHAR(255) NOT NULL, created INT NOT NULL)$eng");
   $db->exec("CREATE TABLE IF NOT EXISTS {$t}plans (id $id, owner VARCHAR(64) NOT NULL, name VARCHAR(200) NOT NULL, doc $big NOT NULL, size INT NOT NULL, updated INT NOT NULL)$eng");
   $db->exec("CREATE TABLE IF NOT EXISTS {$t}attempts (ip VARCHAR(64) NOT NULL, t INT NOT NULL)$eng");
+  // plans partagés avec l'équipe + auteur de la dernière modification (ajoutés aux anciennes bases)
+  foreach (['shared INT NOT NULL DEFAULT 0', "owner_name VARCHAR(190) NOT NULL DEFAULT ''", "editor VARCHAR(190) NOT NULL DEFAULT ''", "editor_key VARCHAR(64) NOT NULL DEFAULT ''"] as $col) {
+    try { $db->exec("ALTER TABLE {$t}plans ADD COLUMN $col"); } catch (Throwable $e) { /* colonne déjà là */ }
+  }
   return $db;
 }
 function fp_t(string $name): string { return preg_replace('/[^A-Za-z0-9_]/', '', fp_config()['prefix']) . $name; }
@@ -50,7 +60,15 @@ function fp_session(): void {
   session_set_cookie_params(['lifetime' => 60 * 60 * 24 * 30, 'path' => '/', 'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']);
   session_start();
 }
-function fp_user(): ?array { fp_session(); return $_SESSION['fp_user'] ?? null; }
+function fp_user(): ?array {
+  if (fp_fabri()) {
+    // compte de l'espace interne, avec le droit « Plan » (cases à cocher dans Réglages ; toujours pour un admin)
+    $u = current_user();
+    if (!$u || (function_exists('can_page') && !can_page($u, 'plan'))) return null;
+    return ['key' => 'int:' . $u['login'], 'name' => (string)($u['name'] ?? $u['login']), 'email' => '', 'admin' => !empty($u['admin'])];
+  }
+  fp_session(); return $_SESSION['fp_user'] ?? null;
+}
 function fp_need_user(): array { $u = fp_user(); if (!$u) fp_fail('Connexion requise', 401); return $u; }
 
 /* ---------- anti-force brute : 10 échecs / 15 min par adresse ---------- */
